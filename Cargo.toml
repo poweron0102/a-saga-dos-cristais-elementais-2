@@ -1,0 +1,29 @@
+[package]
+name = "a-saga-dos-cristais-elementais-2"
+version = "0.1.0"
+edition = "2024"
+description = "A Saga dos Cristais Elementais 2 — jogo feito em Rust com Bevy"
+
+[dependencies]
+bevy = "0.20"
+
+[features]
+# Feature opcional para desenvolvimento mais rápido (dynamic linking + hot-reload de assets)
+dev = [
+    "bevy/dynamic_linking",
+    "bevy/file_watcher",
+    "bevy/bevy_dev_tools",
+]
+
+# Otimização leve para o código do jogo em dev
+[profile.dev]
+opt-level = 1
+
+# Otimização alta para as dependências (especialmente Bevy) em dev
+[profile.dev.package."*"]
+opt-level = 3
+
+# Otimizações para build de release
+[profile.release]
+codegen-units = 1
+lto = "thin"
