@@ -31,8 +31,14 @@ cargo clippy --all-targets
 cargo build --release
 ```
 
+## Documentação
+
+- [Game Design Document (GDD)](docs/GDD.md) — visão do jogo, lore arcanopunk, mecânicas de Rudeus e Mine e escopo do MVP (Tutorial)
+- [Arquitetura Técnica do MVP](docs/MVP_ARCHITECTURE.md) — plugins Bevy 0.20, dependências, matriz 3D de construções, `PlayerIntent` e roadmap em 5 marcos
+
 ## Estrutura inicial
 
 - `src/main.rs` — inicialização do `App`, janela (`1280x720`) e `DefaultPlugins`
 - `src/game/mod.rs` — `GamePlugin`, estados (`MainMenu`, `Playing`) e cena inicial com os quatro cristais elementais
 - `assets/` — diretório para sprites, áudio, fontes e cenas do jogo
+- `docs/` — documentação de game design e arquitetura técnica
