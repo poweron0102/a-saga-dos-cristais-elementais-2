@@ -1,8 +1,8 @@
-# A Saga dos Cristais Elementais 2 — Arquitetura Técnica do MVP (Tutorial)
+# A Saga dos Cristais Elementais 2 — Arquitetura Técnica
 
 > **Stack:** Rust (edition 2024) + Bevy 0.20  
 > **Documento de Design:** [GDD.md](./GDD.md)  
-> **Escopo:** MVP jogável do Tutorial (4 salas, `1×2×1` → `3×3×3`, magias básicas, Tela Dividida Oficina/Grimório, Solo + IA e Co-op Local)
+> **Escopo:** nasceu para o MVP do tutorial e hoje cobre a [campanha completa](./CAMPANHA.md). As seções 4 a 7 e 10 descrevem a base do MVP, que continua valendo.
 
 ---
 
@@ -18,51 +18,46 @@ Para acelerar o desenvolvimento do MVP sem reinventar sistemas complexos, a arqu
 | `serde` | `1` (`derive`) | Serialização de blueprints de blocos, presets do Grimório e dados de fase |
 | `ron` | `0.12` | Formato legível para salvar/carregar projetos da Oficina, configurações do Grimório e dados das salas do Tutorial |
 
-> **Nota:** `Cargo.toml` só receberá essas dependências quando iniciarmos o **Marco 1** da implementação.
+> As dependências estão em [Cargo.toml](../Cargo.toml). Os controles e o fluxo jogável estão no [README](../README.md).
 
 ---
 
 ## 2. Estrutura de Módulos e Plugins (`src/game/`)
 
-Cada domínio do jogo é isolado em um **Plugin do Bevy**, mantendo as regras de negócio (matriz de blocos, cálculo de Carga, reações elementais, cura/revive) desacopladas da renderização para que possam ser validadas via testes headless (`cargo test` com `MinimalPlugins`).
+`SimulationPlugin` reúne as regras (combate, blocos, magia, fases, chefes, IA) e roda nos testes com `MinimalPlugins`. `GamePlugin` acrescenta câmera, modelos, telas e som. A simulação não conhece nenhum deles.
 
 ```text
 src/
-├── main.rs                    # Inicialização da janela, DefaultPlugins e GamePlugin
+├── main.rs                # Janela, plugins do Bevy, taxa de quadros e laboratório opcional
 └── game/
-    ├── mod.rs                 # GamePlugin: registra estados e todos os sub-plugins
-    ├── state.rs               # GameState e PlayState (SubStates)
-    ├── intent.rs              # PlayerIntent, ActionMap (leafwing) e ControlMode (Solo/LocalCoop)
-    ├── camera.rs              # Câmera 3D isométrica compartilhada (ponto médio + zoom dinâmico)
-    ├── heroes/
-    │   ├── mod.rs             # Spawn de Rudeus e Mine, atributos e visual base
-    │   ├── rudeus.rs          # Martelo, Escudo/Parry, Dash, Sucata, Injetor de Vapor, Deploy
-    │   ├── mine.rs            # Fila de 1-2 runas, 3 Formas, Mana, Encantamento de Restauração
-    │   ├── survival.rs        # Vida, Estado Abatido, Revive (10%), cura própria e altruísta
-    │   └── companion_ai.rs    # IA básica do parceiro no modo Solo + 4 pings táticos
-    ├── constructs/
-    │   ├── mod.rs             # Recurso global de Carga, deploy/desmontagem FIFO
-    │   ├── grid.rs            # ConstructGrid (matriz 3D densa), Blueprint e validações puras
-    │   ├── blocks.rs          # Catálogo de peças (Core, Mini-Balista, Cristal/Prisma, Ferro, Vaporizador)
-    │   └── runtime.rs         # Destruição localizada por bloco, disparo da Balista, propagação elemental
-    ├── magic/
-    │   ├── mod.rs             # Pipeline de lançamento (Runas + Forma + Glifos)
-    │   ├── reactions.rs       # Tabela pura: 4 Runas + 6 Reações Elementais
-    │   └── grimoire.rs        # Glifos Modificadores (Ricochete, Ampliar) equipados por Forma
-    ├── combat/
-    │   ├── mod.rs             # Dano elemental, knockback, status (Gelo, Lama, Vapor, Choque Térmico)
-    │   └── layers.rs          # PhysicsLayer do avian3d (Hero, Enemy, ConstructBlock, Projectile, ...)
-    ├── enemies/
-    │   ├── mod.rs             # Autômato básico de treino/combate
-    │   └── boiler_boss.rs     # Autômato Caldeira (3 padrões telegrafados + janela Superaquecimento)
-    ├── tutorial/
-    │   ├── mod.rs             # Definição das 4 salas, portas, cristais-tranca e baú do 3×3×3
-    │   └── prompts.rs         # Orientações contextuais (incluindo sinergia obrigatória no 1×2×1)
-    ├── persistence.rs         # Salvar/carregar blueprints e loadout do Grimório em RON
-    └── ui/
-        ├── mod.rs
-        ├── hud.rs             # HUD essencial (HP, Abatido, Cooldown cura, Carga, Sucata, Runas)
-        └── config_menu.rs     # Tela Dividida fora de combate: Oficina 3D (esq.) | Grimório (dir.)
+    ├── mod.rs             # GameState, PlayState, SimulationPlugin e GamePlugin
+    ├── intent.rs          # PlayerIntent, ações do leafwing, ControlMode, ordens e assistências
+    ├── maps.rs            # Terrain: células, navegação, marcas do mapa
+    ├── combat.rs          # Projéteis, áreas, afinidade, totens, prismas, estado dos inimigos
+    ├── hazards.rs         # Strike: todo golpe com aviso no chão, de inimigos e aliados
+    ├── enemies.rs         # Cinco tipos de inimigo, chegada, escolha de alvo
+    ├── bosses.rs          # Cinco chefes: ciclo de ataques, janela de sinergia, segunda fase
+    ├── tutorial.rs        # Run: sala atual, passos, derrota e as quatro salas do prólogo
+    ├── campaign/
+    │   ├── mod.rs         # Progress, Sector, Upgrade e gravação automática
+    │   ├── stages.rs      # Mapas e passos das 13 fases, arenas e vila, em dados
+    │   ├── director.rs    # Executa os passos: ondas, placas, trancas, chefes, pontos de retorno
+    │   ├── terrain.rs     # Gêiseres, gelo, rochas, estalactites, rajadas, portões
+    │   ├── village.rs     # Moradores, portais, bonecos de treino
+    │   └── script.rs      # Falas, cenas e Memórias
+    ├── constructs/        # grid.rs (matriz, validação, catálogo de peças) e blocos em campo
+    ├── magic/             # Runas, reações, formas e glifos
+    ├── heroes/            # Atributos, sobrevivência e companion_ai.rs
+    ├── persistence.rs     # Projetos, rascunhos e Grimório em RON
+    ├── settings.rs        # Opções e predefinições gráficas
+    ├── display.rs         # Tela, limite de quadros e medição da primeira execução
+    ├── camera.rs          # Câmera, enquadramento de cenas e chefes, qualidade de imagem
+    ├── sound.rs           # Trilha com transições e efeitos
+    ├── lab.rs             # Capturas e medições sem janela (feature `lab`)
+    ├── tests.rs           # Testes de integração do prólogo e da campanha
+    ├── ui/                # menu, options, hud, config (Oficina e Grimório), panels, story
+    └── visuals/           # art (malhas), surfaces e gloss.wesl (material), foes, creatures,
+                           # dungeon, village, props, motion, effects
 ```
 
 ---
@@ -77,13 +72,20 @@ GameState
     └── PlayState (SubStates)
         ├── Exploring          # Fora de combate: permite abrir Oficina | Grimório
         ├── InCombat           # Arena engajada: bloqueia Oficina | Grimório
-        ├── ConfigMenu         # Tela Dividida ativa (pausa simulação da arena)
-        └── TutorialComplete   # Encerramento do MVP (jogar novamente / menu)
+        ├── ConfigMenu         # Oficina | Grimório (pausa a simulação)
+        ├── Scene              # Cena ou diálogo
+        ├── Panel              # Loja, portal, Reator e créditos
+        ├── Paused             # Pausa manual, inclusive em combate
+        ├── Defeat             # Voltar ao último objetivo ou à vila
+        └── TutorialComplete   # Encerramento da fase
 ```
 
+Só `Exploring` e `InCombat` avançam a simulação. O passo fixo segue a ordem `Tick::{Intents, Heroes, Builds, Enemies, Impacts, Progress}`.
+
 ### Separação de Schedules
+- **`PreUpdate`** converte os comandos do Leafwing em `PlayerIntent` antes do passo fixo. Ataque, defesa, especial e esquiva aceitam toques até 150 ms antes do fim da recarga.
 - **`FixedUpdate` (60 Hz):** movimentação, física (`avian3d`), ataques corpo a corpo, projéteis, cooldowns de cura/skills, IA do parceiro, lógica da Mini-Balista, padrões do *Autômato Caldeira* e transições de sala.
-- **`Update`:** tradução de input (`leafwing-input-manager` → `PlayerIntent`), câmera compartilhada, animações visuais/partículas, preview 3D da Oficina e UI.
+- **`Update`:** câmera compartilhada, animações visuais/partículas, preview 3D da Oficina e UI.
 
 ---
 
@@ -208,9 +210,15 @@ Ambos os heróis compartilham os mesmos componentes mecânicos com identidades d
 - Projeção isométrica estilizada (perspectiva com FOV baixo ~30° ou ortográfica) acompanhando suavemente o **ponto médio** entre Rudeus e Mine.
 - **Zoom dinâmico:** afasta suavemente conforme a distância entre a dupla cresce, com limite máximo confortável para manter os dois sempre legíveis sem tela dividida no gameplay.
 
+### Plantas e navegação
+
+As plantas são grades de caracteres. As do prólogo ficam em `maps.rs` e as da campanha em `campaign/stages.rs`. Uma célula equivale a duas unidades de mundo. `Terrain` guarda o estado atual de cada célula, então gelo, rochas quebradas e portões abertos mudam ao mesmo tempo a colisão, o caminho da IA, o holograma e o desenho. Os vãos bloqueiam movimento e implantação, mas deixam projéteis passarem. Um teste confere que toda fase tem linha de visão para os prismas e caminho até a saída.
+
+O atlas de ícones usa células de 128 px. Para atualizar o PNG após editar o SVG, execute `gdk-pixbuf-thumbnailer -s 1024 assets/ui/icons.svg assets/ui/icons.png`.
+
 ### Tela Dividida (`Oficina | Grimório`)
 - Disponível apenas em `PlayState::Exploring` (bloqueada em `PlayState::InCombat` com aviso sutil no HUD).
-- Layout UI 50% / 50% independente:
+- No solo, uma metade por vez em tela cheia. No co-op local, 50% / 50%:
   - **Esquerda (Oficina de Rudeus):** uma `Camera3d` dedicada em uma `RenderLayers` separada renderiza o grid 3D rotacionável (`1×2×1` / `3×3×3`) para um `RenderTarget::Image`, exibido em um `ImageNode` dentro do painel esquerdo. O jogador navega pelo cursor 3D `(x, y, z)`, adiciona/remove blocos, escolhe o slot rápido e vê em tempo real **Carga**, **Sucata** e **HP Total**.
   - **Direita (Grimório de Mine):** seleção de cada uma das 3 Formas (`Projétil`, `Área`, `Infusão`), encaixe dos Glifos desbloqueados (`Ricochete`, `Ampliar`) e guia visual das 6 reações elementais.
 - Cada metade possui botão independente de **"Pronto"** no Co-op Local (no Solo, um único botão fecha a tela).
@@ -219,14 +227,19 @@ Ambos os heróis compartilham os mesmos componentes mecânicos com identidades d
 
 ## 9. Visuais no MVP, Persistência (RON) e Testes
 
-### Visuais Estilizados (Prontos para `.glb`)
-- No MVP do Tutorial, heróis, blocos, cristais, inimigos e salas serão construídos com **malhas 3D procedurais / primitivas estilizadas** em paleta arcanopunk (bronze, ferro escuro, vidro/cristais emissivos por elemento, vapor), iluminação direcional com sombras e **telegrafias claras no chão** (faixas e cones de aviso para o boss).
-- O spawn visual fica encapsulado em módulos/fábricas dedicadas para que modelos `.glb` (glTF) substituam as primitivas depois sem tocar na lógica ECS.
+### Visuais e desempenho
+O alvo é vídeo integrado (Radeon 610M). O gargalo inicial era o passe opaco: milhares de malhas com o material padrão e dezenas de luzes.
+
+- **Um material para tudo.** `Gloss` (`visuals/gloss.wesl`) usa cor por vértice, uma textura em camadas projetada pelo mundo e luz calculada uma vez. Estados como dano, gelo e transparência viajam num inteiro por instância (`MeshTag`), sem trocar de material.
+- **Malhas fundidas.** `visuals/art.rs` monta cada articulação de personagem e cada trecho de cenário numa malha só. As lâmpadas do cenário são assadas nos vértices e personagens recebem a mesma luz avaliada na CPU.
+- **Luz dinâmica só em magias**, com teto configurável.
+- **Escala de resolução.** Abaixo de 100% o 3D vai para uma textura menor e a interface continua na resolução nativa.
+- **Modelos em código.** Heróis, moradores, inimigos e chefes são fábricas em `visuals/`. Trocar um deles por `.glb` não toca na simulação.
 
 ### Persistência (`persistence.rs`)
 - `assets/data/default_blueprints.ron`: projetos iniciais de Rudeus (`1×2×1` com Balista e `1×2×1` com Cristal/Prisma).
 - `assets/data/default_grimoire.ron`: configuração inicial da Mine.
-- `ConstructGrid` e `GrimoireLoadout` derivam `Serialize`/`Deserialize`, permitindo salvar/carregar personalizações do jogador em arquivo `.ron`.
+- `save/loadout.ron` guarda projetos, rascunhos e Grimório. `save/progresso.ron` guarda a campanha (`campaign/mod.rs`) e `save/ajustes.ron` as opções (`settings.rs`). Arquivo ausente ou inválido volta ao padrão.
 
 ### Estratégia de Testes Automatizados (`cargo test`)
 Os seguintes núcleos serão cobertos por testes unitários/integração headless (sem janela):
@@ -235,6 +248,8 @@ Os seguintes núcleos serão cobertos por testes unitários/integração headles
 3. `magic::reactions`: matriz completa das 4 runas puras + 6 reações elementais.
 4. `heroes::survival`: transição para Abatido, revive com exatamente 10% de HP e cooldown da cura própria vs. altruísta.
 5. `tutorial`: progressão de estados das 4 salas e bloqueio da Tela Dividida durante `PlayState::InCombat`.
+6. `campaign`: cada fase do início ao fim, ponto de retorno após derrota, feixe refratado, gelo que derrete, loja e portais.
+7. `equilibrio` e `equilibrio_das_ondas` (ignorados por padrão): duração de ondas e chefes com piloto automático.
 
 ---
 

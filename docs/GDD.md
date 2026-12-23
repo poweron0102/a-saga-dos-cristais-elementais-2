@@ -1,7 +1,7 @@
 # A Saga dos Cristais Elementais 2 — Game Design Document (GDD)
 
 > **Stack:** Rust + Bevy 0.20  
-> **Status:** Conceito refinado e escopo do MVP (Tutorial) definido
+> **Status:** campanha completa jogável, do prólogo ao epílogo. Fases, chefes, vila e recompensas estão em [CAMPANHA.md](CAMPANHA.md)
 
 ---
 
@@ -29,8 +29,8 @@ A aventura se passa na **Cidadela-Forja**, uma metrópole construída sobre quat
 Quando os quatro Veios Elementais entram em colapso simultâneo, os autômatos antigos enlouquecem e Guardiões ancestrais despertam nas profundezas. Forçados a deixar a rivalidade de lado, dois jovens prodígios de cada lado precisam descer juntos pelos setores da cidadela para estabilizar os Cristais.
 
 ### Os Protagonistas
-- **Rudeus (O Artífice):** guerreiro de vanguarda e engenheiro tático. Empunha martelo pesado e escudo, coleta sucata em combate e projeta construções modulares movidas a **Carga**.
-- **Mine (A Tecelã de Runas):** conjuradora ágil e versátil. Combina runas elementais em tempo real para criar reações explosivas, controlar o terreno, resolver puzzles e potencializar as criações de Rudeus.
+- **Rudeus (O Artífice):** loiro de óculos de artífice, guerreiro de vanguarda e engenheiro tático. Empunha martelo pesado e escudo, coleta sucata em combate e projeta construções modulares movidas a **Carga**.
+- **Mine (A Tecelã de Runas):** conjuradora de cabelo rosa, ágil e versátil. Combina runas elementais em tempo real para criar reações explosivas, controlar o terreno, resolver puzzles e potencializar as criações de Rudeus.
 
 ---
 
@@ -153,14 +153,15 @@ Para evitar retrabalho entre modos, ambos os personagens são controlados pela m
 | Ação | Rudeus (Gamepad / Teclado+Mouse) | Mine (Gamepad / Teclado+Mouse) |
 |---|---|---|
 | Mover | Analógico Esq. / `WASD` | Analógico Esq. / `WASD` |
-| Mirar | Analógico Dir. / Mouse | Analógico Dir. / Mouse |
-| Ação Principal | `RT` ou `X` / Clique Esq. (Martelo) | `RT` / Clique Esq. (Lançar Projétil) |
-| Ação Secundária | `LT` / Clique Dir. (Escudo / Parry) | `LT` / Clique Dir. (Lançar Área) |
+| Mirar | Analógico Dir. / Setas ou mouse | Analógico Dir. / Setas ou mouse |
+| Ação Principal | `RT` ou `X` / `J` ou clique esq. (Martelo) | `RT` / `J` ou clique esq. (Lançar Projétil) |
+| Ação Secundária | `LT` / `K` ou clique dir. (Escudo / Parry) | `LT` / `K` ou clique dir. (Lançar Área) |
 | Habilidade Especial | `RB` / `E` (Implantar Projeto) | `RB` / `E` (Lançar Infusão) |
 | Selecionar / Runas | `D-Pad` / `1-3` (Trocar Slot de Projeto) | `A / B / X / Y` ou `1-4` (Enfileirar Runas: Fogo, Água, Terra, Ar) |
-| Dash / Esquiva | `A` / `Espaço` | `LB` / `Espaço` |
+| Dash / Esquiva | `A` / `Espaço` ou `Shift esq.` | `LB` / `Espaço` ou `Shift esq.` |
 | Cura (Toque: si / Segurar: aliado) | `LB` / `Q` (*Injetor de Vapor*) | `D-Pad Cima` / `Q` (*Encantamento de Restauração*) |
 | Oficina / Grimório (fora de combate) | `Select/View` / `Tab` | `Select/View` / `Tab` |
+| Pausar e consultar comandos | `Start` / `Esc` ou `F1` | `Start` / `Esc` ou `F1` |
 | Trocar Personagem (Solo) | `L3` / `F` | `L3` / `F` |
 
 *(Os atalhos exatos de Teclado+Mouse e Gamepad serão refinados com testes práticos no protótipo.)*
@@ -201,7 +202,9 @@ O primeiro grande marco jogável é um **MVP completo do Tutorial (~5 a 10 minut
    - *Superaquecimento (Janela de Sinergia):* o boss abre a caldeira central; atingir com **Água / Gelo** (diretamente ou via **Cristal / Prisma** / torreta infundida) causa choque térmico e o atordoa, abrindo janela de alto dano — além de colocar à prova o gerenciamento de **Carga**, o revive com **10% de vida** e a cura altruísta.
 
 ### Explicitamente Fora do MVP (Próximas Fases)
+Já entregues na campanha: vila da Cidadela-Forja, quatro setores, Reator, Morteiro, Escudo de Campo, Aço Arcano e Bobina.
+
+Continuam pendentes:
 - Multiplayer Online (Host/Client) — *mas a separação `PlayerIntent` → Simulação já nasce preparada no código*.
-- Expansão para grid `5×5×5` e peças avançadas (Base Giratória, Morteiro, Bobina, Mola).
-- Hub da Cidadela-Forja e as 4 Dungeons completas.
-- Assets finais de alta produção, trilha sonora orquestral definitiva e polimento de UI avançado.
+- Expansão para grid `5×5×5`, Base Giratória e Mola.
+- Trilha sonora orquestral. A atual é sintetizada por `tools/sons.py`.

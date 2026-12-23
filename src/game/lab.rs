@@ -1,0 +1,353 @@
+//! Laboratório sem janela: roda o jogo num alvo fora da tela, executa um
+//! roteiro curto, salva capturas e mede o custo de CPU e GPU por passe.
+//!
+//! `CRISTAIS_LAB="play 4; wait 60; shot /tmp/a.png; bench 240" cargo run --features lab`
+use super::{GameState, camera::MainCamera, tutorial::Run};
+use bevy::{
+    audio::{GlobalVolume, Volume},
+    camera::RenderTarget,
+    diagnostic::{Diagnostic, DiagnosticsStore},
+    prelude::*,
+    render::{
+        Render, RenderApp, RenderSystems,
+        diagnostic::RenderDiagnosticsPlugin,
+        render_resource::{PollType, TextureFormat, TextureUsages},
+        renderer::RenderDevice,
+        view::screenshot::{Screenshot, save_to_disk},
+    },
+    window::{PrimaryWindow, WindowResolution},
+};
+use std::{collections::VecDeque, time::Instant};
+
+pub fn requested() -> Option<String> {
+    std::env::var("CRISTAIS_LAB").ok()
+}
+
+pub fn resolution() -> UVec2 {
+    std::env::var("CRISTAIS_LAB_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some(UVec2::new(w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or(UVec2::new(1280, 720))
+}
+
+#[derive(Resource)]
+struct Script {
+    steps: VecDeque<String>,
+    wait: u32,
+    samples: Vec<f32>,
+    bench: u32,
+    held: Option<KeyCode>,
+    last: Instant,
+}
+
+/// Tempo de CPU do passo fixo e do mundo principal, somado entre medições.
+#[derive(Resource)]
+struct Clock {
+    fixed: Instant,
+    frame: Instant,
+    steps: (f32, u32),
+    frames: (f32, u32),
+}
+
+#[derive(Resource)]
+struct Target(Handle<Image>);
+
+pub struct LabPlugin(pub String);
+impl Plugin for LabPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(RenderDiagnosticsPlugin)
+            .insert_resource(GlobalVolume::new(Volume::SILENT))
+            .add_systems(
+                Startup,
+                |mut cinema: ResMut<super::campaign::script::Cinema>| cinema.instant = true,
+            )
+            .insert_resource(Script {
+                steps: self
+                    .0
+                    .split(';')
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+                    .collect(),
+                wait: 30,
+                samples: vec![],
+                bench: 0,
+                held: None,
+                last: Instant::now(),
+            })
+            .insert_resource(Clock {
+                fixed: Instant::now(),
+                frame: Instant::now(),
+                steps: (0., 0),
+                frames: (0., 0),
+            })
+            .add_systems(FixedFirst, |mut c: ResMut<Clock>| c.fixed = Instant::now())
+            .add_systems(FixedLast, |mut c: ResMut<Clock>| {
+                c.steps.0 += c.fixed.elapsed().as_secs_f32() * 1000.;
+                c.steps.1 += 1;
+            })
+            .add_systems(First, |mut c: ResMut<Clock>| c.frame = Instant::now())
+            .add_systems(PreStartup, window)
+            // Depois de `quality`, que troca as câmeras em PostUpdate.
+            .add_systems(Last, (retarget, advance).chain());
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.add_systems(
+                Render,
+                (|device: Res<RenderDevice>| {
+                    let _ = device.poll(PollType::wait_indefinitely());
+                })
+                .in_set(RenderSystems::Cleanup),
+            );
+        }
+    }
+}
+
+fn window(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    let size = resolution();
+    commands.spawn((
+        Window {
+            resolution: WindowResolution::new(size.x, size.y),
+            ..default()
+        },
+        PrimaryWindow,
+    ));
+    let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    commands.insert_resource(Target(images.add(image)));
+}
+
+fn retarget(
+    mut commands: Commands,
+    target: Res<Target>,
+    cameras: Query<(Entity, &RenderTarget), (With<Camera>, Changed<RenderTarget>)>,
+) {
+    for (e, current) in &cameras {
+        if matches!(current, RenderTarget::Window(_)) {
+            commands
+                .entity(e)
+                .insert(RenderTarget::Image(target.0.clone().into()));
+        }
+    }
+}
+
+fn advance(world: &mut World) {
+    let mut clock = world.resource_mut::<Clock>();
+    clock.frames.0 += clock.frame.elapsed().as_secs_f32() * 1000.;
+    clock.frames.1 += 1;
+    let mut script = world.remove_resource::<Script>().unwrap();
+    let now = Instant::now();
+    let frame = (now - script.last).as_secs_f32() * 1000.;
+    script.last = now;
+    if script.bench > 0 {
+        script.samples.push(frame);
+        script.bench -= 1;
+        if script.bench == 0 {
+            report(world, &mut script.samples);
+        }
+    } else if script.wait > 0 {
+        script.wait -= 1;
+    } else if let Some(step) = script.steps.pop_front() {
+        let (name, arg) = step.split_once(' ').unwrap_or((&step, ""));
+        match name {
+            "wait" => script.wait = arg.parse().unwrap_or(30),
+            "bench" => {
+                script.bench = arg.parse().unwrap_or(240);
+                let mut clock = world.resource_mut::<Clock>();
+                (clock.steps, clock.frames) = ((0., 0), (0., 0));
+            }
+            "shot" => {
+                let image = world.resource::<Target>().0.clone();
+                world
+                    .spawn(Screenshot::image(image))
+                    .observe(save_to_disk(std::path::PathBuf::from(arg)));
+                script.wait = 6;
+            }
+            "play" => {
+                world
+                    .resource_mut::<NextState<GameState>>()
+                    .set(GameState::Playing);
+                script.wait = 5;
+                script.steps.push_front(format!("room {arg}"));
+            }
+            // cristais <n>: quantos setores já foram vencidos.
+            "cristais" => {
+                let n: usize = arg.parse().unwrap_or(0);
+                let mut p = world.resource_mut::<super::campaign::Progress>();
+                p.tutorial = true;
+                for (i, s) in super::campaign::Sector::ALL.into_iter().enumerate().take(n) {
+                    p.crystals[i] = true;
+                    p.cleared.extend(s.first()..s.first() + 4);
+                }
+                p.fragments = 40 * n as u32;
+            }
+            // cenas: deixa as cenas rodarem. Sem isso elas são puladas.
+            "cenas" => {
+                world
+                    .resource_mut::<super::campaign::script::Cinema>()
+                    .instant = false;
+            }
+            // olhar <x> <z> <altura>
+            "olhar" => {
+                let n: Vec<f32> = arg.split(' ').filter_map(|s| s.parse().ok()).collect();
+                world.resource_mut::<super::camera::Framing>().0 =
+                    n.get(2).map(|h| (Vec2::new(n[0], n[1]), *h));
+            }
+            // heroi <x> <z>: leva a dupla até lá.
+            "heroi" => {
+                let n: Vec<f32> = arg.split(' ').filter_map(|s| s.parse().ok()).collect();
+                let mut q = world.query_filtered::<&mut Transform, With<super::heroes::Hero>>();
+                for (i, mut t) in q.iter_mut(world).enumerate() {
+                    t.translation = Vec3::new(n[0] + i as f32 * 1.6, 0., n[1]);
+                }
+            }
+            // piloto: o jogo controla os dois heróis.
+            "piloto" => {
+                world
+                    .resource_mut::<super::heroes::companion_ai::Autopilot>()
+                    .0 = true;
+            }
+            // tecla <nome>: um toque curto, como o de quem joga.
+            "tecla" => {
+                use KeyCode::*;
+                let code = match arg {
+                    "enter" => Enter,
+                    "esc" => Escape,
+                    "tab" => Tab,
+                    "espaco" => Space,
+                    "e" => KeyE,
+                    "g" => KeyG,
+                    "f" => KeyF,
+                    "j" => KeyJ,
+                    "k" => KeyK,
+                    "m" => KeyM,
+                    "x" => KeyX,
+                    "w" => KeyW,
+                    "a" => KeyA,
+                    "s" => KeyS,
+                    "d" => KeyD,
+                    "1" => Digit1,
+                    "2" => Digit2,
+                    "3" => Digit3,
+                    "4" => Digit4,
+                    _ => F1,
+                };
+                script.steps.push_front(format!("solta {arg}"));
+                press(world, code, true);
+                script.wait = 2;
+                script.held = Some(code);
+            }
+            "solta" => {
+                if let Some(code) = script.held.take() {
+                    press(world, code, false);
+                }
+                script.wait = 2;
+            }
+            "passo" => {
+                world.resource_mut::<Run>().step = arg.parse().unwrap_or(0);
+                world.resource_mut::<Run>().started = false;
+            }
+            // auto: liga o ajuste automático, que no laboratório começa parado.
+            "auto" => world.resource_mut::<super::settings::Settings>().measured = true,
+            // dupla: dois jogadores no mesmo teclado e controle.
+            "dupla" => world.insert_resource(super::intent::ControlMode::LocalCoop),
+            // nivel <0..4>: predefinição gráfica, de Mínimo a Ultra.
+            "nivel" => {
+                let n: usize = arg.parse().unwrap_or(2);
+                let mut settings = world.resource_mut::<super::settings::Settings>();
+                let scale = settings.scale;
+                settings.apply(super::settings::Preset::LIST[n.min(4)]);
+                let chosen = std::mem::replace(&mut settings.scale, scale);
+                script.steps.push_front(format!("escala {chosen}"));
+            }
+            // escala <25..100>: resolução do 3D, pelo mesmo caminho do jogo.
+            "escala" => {
+                world.resource_mut::<super::settings::Settings>().scale =
+                    arg.parse().unwrap_or(100);
+                let mut q = world.query_filtered::<&mut RenderTarget, With<MainCamera>>();
+                for mut target in q.iter_mut(world) {
+                    *target = RenderTarget::Window(bevy::window::WindowRef::Primary);
+                }
+                script.wait = 8;
+            }
+            // model <nome> <altura em unidades> <pose>
+            "model" => {
+                let mut words = arg.split_whitespace();
+                let name = words.next().unwrap_or("rudeus").to_owned();
+                let height = words.next().and_then(|h| h.parse().ok()).unwrap_or(3.2);
+                let pose = words.next().unwrap_or("").to_owned();
+                world.insert_resource(super::visuals::gallery::Showcase { name, height, pose });
+                script.wait = 12;
+            }
+            "room" => world.resource_mut::<Run>().pending = arg.parse().ok(),
+            _ => error!("passo desconhecido: {step}"),
+        }
+    } else {
+        world.write_message(AppExit::Success);
+    }
+    world.insert_resource(script);
+}
+
+fn press(world: &mut World, key_code: KeyCode, down: bool) {
+    use bevy::input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    };
+    let window = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(world)
+        .expect("janela do laboratório");
+    world.write_message(KeyboardInput {
+        key_code,
+        logical_key: Key::Unidentified(bevy::input::keyboard::NativeKey::Unidentified),
+        text: None,
+        repeat: false,
+        window,
+        state: if down {
+            ButtonState::Pressed
+        } else {
+            ButtonState::Released
+        },
+    });
+}
+
+fn report(world: &mut World, samples: &mut Vec<f32>) {
+    samples.sort_by(f32::total_cmp);
+    let n = samples.len();
+    let mean = samples.iter().sum::<f32>() / n as f32;
+    let entities = world.query::<Entity>().iter(world).count();
+    let meshes = world.query::<&Mesh3d>().iter(world).count();
+    let lights = world.query::<&PointLight>().iter(world).count();
+    println!(
+        "BENCH quadro médio {mean:.2} ms ({:.0} fps)  p50 {:.2}  p95 {:.2}  p99 {:.2}  |  entidades {entities}  malhas {meshes}  luzes {lights}",
+        1000. / mean,
+        samples[n / 2],
+        samples[n * 95 / 100],
+        samples[n * 99 / 100]
+    );
+    let clock = world.resource::<Clock>();
+    let mean = |(sum, n): (f32, u32)| sum / n.max(1) as f32;
+    println!(
+        "  CPU: mundo principal {:.2} ms por quadro, passo fixo {:.2} ms por passo ({} passos)",
+        mean(clock.frames),
+        mean(clock.steps),
+        clock.steps.1
+    );
+    let settings = world.resource::<super::settings::Settings>();
+    println!("  resolução do 3D em {} %", settings.resolution());
+    let store = world.resource::<DiagnosticsStore>();
+    let mut gpu: Vec<(String, f64)> = store
+        .iter()
+        .filter_map(|d: &Diagnostic| {
+            let path = d.path().as_str().to_owned();
+            Some((path, d.average()?))
+        })
+        .filter(|(p, _)| p.contains("elapsed"))
+        .collect();
+    gpu.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (path, ms) in gpu.iter().take(16) {
+        println!("  {ms:8.3} ms  {path}");
+    }
+    samples.clear();
+}

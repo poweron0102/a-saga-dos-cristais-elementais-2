@@ -1,6 +1,26 @@
-use bevy::{app::AppExit, prelude::*};
+mod bosses;
+mod camera;
+mod campaign;
+mod combat;
+mod constructs;
+mod display;
+mod enemies;
+mod hazards;
+mod heroes;
+mod intent;
+#[cfg(feature = "lab")]
+pub mod lab;
+mod magic;
+mod maps;
+mod persistence;
+mod settings;
+mod sound;
+mod tutorial;
+mod ui;
+mod visuals;
 
-/// Estados principais do jogo.
+use bevy::prelude::*;
+
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GameState {
     #[default]
@@ -8,168 +28,132 @@ pub enum GameState {
     Playing,
 }
 
-/// Plugin principal de gameplay e fluxo de telas.
-pub struct GamePlugin;
+#[derive(SubStates, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[source(GameState = GameState::Playing)]
+enum PlayState {
+    #[default]
+    Exploring,
+    InCombat,
+    ConfigMenu,
+    Paused,
+    Defeat,
+    TutorialComplete,
+    /// Diálogo ou cena em andamento.
+    Scene,
+    /// Loja, portal ou créditos, abertos a partir da vila.
+    Panel,
+}
 
+fn simulating(state: Option<Res<State<PlayState>>>) -> bool {
+    state.is_some_and(|s| matches!(s.get(), PlayState::Exploring | PlayState::InCombat))
+}
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Tick {
+    Intents,
+    Heroes,
+    Builds,
+    Enemies,
+    Impacts,
+    Progress,
+}
+
+pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
-        app.init_state::<GameState>()
-            .add_systems(Startup, setup_camera)
-            .add_systems(OnEnter(GameState::MainMenu), setup_main_menu)
+        // Um engasgo longo vira câmera lenta curta, não uma rajada de passos.
+        app.insert_resource(settings::Settings::load())
+            .insert_resource(campaign::Progress::load())
             .add_systems(
                 Update,
-                (animate_crystals, handle_menu_input).run_if(in_state(GameState::MainMenu)),
-            )
-            .add_systems(OnEnter(GameState::Playing), setup_playing_scene)
-            .add_systems(
-                Update,
-                handle_playing_input.run_if(in_state(GameState::Playing)),
+                (
+                    campaign::script::tell.run_if(simulating),
+                    campaign::autosave,
+                ),
             );
-    }
-}
-
-#[derive(Component)]
-struct ElementalCrystal {
-    orbit_radius: f32,
-    orbit_speed: f32,
-    phase: f32,
-}
-
-fn setup_camera(mut commands: Commands) {
-    commands.spawn(Camera2d);
-}
-
-fn setup_main_menu(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-) {
-    // Quatro cristais elementais orbitando na tela inicial (Fogo, Água, Terra, Ar)
-    let crystal_mesh = meshes.add(Rhombus::new(26.0, 44.0));
-    let crystals = [
-        (Color::srgb(0.95, 0.32, 0.20), 0.0),                        // Fogo
-        (Color::srgb(0.20, 0.65, 0.98), std::f32::consts::FRAC_PI_2), // Água
-        (Color::srgb(0.32, 0.80, 0.42), std::f32::consts::PI),        // Terra
-        (Color::srgb(0.86, 0.90, 1.00), 3.0 * std::f32::consts::FRAC_PI_2), // Ar
-    ];
-
-    for (color, phase) in crystals {
-        commands.spawn((
-            DespawnOnExit(GameState::MainMenu),
-            Mesh2d(crystal_mesh.clone()),
-            MeshMaterial2d(materials.add(color)),
-            Transform::from_xyz(phase.cos() * 140.0, phase.sin() * 140.0 - 40.0, 0.0),
-            ElementalCrystal {
-                orbit_radius: 140.0,
-                orbit_speed: 0.75,
-                phase,
-            },
+        app.world_mut()
+            .get_resource_or_init::<Time<Virtual>>()
+            .set_max_delta(std::time::Duration::from_millis(60));
+        app.add_plugins((
+            SimulationPlugin,
+            intent::ControlsPlugin,
+            camera::CameraPlugin,
+            display::DisplayPlugin,
+            visuals::VisualPlugin,
+            sound::SoundPlugin,
+            ui::InterfacePlugin,
         ));
     }
-
-    // Interface do menu inicial
-    commands.spawn((
-        DespawnOnExit(GameState::MainMenu),
-        Node {
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            padding: UiRect::all(Val::Px(48.0)),
-            ..default()
-        },
-        children![
-            (
-                Text::new("A Saga dos Cristais Elementais 2"),
-                TextFont::from_font_size(FontSize::Px(42.0)),
-                TextColor(Color::srgb(0.92, 0.96, 1.0)),
-            ),
-            (
-                Text::new("ENTER / ESPACO: Iniciar   |   ESC: Sair"),
-                TextFont::from_font_size(FontSize::Px(20.0)),
-                TextColor(Color::srgb(0.68, 0.76, 0.88)),
-            ),
-        ],
-    ));
 }
 
-fn animate_crystals(time: Res<Time>, mut query: Query<(&ElementalCrystal, &mut Transform)>) {
-    let t = time.elapsed_secs();
-    for (crystal, mut transform) in &mut query {
-        let angle = crystal.phase + t * crystal.orbit_speed;
-        transform.translation.x = angle.cos() * crystal.orbit_radius;
-        transform.translation.y = angle.sin() * crystal.orbit_radius - 40.0;
-        transform.rotation = Quat::from_rotation_z((t * 1.4 + crystal.phase).sin() * 0.18);
+/// Só o que `SpatialQuery` precisa do Avian. Sem corpos dinâmicos, o
+/// resolvedor, as fases de contato e as juntas seriam trabalho perdido.
+struct ColliderQueries;
+impl PluginGroup for ColliderQueries {
+    fn build(self) -> bevy::app::PluginGroupBuilder {
+        use avian3d::{
+            collider_tree::ColliderTreePlugin, prelude::*, schedule::PhysicsSchedulePlugin,
+        };
+        bevy::app::PluginGroupBuilder::start::<Self>()
+            .add(PhysicsSchedulePlugin::new(FixedPostUpdate))
+            .add(ColliderHierarchyPlugin)
+            .add(ColliderTransformPlugin::new(FixedPostUpdate))
+            .add(ColliderBackendPlugin::<Collider>::new(FixedPostUpdate))
+            .add(ColliderTreePlugin::<Collider>::default())
+            .add(PhysicsTransformPlugin::new(FixedPostUpdate))
     }
 }
 
-fn handle_menu_input(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mut next_state: ResMut<NextState<GameState>>,
-    mut app_exit: MessageWriter<AppExit>,
-) {
-    if keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
-        next_state.set(GameState::Playing);
-    } else if keyboard.just_pressed(KeyCode::Escape) {
-        app_exit.write(AppExit::Success);
+/// Mantém a simulação executável sem janela, GPU ou dispositivos de entrada.
+struct SimulationPlugin;
+impl Plugin for SimulationPlugin {
+    fn build(&self, app: &mut App) {
+        use Tick::*;
+        app.init_state::<GameState>()
+            .add_sub_state::<PlayState>()
+            .insert_resource(Time::<Fixed>::from_hz(60.0))
+            .init_resource::<settings::Settings>()
+            .init_resource::<intent::ControlMode>()
+            .init_resource::<intent::Chosen>()
+            .init_resource::<persistence::Loadout>()
+            .configure_sets(
+                FixedUpdate,
+                (Intents, Heroes, Builds, Enemies, Impacts, Progress)
+                    .chain()
+                    .run_if(simulating),
+            )
+            .add_plugins((
+                ColliderQueries,
+                |app: &mut App| {
+                    use avian3d::dynamics::solver::schedule::SolverSystems;
+                    use avian3d::{collision::broad_phase::BroadPhaseSystems, prelude::*};
+                    app.configure_sets(
+                        PhysicsSchedule,
+                        (
+                            BroadPhaseSystems::Last.in_set(PhysicsStepSystems::BroadPhase),
+                            SolverSystems::Finalize.in_set(PhysicsStepSystems::Solver),
+                        ),
+                    );
+                },
+                tutorial::TutorialPlugin,
+                heroes::HeroesPlugin,
+                constructs::ConstructsPlugin,
+                enemies::EnemiesPlugin,
+                bosses::plugin,
+                hazards::HazardPlugin,
+                combat::CombatPlugin,
+                campaign::CampaignPlugin,
+            ));
     }
 }
 
-fn setup_playing_scene(mut commands: Commands) {
-    commands.spawn((
-        DespawnOnExit(GameState::Playing),
-        Node {
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            row_gap: Val::Px(16.0),
-            ..default()
-        },
-        children![
-            (
-                Text::new("Cena de Gameplay (placeholder)"),
-                TextFont::from_font_size(FontSize::Px(32.0)),
-                TextColor(Color::srgb(0.92, 0.96, 1.0)),
-            ),
-            (
-                Text::new("Pressione ESC para voltar ao menu inicial"),
-                TextFont::from_font_size(FontSize::Px(18.0)),
-                TextColor(Color::srgb(0.68, 0.76, 0.88)),
-            ),
-        ],
-    ));
+fn ground(p: Vec2, y: f32) -> Vec3 {
+    Vec3::new(p.x, y, p.y)
 }
 
-fn handle_playing_input(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mut next_state: ResMut<NextState<GameState>>,
-) {
-    if keyboard.just_pressed(KeyCode::Escape) {
-        next_state.set(GameState::MainMenu);
-    }
+fn decay(value: &mut f32, delta: f32) {
+    *value = (*value - delta).max(0.);
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use bevy::state::app::StatesPlugin;
-
-    #[test]
-    fn game_state_starts_in_main_menu_and_transitions() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_state::<GameState>();
-
-        app.update();
-        assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::MainMenu);
-
-        app.world_mut()
-            .resource_mut::<NextState<GameState>>()
-            .set(GameState::Playing);
-        app.update();
-        assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::Playing);
-    }
-}
+mod tests;

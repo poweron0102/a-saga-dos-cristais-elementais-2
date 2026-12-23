@@ -1,0 +1,228 @@
+//! Opções do jogador. Ficam em `save/ajustes.ron`, separadas do progresso.
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::{fs, path::Path};
+
+const FILE: &str = "save/ajustes.ron";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Preset {
+    Minimo,
+    Baixo,
+    Medio,
+    Alto,
+    Ultra,
+    Personalizado,
+}
+
+impl Preset {
+    pub const LIST: [Self; 5] = [
+        Self::Minimo,
+        Self::Baixo,
+        Self::Medio,
+        Self::Alto,
+        Self::Ultra,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Minimo => "Mínimo",
+            Self::Baixo => "Baixo",
+            Self::Medio => "Médio",
+            Self::Alto => "Alto",
+            Self::Ultra => "Ultra",
+            Self::Personalizado => "Personalizado",
+        }
+    }
+}
+
+#[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub preset: Preset,
+    /// Falso até a primeira medição automática.
+    pub measured: bool,
+    /// Resolução do 3D em porcentagem. A interface fica sempre nativa.
+    pub scale: u32,
+    /// Baixa a resolução do 3D sozinho quando o ritmo cai.
+    pub adaptive: bool,
+    /// Pontos que o ajuste automático tirou de `scale` nesta sessão.
+    #[serde(skip)]
+    pub relief: u32,
+    /// Lado do mapa de sombras. Zero usa só a sombra redonda dos personagens.
+    pub shadows: u32,
+    /// Amostras de MSAA: 1, 2 ou 4.
+    pub msaa: u32,
+    pub fxaa: bool,
+    pub bloom: bool,
+    /// Porcentagem de partículas.
+    pub particles: u32,
+    /// Máximo de luzes dinâmicas de magia.
+    pub lights: u32,
+    pub vsync: bool,
+    /// Zero significa sem limite.
+    pub fps_cap: u32,
+    pub fullscreen: bool,
+    pub show_fps: bool,
+    pub shake: bool,
+    pub flashes: bool,
+    pub volume: u32,
+    pub music: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let mut s = Self {
+            preset: Preset::Medio,
+            measured: false,
+            scale: 100,
+            adaptive: true,
+            relief: 0,
+            shadows: 1024,
+            msaa: 1,
+            fxaa: false,
+            bloom: false,
+            particles: 60,
+            lights: 2,
+            vsync: true,
+            fps_cap: 0,
+            fullscreen: false,
+            show_fps: false,
+            shake: true,
+            flashes: true,
+            volume: 80,
+            music: 60,
+        };
+        s.apply(Preset::Medio);
+        s
+    }
+}
+
+impl Settings {
+    /// Resolução do 3D em uso agora, em porcentagem.
+    pub fn resolution(&self) -> u32 {
+        self.scale
+            .saturating_sub(self.relief)
+            .max(self.scale.min(50))
+    }
+
+    pub fn apply(&mut self, preset: Preset) {
+        let (scale, shadows, msaa, fxaa, bloom, particles, lights) = match preset {
+            Preset::Minimo => (60, 0, 1, false, false, 0, 0),
+            Preset::Baixo => (80, 512, 1, false, false, 30, 0),
+            Preset::Medio => (100, 1024, 1, false, false, 60, 2),
+            Preset::Alto => (100, 2048, 2, false, false, 100, 4),
+            Preset::Ultra => (100, 2048, 4, false, true, 100, 8),
+            Preset::Personalizado => {
+                self.preset = preset;
+                return;
+            }
+        };
+        self.preset = preset;
+        self.scale = scale;
+        self.shadows = shadows;
+        self.msaa = msaa;
+        self.fxaa = fxaa;
+        self.bloom = bloom;
+        self.particles = particles;
+        self.lights = lights;
+    }
+
+    /// Reconhece quando os valores voltam a bater com uma predefinição.
+    pub fn relabel(&mut self) {
+        let current = self.clone();
+        self.preset = Preset::LIST
+            .into_iter()
+            .find(|&p| {
+                let mut probe = current.clone();
+                probe.apply(p);
+                Self {
+                    preset: p,
+                    ..current.clone()
+                } == probe
+            })
+            .unwrap_or(Preset::Personalizado);
+    }
+
+    pub fn load() -> Self {
+        read::<Self>(FILE).map(Self::sane).unwrap_or_default()
+    }
+
+    fn sane(mut self) -> Self {
+        self.scale = self.scale.clamp(40, 100);
+        self.shadows = [0, 512, 1024, 2048]
+            .into_iter()
+            .min_by_key(|s: &u32| s.abs_diff(self.shadows))
+            .unwrap();
+        self.msaa = if self.msaa >= 4 {
+            4
+        } else {
+            self.msaa.clamp(1, 2)
+        };
+        self.particles = self.particles.min(100);
+        self.lights = self.lights.min(12);
+        self.volume = self.volume.min(100);
+        self.music = self.music.min(100);
+        self
+    }
+
+    pub fn save(&self) {
+        write(FILE, self);
+    }
+}
+
+/// Grava por arquivo temporário, para uma queda não corromper o save.
+pub fn write(path: &str, value: &impl Serialize) -> bool {
+    if sandboxed() {
+        return true;
+    }
+    let path = Path::new(path);
+    let result = (|| -> std::io::Result<()> {
+        fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = path.with_extension("tmp");
+        fs::write(
+            &tmp,
+            ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default())
+                .map_err(std::io::Error::other)?,
+        )?;
+        fs::rename(tmp, path)
+    })();
+    if let Err(e) = &result {
+        warn!("não foi possível gravar {}: {e}", path.display());
+    }
+    result.is_ok()
+}
+
+/// O laboratório nunca lê nem grava os arquivos de quem joga.
+pub fn sandboxed() -> bool {
+    #[cfg(feature = "lab")]
+    return super::lab::requested().is_some();
+    #[cfg(not(feature = "lab"))]
+    false
+}
+
+/// Lê um arquivo de `save/`, se existir e for válido.
+pub fn read<T: serde::de::DeserializeOwned>(path: &str) -> Option<T> {
+    if sandboxed() {
+        return None;
+    }
+    ron::from_str(&fs::read_to_string(path).ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn presets_are_recognized_after_manual_changes() {
+        let mut s = Settings::default();
+        s.apply(Preset::Alto);
+        s.shadows = 0;
+        s.relabel();
+        assert_eq!(s.preset, Preset::Personalizado);
+        s.shadows = 2048;
+        s.relabel();
+        assert_eq!(s.preset, Preset::Alto);
+        let weird: Settings = ron::from_str("(scale: 3, shadows: 900, msaa: 9)").unwrap();
+        let weird = weird.sane();
+        assert_eq!((weird.scale, weird.shadows, weird.msaa), (40, 1024, 4));
+    }
+}

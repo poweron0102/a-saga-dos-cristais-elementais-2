@@ -1,44 +1,105 @@
 # A Saga dos Cristais Elementais 2
 
-Jogo feito em **Rust** com **Bevy 0.20**.
+Jogo de ação e construção para uma ou duas pessoas. Rudeus, o artífice loiro, monta estruturas em blocos e protege a dupla. Mine, a tecelã de cabelo rosa, combina runas e energiza o que ele constrói. O jogo usa Rust, Bevy 0.20, Avian 3D e Leafwing Input Manager.
 
-## Requisitos
+A campanha vai do prólogo ao epílogo: quatro salas de tutorial, uma vila com oito moradores, quatro setores elementais com três fases e um chefe cada, e o Reator com a chefe final.
 
-- Rust toolchain atualizada (`rustc >= 1.97.1`)
-- No Linux (Ubuntu/Debian/Zorin OS), pacotes de desenvolvimento exigidos pelo Bevy:
+## Rodar
+
+Use uma toolchain Rust atualizada (`rustc >= 1.97.1`). No Ubuntu, Debian ou Zorin OS, instale as dependências do Bevy e o linker configurado para Linux x86-64.
 
 ```bash
 sudo apt update
 sudo apt install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev clang mold
+cargo run --release
 ```
 
-## Comandos úteis
+Execute o comando na raiz do projeto. A primeira compilação pode levar mais de 15 minutos num notebook. **Para jogar, prefira `--release`.** Para programar, use `cargo run --features dev`, que compila mais rápido.
+
+## Jogar
+
+- **Solo.** Alterne entre os heróis com F ou L3. A IA assume o parceiro: ela desvia, responde aos chefes, segura placas e se levanta sozinha depois de 12 s.
+- **Cooperação local.** Com um controle conectado, Rudeus usa teclado e mouse e Mine usa o controle. Com dois controles, cada pessoa usa um.
+
+Nos menus, use W/S, setas, direcional ou mouse. Confirme com Enter, Espaço ou A.
+
+| Ação | Teclado e mouse | Controle |
+|---|---|---|
+| Mover e mirar | WASD e setas ou mouse | Analógicos esquerdo e direito |
+| Martelo / Projétil | J ou clique esquerdo | RT |
+| Escudo / Área | K ou clique direito | LT |
+| Implantar / Infusão, falar com moradores | E | RB |
+| Esquiva | Espaço ou Shift esquerdo | A com Rudeus, LB com Mine |
+| Cura. Segure para curar o aliado | Q | LB com Rudeus, direcional para cima com Mine |
+| Reanimar por proximidade | Segurar C | Segurar R3 |
+| Projeto de Rudeus | 1, 2, 3 | Direcional para esquerda, cima, direita |
+| Girar holograma / desmontar estrutura na mira | R / H | Direcional para baixo / B |
+| Fogo, Água, Terra, Ar | 1, 2, 3, 4 | A, B, X, Y |
+| Trocar de herói (solo) | F | L3 |
+| Oficina e Grimório, fora de combate | Tab | Select |
+| Pausa, comandos e opções | Esc ou F1 | Start |
+
+**Ordens para a IA.** Z pede um ataque no ponto indicado, inclusive num totem. X pede construção ou proteção. V pede infusão ou apoio com balista. B chama o parceiro de volta. No controle, segure R3 e pressione RT, LT, RB ou o botão de esquiva.
+
+**Afinidade.** Água vence Fogo, Fogo vence Ar, Ar vence Terra e Terra vence Água. A vantagem causa 1,5 vez o dano. Um elemento puro contra ele mesmo causa metade. Uma reação vale pela melhor das duas runas.
+
+## Campanha
+
+| Lugar | Fases | Chefe |
+|---|---|---|
+| Antecâmara da Forja, o prólogo | quatro salas de tutorial | Autômato Caldeira |
+| Fornalha Abissal, Fogo | Escadaria das Brasas, Câmara das Válvulas, Ponte dos Foles | Ignara, a Salamandra-Rainha |
+| Aquedutos Submersos, Água | Cais Afogado, Salão das Comportas, Canal Invertido | Maré-Funda, o Leviatã |
+| Catacumbas de Basalto, Terra | Galeria Rachada, Mina dos Ecos, Ossuário de Pedra | Bragão, o Colosso de Basalto |
+| Torres do Ciclone, Ar | Pátio dos Moinhos, Ponte dos Ventos, Coroa da Tormenta | Zéfira, a Fênix da Tempestade |
+| Reator do Grande Cristal | Convergência | Aurélia, a Arconte Prismática |
+
+- **Setores em qualquer ordem.** Cada vitória devolve uma cor ao Grande Cristal, muda a vila e as falas, e libera uma peça para Rudeus e um glifo para Mine. O Reator abre com os quatro cristais.
+- **Chefes.** Todos avisam no chão, em carmim, onde vão acertar. De tempos em tempos abrem uma janela com os ícones da runa que os atordoa. Com metade da vida, ganham um ataque combinado.
+- **Vila.** Compre melhorias de Vida, Dano, Mana e Carga com Fragmentos, teste projetos nos bonecos e releia as Memórias encontradas nas fases.
+- **Derrota.** A dupla volta ao último objetivo concluído. Fragmentos nunca se perdem.
+
+## Oficina e Grimório
+
+Tab abre a tela fora de combate. No solo, cada lado ocupa a tela inteira e G troca de aba. Em dupla, os dois aparecem juntos.
+
+- **Oficina.** Clique num bloco da maquete 3D para encaixar a peça escolhida e use o botão direito para retirar. A barra mostra a Carga antes de encaixar. Um projeto com erro mostra o bloco culpado em vermelho e uma frase com o motivo. Ele vira rascunho e o campo usa a última versão válida.
+- **Grimório.** Escolha a forma, o glifo e uma ou duas runas favoritas. Uma prévia animada mostra a magia final. A favorita é lançada quando nenhuma runa foi escolhida no combate.
+- **Testar.** Na vila, T leva o projeto direto ao pátio de treino.
+
+| Oficina | Mouse | Teclado | Controle |
+|---|---|---|---|
+| Mover / trocar camada | Apontar / roda | WASD / Q e E | Analógico / LT e RT |
+| Escolher peça | Clique | 1 a 9 | LB e RB |
+| Encaixar / retirar | Esquerdo / direito | Espaço / X ou Delete | A / X |
+| Girar a vista | Arrastar o fundo | R | Y |
+| Trocar projeto / carregar modelo pronto | Clique | P / M | Direcional esquerda e direita / cima |
+| Desfazer | Botão | U ou Ctrl+Z | Direcional para baixo |
+| Concluir | Botão | Enter | Start |
+
+## Desempenho e opções
+
+Na primeira execução o jogo mede a máquina e escolhe um dos cinco níveis: Mínimo, Baixo, Médio, Alto ou Ultra. Tudo pode ser ajustado em **Opções**, no menu ou na pausa: resolução do 3D (a interface continua nítida), sombras, antisserrilhado, brilho, partículas, luzes de magia, sincronia vertical, limite de quadros, tela cheia, contador de quadros, tremor, clarões e volumes.
+
+Com o **Ajuste automático** ligado, a resolução do 3D baixa por conta própria quando o ritmo cai, por exemplo quando o notebook esquenta. Se ainda travar, reduza as **Sombras** e ponha a energia do sistema em modo de desempenho.
+
+## Arquivos salvos
+
+Ficam em `save/`, relativo à pasta de execução e fora do Git: `progresso.ron` (campanha), `loadout.ron` (projetos e Grimório) e `ajustes.ron` (opções). Apague um arquivo para voltar ao padrão dele.
+
+## Desenvolvimento
 
 ```bash
-# Rodar em modo dev (com dynamic linking para recompilação rápida)
-cargo run --features dev
-
-# Rodar build padrão
-cargo run
-
-# Rodar testes
-cargo test
-
-# Rodar clippy
-cargo clippy --all-targets
-
-# Build de release
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --features dev
 cargo build --release
 ```
 
-## Documentação
+- **Testes.** Rodam sem janela. Os de campanha jogam cada fase do início ao fim. `cargo test --features dev -- --ignored --nocapture equilibrio` imprime a duração de ondas e chefes com os dois heróis no piloto automático.
+- **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Ele nunca lê nem grava `save/`.
+- **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
 
-- [Game Design Document (GDD)](docs/GDD.md) — visão do jogo, lore arcanopunk, mecânicas de Rudeus e Mine e escopo do MVP (Tutorial)
-- [Arquitetura Técnica do MVP](docs/MVP_ARCHITECTURE.md) — plugins Bevy 0.20, dependências, matriz 3D de construções, `PlayerIntent` e roadmap em 5 marcos
+A lógica em [src/game](src/game) roda em passos de 60 Hz e não conhece modelos, telas nem sons. Veja o [GDD](docs/GDD.md), a [campanha](docs/CAMPANHA.md) e a [arquitetura](docs/MVP_ARCHITECTURE.md). As fontes Gelasio e Space Grotesk acompanham a [licença SIL OFL](assets/fonts/OFL.txt).
 
-## Estrutura inicial
-
-- `src/main.rs` — inicialização do `App`, janela (`1280x720`) e `DefaultPlugins`
-- `src/game/mod.rs` — `GamePlugin`, estados (`MainMenu`, `Playing`) e cena inicial com os quatro cristais elementais
-- `assets/` — diretório para sprites, áudio, fontes e cenas do jogo
-- `docs/` — documentação de game design e arquitetura técnica
+Ficam para depois: multijogador online e a grade 5×5×5.

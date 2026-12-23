@@ -1,0 +1,161 @@
+// Material único do jogo: Lambert com sombra, luz assada por vértice, névoa de
+// abismo e poucas luzes dinâmicas. Bem mais barato que o PBR completo.
+import bevy_pbr::{
+    render::{
+        forward_io::{Vertex, decompress_vertex},
+        mesh_functions,
+        mesh_view_bindings as view_bindings,
+        view_transformations::position_world_to_clip,
+        clustered_forward as clustering,
+        shadows::fetch_directional_shadow,
+    },
+};
+@if(TONEMAP_IN_SHADER) import bevy_core_pipeline::tonemapping::tone_mapping;
+
+struct Mood {
+    // rgb: luz ambiente vinda de cima. a: brilho das superfícies luminosas.
+    sky: vec4<f32>,
+    // rgb: luz ambiente vinda de baixo.
+    earth: vec4<f32>,
+    // rgb: sol.
+    sun: vec4<f32>,
+    // rgb: cor do abismo. a: densidade por unidade abaixo do chão.
+    abyss: vec4<f32>,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> mood: Mood;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var sheet: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var sheet_sampler: sampler;
+
+struct Varying {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    // xy: textura. z: camada. w: névoa.
+    @location(2) uv: vec4<f32>,
+    // rgb: tinta. a: emissão.
+    @location(3) tint: vec4<f32>,
+    // rgb: ambiente + luz assada. a: opacidade.
+    @location(4) glow: vec4<f32>,
+    @location(5) sun: vec3<f32>,
+    @location(6) @interpolate(flat) state: u32,
+}
+
+// O uniforme de luzes só é visível no fragmento, e o sol do jogo é fixo:
+// normalize(-6, 10, -4), igual à luz criada em `art::setup`.
+const TO_SUN: vec3<f32> = vec3<f32>(-0.48666, 0.81111, -0.32444);
+
+fn rgb565(v: u32) -> vec3<f32> {
+    return vec3<f32>(f32((v >> 27u) & 31u) / 31.0, f32((v >> 21u) & 63u) / 63.0, f32((v >> 16u) & 31u) / 31.0);
+}
+
+@vertex
+fn vertex(raw: Vertex) -> Varying {
+    var out: Varying;
+    let v = decompress_vertex(raw, raw.instance_index);
+    let world_from_local = mesh_functions::get_world_from_local(raw.instance_index);
+    var world = mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(v.position, 1.0)).xyz;
+    let normal = mesh_functions::mesh_normal_local_to_world(v.normal, raw.instance_index);
+    let time = view_bindings::globals.time;
+    let layer = floor(v.uv_b.x + 0.01);
+    var uv = v.uv;
+    // Líquidos ondulam a textura. O valor negativo do parâmetro indica fluxo.
+    let flow = min(v.uv_b.y, 0.0);
+    uv += vec2<f32>(sin(time * 0.7 + world.z * 0.8), cos(time * 0.6 + world.x * 0.8)) * 0.05 * flow
+        + vec2<f32>(0.018, 0.035) * time * flow;
+    let state = mesh_functions::get_tag(raw.instance_index);
+    let flicker = 1.0 + v.tangent.w * (sin(time * 9.0 + world.x) * 0.09 + sin(time * 15.7 + world.z) * 0.06);
+    let up = normal.y * 0.5 + 0.5;
+
+    out.world = world;
+    out.clip = position_world_to_clip(world);
+    out.normal = normal;
+    out.uv = vec4<f32>(uv, layer, saturate(-(world.y + 0.35) * mood.abyss.a));
+    out.tint = vec4<f32>(v.color.rgb, v.color.a * mood.sky.a);
+    out.glow = vec4<f32>(
+        mix(mood.earth.rgb, mood.sky.rgb, up) + v.tangent.rgb * flicker + rgb565(state) * 1.6,
+        select(1.0, v.uv_b.y, v.uv_b.y > 0.0),
+    );
+    out.sun = mood.sun.rgb * saturate(dot(normal, TO_SUN));
+    out.state = state;
+    return out;
+}
+
+const BAYER: array<f32, 16> = array<f32, 16>(
+    0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0,
+);
+
+@fragment
+fn fragment(in: Varying) -> @location(0) vec4<f32> {
+@if(DITHER) {
+    let cell = vec2<u32>(in.clip.xy) & vec2<u32>(3u);
+    var pattern = BAYER;
+    if pattern[cell.y * 4u + cell.x] < f32(in.state & 15u) {
+        discard;
+    }
+}
+    let texel = textureSample(sheet, sheet_sampler, in.uv.xy, i32(in.uv.z + 0.5)).rgb;
+    let albedo = texel * in.tint.rgb;
+    var light = in.glow.rgb;
+@if(SUN_SHADOW) {
+    // Faces de costas para o sol já estão escuras e dispensam a amostra.
+    if max(in.sun.r, in.sun.b) > 0.004 {
+        let view_z = dot(vec4<f32>(
+            view_bindings::view.view_from_world[0].z,
+            view_bindings::view.view_from_world[1].z,
+            view_bindings::view.view_from_world[2].z,
+            view_bindings::view.view_from_world[3].z
+        ), vec4<f32>(in.world, 1.0));
+        light += in.sun * fetch_directional_shadow(0u, vec4<f32>(in.world, 1.0), in.normal, view_z, in.clip.xy);
+    }
+} @else {
+    light += in.sun;
+}
+@if(LIVE_LIGHTS) {
+    let depth = dot(vec4<f32>(
+        view_bindings::view.view_from_world[0].z,
+        view_bindings::view.view_from_world[1].z,
+        view_bindings::view.view_from_world[2].z,
+        view_bindings::view.view_from_world[3].z
+    ), vec4<f32>(in.world, 1.0));
+    let cluster = clustering::view_fragment_cluster_index(in.clip.xy, depth, true);
+    let ranges = clustering::unpack_clusterable_object_index_ranges(cluster);
+    for (var i = ranges.first_point_light_index_offset; i < ranges.first_spot_light_index_offset; i = i + 1u) {
+        let id = clustering::get_clusterable_object_id(i);
+        let lamp = &view_bindings::clustered_lights.data[id];
+        let to_lamp = (*lamp).position_radius.xyz - in.world;
+        let d2 = dot(to_lamp, to_lamp);
+        let edge = saturate(1.0 - d2 * (*lamp).color_inverse_square_range.w);
+        let facing = saturate(dot(in.normal, to_lamp) * inverseSqrt(max(d2, 0.001)) * 0.8 + 0.2);
+        // 0.0008 converte lúmens do Bevy para a escala deste material.
+        light += (*lamp).color_inverse_square_range.rgb * 0.0008 * edge * edge * facing / (1.0 + d2);
+    }
+}
+    var rgb = albedo * light;
+    rgb = mix(rgb, mood.abyss.rgb, in.uv.w * (1.0 - saturate(in.tint.a)));
+    // A emissão acompanha a inclinação da face, senão cristais viram manchas.
+    let facet = 0.62 + 0.38 * dot(in.normal, vec3<f32>(-0.34, 0.8, 0.49));
+    rgb += albedo * in.tint.a * facet;
+    // Estado por instância: 4 bits de clarão, 4 de tipo e 4 de força.
+    let flash = f32((in.state >> 4u) & 15u) / 15.0;
+    let kind = (in.state >> 8u) & 15u;
+    let force = f32((in.state >> 12u) & 15u) / 15.0;
+    if kind == 1u {
+        let grey = dot(rgb, vec3<f32>(0.3, 0.5, 0.2));
+        rgb = mix(rgb, vec3<f32>(0.25, 0.72, 1.0) * (0.35 + grey * 1.5), force);
+    } else if kind == 2u {
+        rgb += vec3<f32>(1.3, 0.32, 0.05) * force;
+    } else if kind == 3u {
+        rgb = mix(rgb, vec3<f32>(0.9, 0.95, 1.0) * dot(rgb, vec3<f32>(0.33)), force);
+    } else if kind == 4u {
+        rgb += vec3<f32>(0.05, 0.6, 0.2) * force;
+    }
+    // Clarão fraco só clareia as cores. O forte leva ao branco.
+    rgb = mix(rgb * (1.0 + flash), vec3<f32>(2.4), flash * flash * 0.95);
+    var color = vec4<f32>(rgb, in.glow.a);
+@if(TONEMAP_IN_SHADER)
+    color = tone_mapping(color, view_bindings::view.color_grading);
+@if(GLASS)
+    color = vec4<f32>(color.rgb * color.a, color.a * (1.0 - saturate(in.tint.a * 0.4)));
+    return color;
+}

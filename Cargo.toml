@@ -6,8 +6,14 @@ description = "A Saga dos Cristais Elementais 2 — jogo feito em Rust com Bevy"
 
 [dependencies]
 bevy = "0.20"
+avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32"] }
+leafwing-input-manager = { version = "0.22", default-features = false, features = ["keyboard", "mouse", "gamepad"] }
+serde = { version = "1", features = ["derive"] }
+ron = "0.12"
 
 [features]
+# Roteiros de captura e benchmark sem janela (src/game/lab.rs)
+lab = []
 # Feature opcional para desenvolvimento mais rápido (dynamic linking + hot-reload de assets)
 dev = [
     "bevy/dynamic_linking",
@@ -19,6 +25,10 @@ dev = [
 [profile.dev]
 opt-level = 1
 
+# Sem símbolos de depuração no crate do jogo: a recompilação cai pela metade
+[profile.dev.package.a-saga-dos-cristais-elementais-2]
+debug = "line-tables-only"
+
 # Otimização alta para as dependências (especialmente Bevy) em dev
 [profile.dev.package."*"]
 opt-level = 3
@@ -27,3 +37,5 @@ opt-level = 3
 [profile.release]
 codegen-units = 1
 lto = "thin"
+panic = "abort"
+strip = "symbols"

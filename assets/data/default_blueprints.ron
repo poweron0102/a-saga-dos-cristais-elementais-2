@@ -1,0 +1,5 @@
+(
+    (size: (1, 2, 1), cells: [Some((kind: Core, yaw_steps: 0)), Some((kind: MiniBallista, yaw_steps: 0))]),
+    (size: (1, 2, 1), cells: [Some((kind: Core, yaw_steps: 0)), Some((kind: CrystalPrism, yaw_steps: 0))]),
+    (size: (1, 2, 1), cells: [Some((kind: Core, yaw_steps: 0)), Some((kind: MiniBallista, yaw_steps: 0))]),
+)
