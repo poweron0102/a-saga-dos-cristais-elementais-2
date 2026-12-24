@@ -48,6 +48,90 @@ impl Motion {
         Self { pose, ..default() }
     }
 
+    /// Um instante de um movimento, para a vitrine: as mesmas contas de `animate`,
+    /// sem precisar de luta. Devolve onde o corpo fica em relação ao chão.
+    pub(super) fn perform(&mut self, feat: Feat, t: f32, build: Build) -> Transform {
+        let Build {
+            size, fly, robot, ..
+        } = build;
+        let heavy = build.boss;
+        let ease = |rate: f32| 1. - (-rate * t).exp();
+        let mut pose = Pose {
+            breath: self.pose.breath,
+            robot,
+            ..default()
+        };
+        let (mut twist, mut lean, mut stride, mut grow, mut lift) = (0., 0., 0., 1., fly);
+        match feat {
+            Feat::Idle => {}
+            Feat::Walk => stride = 1.,
+            Feat::Swing | Feat::Cast => {
+                let arc = blow(t / feat.length(build));
+                if feat == Feat::Swing {
+                    (pose.swing, twist, lean) = (arc, -0.45 * arc, 0.22 * arc);
+                } else {
+                    (pose.cast, twist, lean) = (arc, 0.31 * arc, -0.15 * arc);
+                }
+            }
+            Feat::Dash => {
+                pose.dash = (PI * (t / 0.19).min(1.)).sin();
+                lean = 0.5 * pose.dash;
+            }
+            Feat::Guard => {
+                pose.guard = ease(17.);
+                lean = 0.1 * pose.guard;
+            }
+            Feat::Warn => {
+                pose.telegraph = if t < WINDUP {
+                    t / WINDUP
+                } else {
+                    (-22. * (t - WINDUP)).exp()
+                };
+                lean = -0.17 * pose.telegraph;
+            }
+            Feat::Charge => {
+                pose.dash = 1.;
+                lean = if robot { 0.4 } else { -0.17 * pose.telegraph };
+            }
+            Feat::Open => {
+                pose.telegraph = 0.55 * ease(22.);
+                pose.open = ease(17.);
+                lean = -0.17 * pose.telegraph;
+            }
+            Feat::Hurt => pose.hit = (1. - t / 0.38).clamp(0., 1.).powi(3),
+            Feat::Stun => {
+                if heavy {
+                    pose.open = ease(17.);
+                    pose.collapse = 0.55 * ease(10.);
+                }
+                if !heavy || size > 2. {
+                    lean = 0.34;
+                }
+            }
+            Feat::Down => pose.collapse = ease(17.),
+            Feat::Fall => {
+                let k = (t / if heavy { 1.1 } else { 0.4 }).min(1.);
+                pose.collapse = k * k;
+                pose.open = if heavy { k } else { 0. };
+                lift = fly * (1. - pose.collapse);
+                if !heavy {
+                    grow = (1.6 - t * 2.).clamp(0., 1.);
+                }
+            }
+        }
+        if feat == Feat::Walk {
+            pose.step = (t * build.pace()).sin();
+        }
+        pose.lean = lean + 0.107 * stride - 0.13 * pose.hit;
+        let place = Transform {
+            translation: Vec3::Y * (lift + size * pose.rise(heavy)),
+            rotation: pose.body(twist, heavy),
+            scale: pose.stretch(size * grow),
+        };
+        self.pose = pose;
+        place
+    }
+
     /// Passada do herói do protótipo de relevo, de -1 a 1.
     pub(super) fn stroll(&mut self, step: f32) {
         self.pose.step = step;
@@ -55,6 +139,27 @@ impl Motion {
 }
 
 impl Pose {
+    /// Giro do corpo inteiro: balanço do passo, pancada, tombo e inclinação.
+    fn body(&self, twist: f32, heavy: bool) -> Quat {
+        yaw(twist)
+            * roll(
+                self.step * 0.058
+                    + self.hit * if heavy { 0.02 } else { 0.12 }
+                    + self.collapse * if heavy { 0.13 } else { 1.49 },
+            )
+            * pitch(self.lean)
+    }
+
+    /// Quanto o corpo sobe do chão, na escala do modelo.
+    fn rise(&self, heavy: bool) -> f32 {
+        self.step.abs() * 0.075 + if heavy { -0.1 } else { 0.5 } * self.collapse + 0.13 * self.dash
+    }
+
+    fn stretch(&self, scale: f32) -> Vec3 {
+        let tall = 1. + self.breath * 0.011 - 0.05 * self.hit;
+        v(scale, scale * tall, scale)
+    }
+
     fn joint(&self, j: Joint, t: f32) -> Quat {
         let gait = self.step;
         match j {
@@ -127,6 +232,100 @@ type Actor<'a> = (
     Option<&'a Npc>,
     Option<&'a Fallen>,
 );
+
+/// Impacto curto seguido por uma recuperação mais longa.
+fn blow(t: f32) -> f32 {
+    if t < 0.19 {
+        (t / 0.19 * FRAC_PI_2).sin()
+    } else {
+        0.5 + 0.5 * ((t.min(1.) - 0.19) / 0.81 * PI).cos()
+    }
+}
+
+/// Movimentos dos bonecos feitos de peças, sem esqueleto.
+#[cfg(feature = "lab")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Feat {
+    Idle,
+    Walk,
+    Swing,
+    Cast,
+    Dash,
+    Guard,
+    Warn,
+    Charge,
+    Open,
+    Hurt,
+    Stun,
+    Down,
+    Fall,
+}
+
+/// Tempo que o inimigo leva armando o golpe.
+#[cfg(feature = "lab")]
+const WINDUP: f32 = 0.66;
+
+#[cfg(feature = "lab")]
+impl Feat {
+    /// Segundos. Nos que repetem, uma volta completa.
+    pub(super) fn length(self, build: Build) -> f32 {
+        match self {
+            Self::Idle => 2.2,
+            Self::Walk => std::f32::consts::TAU / build.pace(),
+            Self::Swing => 0.53,
+            Self::Cast => 0.72,
+            Self::Dash => 0.19,
+            Self::Guard | Self::Charge => 1.2,
+            Self::Warn => 1.,
+            Self::Open | Self::Stun => 1.8,
+            Self::Hurt => 0.38,
+            Self::Down => 1.,
+            Self::Fall if build.boss => 1.4,
+            Self::Fall => 0.8,
+        }
+    }
+
+    pub(super) fn looped(self) -> bool {
+        matches!(self, Self::Idle | Self::Walk)
+    }
+}
+
+/// Medidas de um boneco sem esqueleto.
+#[cfg(feature = "lab")]
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Build {
+    pub(super) size: f32,
+    pub(super) fly: f32,
+    pub(super) robot: bool,
+    pub(super) boss: bool,
+}
+
+#[cfg(feature = "lab")]
+impl Build {
+    /// Heróis e moradores.
+    pub(super) const PERSON: Self = Self {
+        size: 0.86,
+        fly: 0.,
+        robot: false,
+        boss: false,
+    };
+
+    pub(super) fn of(kind: Kind) -> Self {
+        let (size, fly, robot) = build(kind);
+        let boss = matches!(kind, Kind::Boss(_));
+        Self {
+            size,
+            fly,
+            robot,
+            boss,
+        }
+    }
+
+    /// Avanço da passada por segundo, a três unidades por segundo.
+    fn pace(self) -> f32 {
+        3. * if self.robot { 4.54 } else { 3.32 } / self.size
+    }
+}
 
 /// Escala do modelo, altura de voo e se mexe os braços como máquina.
 fn build(kind: Kind) -> (f32, f32, bool) {
@@ -202,12 +401,7 @@ pub(super) fn animate(
         if let (Some(h), Some(vital)) = (hero, life) {
             facing = h.facing;
             let t = (1. - h.attack / h.attack_duration).clamp(0., 1.);
-            // Impacto curto seguido por uma recuperação mais longa.
-            let arc = if t < 0.19 {
-                (t / 0.19 * FRAC_PI_2).sin()
-            } else {
-                0.5 + 0.5 * ((t - 0.19) / 0.81 * PI).cos()
-            };
+            let arc = blow(t);
             if h.id == HeroId::Rudeus {
                 pose.swing = arc;
                 twist = -0.45 * arc;
@@ -279,25 +473,9 @@ pub(super) fn animate(
         m.phase += distance * (if pose.robot { 4.54 } else { 3.32 }) / scale;
         pose.step = m.phase.sin() * m.stride * (1. - pose.dash);
         pose.lean = lean + 0.107 * m.stride - 0.13 * pose.hit;
-        tr.rotation = m.facing
-            * yaw(twist)
-            * roll(
-                pose.step * 0.058
-                    + pose.hit * if heavy { 0.02 } else { 0.12 }
-                    + pose.collapse * if heavy { 0.13 } else { 1.49 },
-            )
-            * pitch(pose.lean);
-        tr.translation.y = lift
-            + scale
-                * (pose.step.abs() * 0.075
-                    + if heavy { -0.1 } else { 0.5 } * pose.collapse
-                    + 0.13 * pose.dash);
-        let scale = scale * grow;
-        tr.scale = v(
-            scale,
-            scale * (1. + pose.breath * 0.011 - 0.05 * pose.hit),
-            scale,
-        );
+        tr.rotation = m.facing * pose.body(twist, heavy);
+        tr.translation.y = lift + scale * pose.rise(heavy);
+        tr.scale = pose.stretch(scale * grow);
     }
     for (limb, mut tr) in &mut limbs {
         let Ok((_, _, motion, _)) = models.get(limb.rig) else {

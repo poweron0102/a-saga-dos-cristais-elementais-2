@@ -1,4 +1,6 @@
 pub mod art;
+#[cfg(feature = "lab")]
+pub mod cast;
 pub mod creatures;
 mod dungeon;
 mod effects;
@@ -6,6 +8,8 @@ pub mod foes;
 #[cfg(feature = "lab")]
 pub mod gallery;
 mod liquids;
+#[cfg(feature = "lab")]
+pub mod mine;
 pub mod models;
 mod motion;
 mod props;

@@ -14,7 +14,13 @@ fn main() {
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.05, 0.06, 0.11)));
     #[cfg(feature = "lab")]
-    let relief = game::visuals::relief::requested();
+    let relief = game::visuals::relief::requested()
+        || game::visuals::mine::requested()
+        || game::visuals::cast::requested();
+    #[cfg(feature = "lab")]
+    if game::visuals::cast::requested() {
+        game::visuals::cast::sources(&mut app);
+    }
     #[cfg(feature = "lab")]
     if let Some(script) = game::lab::requested() {
         use bevy::{app::ScheduleRunnerPlugin, window::ExitCondition, winit::WinitPlugin};

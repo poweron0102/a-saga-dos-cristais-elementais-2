@@ -44,7 +44,7 @@ impl Plugin for InterfacePlugin {
     }
 }
 
-fn scale(mut scale: ResMut<UiScale>, window: Single<&Window>) {
+pub(super) fn scale(mut scale: ResMut<UiScale>, window: Single<&Window>) {
     let size = (window.width() / 1280.)
         .min(window.height() / 720.)
         .max(0.25);

@@ -5,8 +5,9 @@
 use super::{GameState, camera::MainCamera, tutorial::Run};
 use bevy::{
     audio::{GlobalVolume, Volume},
-    camera::RenderTarget,
+    camera::{NormalizedRenderTarget, RenderTarget},
     diagnostic::{Diagnostic, DiagnosticsStore},
+    picking::pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput},
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
@@ -218,6 +219,65 @@ fn advance(world: &mut World) {
                     .order(arg);
                 script.wait = 8;
             }
+            // mine <ordem>: dirige o protótipo da Mine (CRISTAIS_MINE=1). As ordens
+            // estão em `visuals::mine::Stage::order`.
+            "mine" => world
+                .resource_mut::<super::visuals::mine::Stage>()
+                .order(arg),
+            // elenco <ordem>: dirige a vitrine dos bonecos (CRISTAIS_ELENCO=1). As
+            // ordens estão em `visuals::cast::Cast::order`.
+            "elenco" => world
+                .resource_mut::<super::visuals::cast::Cast>()
+                .order(arg),
+            // clique <x> <y>, arrasta <x> <y> <x> <y> e rola <x> <y> <passos>:
+            // o mouse sobre a interface, em pixels da tela.
+            "clique" | "arrasta" | "rola" => {
+                let n: Vec<f32> = arg.split(' ').filter_map(|s| s.parse().ok()).collect();
+                script.steps.push_front(match (name, n.as_slice()) {
+                    ("clique", [x, y]) => format!("arrasta {x} {y} {x} {y}"),
+                    ("rola", [x, y, by]) => {
+                        point(world, Vec2::new(*x, *y), None);
+                        script.wait = 2;
+                        format!("_rola {x} {y} {by}")
+                    }
+                    (_, [x, y, to_x, to_y]) => {
+                        point(world, Vec2::new(*x, *y), None);
+                        script.wait = 2;
+                        format!("_aperta {x} {y} {to_x} {to_y}")
+                    }
+                    _ => {
+                        error!("faltam números: {step}");
+                        "wait 1".into()
+                    }
+                });
+            }
+            "_rola" | "_aperta" | "_solta" => {
+                use bevy::input::{mouse::MouseScrollUnit, touch::TouchPhase};
+                let n: Vec<f32> = arg.split(' ').filter_map(|s| s.parse().ok()).collect();
+                let at = Vec2::new(n[0], n[1]);
+                let left = PointerButton::Primary;
+                match name {
+                    "_aperta" => {
+                        let to = Vec2::new(n[2], n[3]);
+                        point(world, at, Some(PointerAction::Press(left)));
+                        if to != at {
+                            point(world, to, Some(PointerAction::Move { delta: to - at }));
+                        }
+                        script.steps.push_front(format!("_solta {} {}", to.x, to.y));
+                    }
+                    "_solta" => point(world, at, Some(PointerAction::Release(left))),
+                    _ => {
+                        let scroll = PointerAction::Scroll {
+                            unit: MouseScrollUnit::Line,
+                            x: 0.,
+                            y: n[2],
+                            phase: TouchPhase::Moved,
+                        };
+                        point(world, at, Some(scroll));
+                    }
+                }
+                script.wait = 3;
+            }
             // limpo: esconde a interface e a dupla, para comparar só o cenário.
             "limpo" => {
                 let mut ui =
@@ -354,11 +414,26 @@ fn hold(world: &mut World, script: &mut Script, name: &str) {
         "2" => Digit2,
         "3" => Digit3,
         "4" => Digit4,
+        "cima" => ArrowUp,
+        "baixo" => ArrowDown,
+        "esquerda" => ArrowLeft,
+        "direita" => ArrowRight,
+        "ponto" => Period,
         _ => F1,
     };
     press(world, code, true);
     script.wait = 2;
     script.held.push(code);
+}
+
+/// Põe o mouse num ponto da imagem do laboratório. Sem ação, só o move até lá.
+fn point(world: &mut World, position: Vec2, action: Option<PointerAction>) {
+    let location = Location {
+        target: NormalizedRenderTarget::Image(world.resource::<Target>().0.clone().into()),
+        position,
+    };
+    let action = action.unwrap_or(PointerAction::Move { delta: Vec2::ONE });
+    world.write_message(PointerInput::new(PointerId::Mouse, location, action));
 }
 
 fn press(world: &mut World, key_code: KeyCode, down: bool) {

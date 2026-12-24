@@ -11,7 +11,7 @@ mod tiles;
 use super::{
     Look, apply_looks,
     art::{self, Shape::*, *},
-    foes, liquids, models,
+    cast, foes, liquids, mine, models,
     motion::{self, Motion},
     surfaces,
 };
@@ -30,7 +30,7 @@ use bevy::{
     render::render_resource::AsBindGroup,
     shader::ShaderRef,
 };
-use land::Land;
+pub(super) use land::Land;
 use paint::Turning;
 
 pub fn requested() -> bool {
@@ -39,10 +39,10 @@ pub fn requested() -> bool {
 
 /// Campo de visão estreito: quase isométrico, mas a altura passa a ter
 /// paralaxe e as paredes convergem.
-const FOV: f32 = 0.48;
+pub(super) const FOV: f32 = 0.48;
 /// Giro do sol em relação ao do jogo de hoje.
 const SUN: f32 = 1.65;
-const START: Vec2 = Vec2::new(24.5, 38.5);
+pub(super) const START: Vec2 = Vec2::new(24.5, 38.5);
 
 /// O que está ligado na demonstração. O laboratório muda por texto.
 #[derive(Resource, Clone, PartialEq)]
@@ -69,7 +69,8 @@ impl Default for View {
             flat: false,
             ortho: false,
             old_sun: false,
-            painted: false,
+            // A Mine é mostrada com a textura que vale para o jogo.
+            painted: mine::requested() || cast::requested(),
             height: 15.5,
             look: None,
             target: None,
@@ -134,10 +135,15 @@ impl Material for Outline {
 #[derive(Component)]
 struct World;
 #[derive(Component, Default)]
-struct Scout {
-    y: f32,
+pub(super) struct Scout {
+    pub(super) y: f32,
     stride: f32,
     phase: f32,
+}
+impl Scout {
+    pub(super) fn at(y: f32) -> Self {
+        Self { y, ..default() }
+    }
 }
 #[derive(Component)]
 struct Foe(usize);
@@ -161,7 +167,7 @@ impl Plugin for ReliefPlugin {
                     keys,
                     raise.run_if(resource_exists_and_changed::<View>),
                     walk,
-                    pick,
+                    pick.run_if(|| !cast::requested()),
                     trace,
                     dart,
                     frame,
@@ -172,10 +178,23 @@ impl Plugin for ReliefPlugin {
                     .chain(),
             )
             .add_systems(PostUpdate, (camera::quality, apply_looks));
+        if mine::requested() {
+            app.add_plugins(mine::plugin);
+        } else if cast::requested() {
+            app.add_plugins(cast::plugin);
+        }
     }
 }
 
+/// Luz do mapa novo, para o material dos personagens com ossos.
+pub(super) fn mood() -> surfaces::Mood {
+    paint::mood(SUN)
+}
+
 fn legend(mut commands: Commands, fonts: Res<AssetServer>) {
+    if mine::requested() || cast::requested() {
+        return;
+    }
     commands.spawn((
         Text::new(
             "WASD anda    roda do mouse aproxima    mouse sobre um inimigo mostra o contorno\n\
@@ -202,10 +221,12 @@ fn keys(
     mut view: ResMut<View>,
 ) {
     let mut next = view.clone();
-    next.flat ^= keys.just_pressed(KeyCode::Digit1);
-    next.ortho ^= keys.just_pressed(KeyCode::Digit2);
-    next.old_sun ^= keys.just_pressed(KeyCode::Digit3);
-    next.painted ^= keys.just_pressed(KeyCode::Digit4);
+    // Com a Mine, os números lançam magia.
+    let toggles = !mine::requested() && !cast::requested();
+    next.flat ^= toggles && keys.just_pressed(KeyCode::Digit1);
+    next.ortho ^= toggles && keys.just_pressed(KeyCode::Digit2);
+    next.old_sun ^= toggles && keys.just_pressed(KeyCode::Digit3);
+    next.painted ^= toggles && keys.just_pressed(KeyCode::Digit4);
     next.height =
         (next.height - wheel.delta.y.signum() * f32::from(wheel.delta.y != 0.)).clamp(8., 44.);
     view.set_if_neq(next);
@@ -282,13 +303,25 @@ fn raise(
         ));
         m
     };
-    let y = land.top(view.hero);
-    let m = actor(&mut p, view.hero, y, Vec2::new(0.35, -1.), 0.86);
-    models::hero(&mut p, m, HeroId::Rudeus);
-    p.commands.entity(m.entity).insert(Scout { y, ..default() });
-    let side = view.hero + Vec2::new(1.7, 0.7);
-    let m = actor(&mut p, side, land.top(side), Vec2::new(0.4, -1.), 0.86);
-    models::hero(&mut p, m, HeroId::Mine);
+    // Na vitrine, quem põe o boneco no mapa é ela.
+    if !cast::requested() {
+        let y = land.top(view.hero);
+        let m = actor(&mut p, view.hero, y, Vec2::new(0.35, -1.), 0.86);
+        // No protótipo da Mine quem anda é ela, com o modelo novo.
+        let mine = mine::requested();
+        if !mine {
+            models::hero(&mut p, m, HeroId::Rudeus);
+        }
+        p.commands.entity(m.entity).insert(Scout::at(y));
+        let side = view.hero
+            + if mine {
+                Vec2::new(-2.3, 1.7)
+            } else {
+                Vec2::new(1.7, 0.7)
+            };
+        let m = actor(&mut p, side, land.top(side), Vec2::new(0.4, -1.), 0.86);
+        models::hero(&mut p, m, if mine { HeroId::Rudeus } else { HeroId::Mine });
+    }
     for (i, (at, kind, rune)) in paint::POSTS.into_iter().enumerate() {
         let face = (view.hero - at).normalize_or(Vec2::Y);
         let m = actor(&mut p, at, land.top(at), face, 1.);
@@ -329,6 +362,7 @@ fn walk(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     land: Option<Res<Land>>,
+    stage: Option<Res<mine::Stage>>,
     mut scout: Query<(&mut Transform, &mut Scout, &mut Motion)>,
 ) {
     let (Some(land), Ok((mut tr, mut s, mut pose))) = (land, scout.single_mut()) else {
@@ -340,6 +374,7 @@ fn walk(
         held(KeyCode::KeyD, KeyCode::KeyA),
         held(KeyCode::KeyW, KeyCode::KeyS),
     );
+    let axis = axis + stage.map_or(Vec2::ZERO, |s| s.walk);
     let go = camera::relative(axis.normalize_or_zero()) * 5.4 * dt;
     let mut at = tr.translation.xz();
     for step in [Vec2::X * go.x, Vec2::Y * go.y] {
