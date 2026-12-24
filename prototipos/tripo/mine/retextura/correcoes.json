@@ -1,0 +1,180 @@
+[
+ {
+  "acao": "igualar",
+  "peca": [
+   "cabelo",
+   "coque",
+   "mecha"
+  ],
+  "raio": 0.045,
+  "forca": 1,
+  "luz": 0.5,
+  "vista": "lado_d"
+ },
+ {
+  "acao": "tom",
+  "peca": [
+   "cabelo",
+   "coque",
+   "mecha"
+  ],
+  "de": [
+   218,
+   156,
+   176
+  ],
+  "para": [
+   232,
+   156,
+   180
+  ],
+  "vista": "rosto"
+ },
+ {
+  "acao": "traco",
+  "peca": [
+   "cabelo",
+   "coque",
+   "mecha"
+  ],
+  "glb": "velha.glb",
+  "forca": 0.6,
+  "raio": 24
+ },
+ {
+  "acao": "tom",
+  "peca": "capa",
+  "de": [
+   162,
+   132,
+   110
+  ],
+  "para": [
+   208,
+   154,
+   84
+  ],
+  "fora": [
+   [
+    108,
+    69,
+    117
+   ]
+  ],
+  "vista": "peito"
+ },
+ {
+  "acao": "tom",
+  "peca": "capa",
+  "de": [
+   108,
+   69,
+   117
+  ],
+  "para": [
+   113,
+   68,
+   138
+  ],
+  "fora": [
+   [
+    208,
+    154,
+    84
+   ]
+  ]
+ },
+ {
+  "acao": "tom",
+  "peca": [
+   "saia",
+   "bota"
+  ],
+  "de": [
+   168,
+   138,
+   113
+  ],
+  "para": [
+   208,
+   154,
+   84
+  ],
+  "fora": [
+   [
+    82,
+    58,
+    97
+   ]
+  ]
+ },
+ {
+  "acao": "tom",
+  "peca": [
+   "saia",
+   "bota"
+  ],
+  "de": [
+   82,
+   58,
+   97
+  ],
+  "para": [
+   82,
+   61,
+   110
+  ],
+  "fora": [
+   [
+    208,
+    154,
+    84
+   ]
+  ]
+ },
+ {
+  "acao": "tom",
+  "peca": "broche",
+  "de": [
+   166,
+   138,
+   114
+  ],
+  "para": [
+   208,
+   154,
+   84
+  ],
+  "fora": [
+   [
+    60,
+    180,
+    205
+   ]
+  ]
+ },
+ {
+  "acao": "tom",
+  "peca": "estrela",
+  "de": [
+   174,
+   178,
+   179
+  ],
+  "para": [
+   186,
+   188,
+   194
+  ]
+ },
+ {
+  "acao": "recolorir",
+  "peca": "cilio",
+  "cor": [
+   72,
+   42,
+   40
+  ],
+  "vista": "olho"
+ }
+]

@@ -1,0 +1,13 @@
+--- /home/nathan/Documents/Projetos/a-saga-dos-cristais-elementais-2/prototipos/tripo/mine/ferramentas/rosto.py	2026-12-24 16:30:41.975906070 -0300
++++ /tmp/claude-1000/-home-nathan-Documents-Projetos-a-saga-dos-cristais-elementais-2/e9b9ca64-c3a2-400b-84b0-67a9eac4e80f/scratchpad/jogo/prototipos/tripo/mine/ferramentas/rosto.py	2026-12-24 18:21:29.586028859 -0300
+@@ -161,6 +161,10 @@
+     # ---------- boca ----------
+     def _boca(self):
+         """Diz de que lábio é cada vértice: 1 em cima, -1 embaixo, e o meio-termo nos cantos e no fundo."""
++        if 'boca_nova' in self.ob.data:
++            self.perto = self.bolsa = np.zeros(len(self.p), bool)
++            self.labio = np.zeros(len(self.p))
++            return
+         p, ax = self.p, self.ax
+         x, y, z = p.T
+         viz = [[] for _ in p]

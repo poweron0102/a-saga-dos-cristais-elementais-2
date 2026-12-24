@@ -1,0 +1,31 @@
+--- /home/nathan/Documents/Projetos/a-saga-dos-cristais-elementais-2/src/game/visuals/mine/face.rs	2026-12-24 17:02:16.548876883 -0300
++++ /tmp/claude-1000/-home-nathan-Documents-Projetos-a-saga-dos-cristais-elementais-2/e9b9ca64-c3a2-400b-84b0-67a9eac4e80f/scratchpad/jogo/src/game/visuals/mine/face.rs	2026-12-24 18:23:08.426030790 -0300
+@@ -3,8 +3,9 @@
+ use bevy::prelude::*;
+ 
+ /// Nome do humor e quanto de cada forma do rosto ele usa.
+-pub const MOODS: [(&str, &[(&str, f32)]); 17] = [
++pub const MOODS: [(&str, &[(&str, f32)]); 18] = [
+     ("neutra", &[]),
++    ("sorrisao", &[("boca_sorrisao", 1.), ("sobr_brava", 0.35)]),
+     (
+         "alegre",
+         &[
+@@ -15,7 +16,7 @@
+     ),
+     (
+         "riso",
+-        &[("olhos_riso", 1.), ("boca_riso", 0.85), ("sobr_alta", 0.8)],
++        &[("olhos_riso", 1.), ("boca_riso", 1.), ("sobr_alta", 0.8)],
+     ),
+     (
+         "confiante",
+@@ -65,7 +66,7 @@
+             ("sobr_brava", 1.),
+             ("olhos_susto", 0.7),
+             ("iris_pequena", 0.35),
+-            ("boca_grito", 0.35),
++            ("boca_grito", 0.9),
+         ],
+     ),
+     (

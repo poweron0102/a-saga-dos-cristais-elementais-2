@@ -1,0 +1,338 @@
+[
+ {
+  "nome": "andar",
+  "legenda": "Andar",
+  "dura": 0.8333,
+  "laco": true,
+  "velocidade": 0.4814,
+  "impacto": null
+ },
+ {
+  "nome": "correr",
+  "legenda": "Correr",
+  "dura": 0.4667,
+  "laco": true,
+  "velocidade": 2.0025,
+  "impacto": null
+ },
+ {
+  "nome": "correr_tras",
+  "legenda": "Correr de costas, mirando à frente",
+  "dura": 0.5,
+  "laco": true,
+  "velocidade": 1.1029,
+  "impacto": null
+ },
+ {
+  "nome": "correr_E",
+  "legenda": "Correr para a esquerda dela",
+  "dura": 0.4667,
+  "laco": true,
+  "velocidade": 1.2838,
+  "impacto": null
+ },
+ {
+  "nome": "correr_D",
+  "legenda": "Correr para a direita dela",
+  "dura": 0.4667,
+  "laco": true,
+  "velocidade": 1.2838,
+  "impacto": null
+ },
+ {
+  "nome": "parada",
+  "legenda": "Parada, cajado no chão",
+  "dura": 3.2,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "guarda",
+  "legenda": "Parada em combate",
+  "dura": 1.5,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "dardo",
+  "legenda": "Dardo: estocada com o cajado",
+  "dura": 0.5667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.17
+ },
+ {
+  "nome": "sopro",
+  "legenda": "Sopro: varre de um lado ao outro",
+  "dura": 0.8,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.3
+ },
+ {
+  "nome": "onda",
+  "legenda": "Onda: bate o cajado no chão",
+  "dura": 0.8667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.36
+ },
+ {
+  "nome": "muro",
+  "legenda": "Muro: ergue do chão",
+  "dura": 0.8333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.38
+ },
+ {
+  "nome": "selo",
+  "legenda": "Selo: desenha no chão",
+  "dura": 0.9,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.58
+ },
+ {
+  "nome": "orbita",
+  "legenda": "Órbita: gira o cajado na frente do corpo",
+  "dura": 0.9333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.34
+ },
+ {
+  "nome": "elo",
+  "legenda": "Elo: alcança e puxa",
+  "dura": 0.8333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.32
+ },
+ {
+  "nome": "esquiva",
+  "legenda": "Esquiva",
+  "dura": 0.4667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "dano",
+  "legenda": "Leva dano",
+  "dura": 0.4333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "empurrada",
+  "legenda": "Resiste ao vento",
+  "dura": 0.7,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "cair",
+  "legenda": "Cai",
+  "dura": 0.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "pousar",
+  "legenda": "Pousa",
+  "dura": 0.5333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "flutuar",
+  "legenda": "Flutua no Vapor",
+  "dura": 2.4,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "escorregar",
+  "legenda": "Escorrega no gelo",
+  "dura": 1.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "abatida",
+  "legenda": "Cai de joelhos",
+  "dura": 0.9,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "abatida_fica",
+  "legenda": "Abatida, esperando ajuda",
+  "dura": 2.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "levantar",
+  "legenda": "Levanta",
+  "dura": 0.9333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "reviver",
+  "legenda": "Ajuda o Rudeus a levantar",
+  "dura": 1.4,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "curar",
+  "legenda": "Cura",
+  "dura": 1.2667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.58
+ },
+ {
+  "nome": "usar",
+  "legenda": "Puxa alavanca, pega item",
+  "dura": 0.7333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.4
+ },
+ {
+  "nome": "abrir_livro",
+  "legenda": "Abre o Grimório",
+  "dura": 0.6,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "ler_livro",
+  "legenda": "Lê o Grimório",
+  "dura": 3.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "carona",
+  "legenda": "No banco de carona",
+  "dura": 1.2,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "carona_lancar",
+  "legenda": "Lança magia da carona",
+  "dura": 0.5333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.18
+ },
+ {
+  "nome": "conversa",
+  "legenda": "Conversa, gesticulando",
+  "dura": 2.8,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "conversa_brava",
+  "legenda": "Dá bronca",
+  "dura": 1.5,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "tedio",
+  "legenda": "Mão na cintura, sem paciência",
+  "dura": 3.4,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "apontar",
+  "legenda": "Aponta",
+  "dura": 1.2,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "dar_de_ombros",
+  "legenda": "Dá de ombros",
+  "dura": 1.2,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "rir",
+  "legenda": "Ri com a mão na boca",
+  "dura": 1.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "susto",
+  "legenda": "Leva um susto",
+  "dura": 0.9,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "pensar",
+  "legenda": "Pensa, mão no queixo",
+  "dura": 3.4,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "comemorar",
+  "legenda": "Comemora",
+  "dura": 1.3,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "acenar",
+  "legenda": "Acena",
+  "dura": 0.9,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "triste",
+  "legenda": "Cabisbaixa",
+  "dura": 3.8,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ }
+]

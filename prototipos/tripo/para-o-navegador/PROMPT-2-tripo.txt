@@ -1,0 +1,51 @@
+Você vai transformar imagens em modelos 3D no Tripo Studio (https://studio.tripo3d.ai), que já está aberto na minha conta. As imagens estão anexadas nesta conversa. Fale comigo em português. Meus créditos são poucos e não voltam: na dúvida, pare e pergunte.
+
+REGRAS DE CRÉDITO
+- Antes de CADA clique que gasta, leia o preço no botão e compare com o preço esperado abaixo. Se for maior, não clique: procure a opção que encareceu. Se não achar, pare e me pergunte.
+- Anote o saldo antes de começar e depois de cada gasto. O último que eu vi foi 770.
+- PARE se o saldo for chegar abaixo de 200.
+- Nunca compre créditos, mude de plano, aceite promoção ou digite dados de pagamento.
+- Se a forma sair ruim, use primeiro o "Tentar novamente grátis", se ele aparecer. Sem ele, no máximo 1 nova tentativa paga por peça, e só na etapa de 15 créditos.
+- Se um clique parecer não ter funcionado, espere e confira a lista de Ativos antes de clicar de novo, para não pagar duas vezes.
+- Não apague nenhum modelo, nem os antigos. Não publique nem compartilhe nada. Se houver opção de privado, use.
+- Não use a geração de imagem do Tripo.
+- Se não conseguir enviar um arquivo pelo navegador, me peça para arrastar e espere.
+
+RECEITA PADRÃO (30 créditos por peça)
+1. MODELO: imagem para 3D, versão 3.1 (H3.1). NÃO use H3.5. Desligue textura, partes, quad e geometria detalhada/ultra. Preço esperado: 15.
+2. CONFERIR: gire por todos os lados. Reprove se houver parte faltando, derretida, colada no corpo ou costas sem sentido.
+3. RETOPOLOGIA: Triângulo, Malha Smart DESLIGADA, Smart UV desligado, com o número de polígonos da tabela. Preço esperado: 5. Compare com o original: a silhueta e os rebites grandes devem continuar.
+4. TEXTURA: no modelo JÁ REDUZIDO, usando a mesma imagem como referência, 2K, sem HD, sem 4K/8K e sem PBR. Preço esperado: 10.
+5. RENOMEAR o modelo com o nome da tabela e EXPORTAR em GLB. Exporte só a versão final, porque o plano limita os downloads por mês.
+
+PARTE A: CALDEIRA (faça primeiro)
+| Nome | Imagem | Polígonos | Observação |
+| caldeira-corpo | já está nos Ativos: o robô barril cinza, sem braços | 12000 | A forma já foi aprovada. Veja se a retopologia e a textura já foram feitas e faça só o que falta (até 15). Para a textura, use caldeira-corpo.png |
+| caldeira-braco | caldeira-braco.png | 4000 | O punho termina em um buraco aberto e fundo |
+| caldeira-mao | caldeira-mao.png | 3000 | Os dedos precisam sair separados |
+| caldeira-mandibula | caldeira-mandibula.png | 2500 | Peça curva com um aro em cada ponta |
+Gere só um braço e uma mão. O outro lado eu espelho.
+Faça o braço inteiro, da receita até a textura, e então PARE e me mostre imagens dele de frente, de lado e de costas. Só continue com o resto depois do meu "ok".
+
+PARTE B: INIMIGOS (receita padrão, sem parar entre eles)
+| Nome | Polígonos |
+| automato | 3000 |
+| rato | 1200 |
+| pavio | 2000 |
+| escudo | 800 |
+| golem | 5000 |
+Use as imagens que eu anexei com esses nomes. Se alguma não estiver anexada, pule e me avise.
+
+PARTE C: MINE E RUDEUS (uma por vez, a imagem da Mine é mine.jpeg, já aprovada; a do Rudeus só se estiver anexada)
+1. Gere as outras vistas a partir da imagem, com a função de múltiplas vistas do Tripo. Só use se for grátis. Confira se roupa e cabelo batem entre as vistas.
+2. Teste barato: versão 3.1, sem textura. Preço esperado: 15. Confira se as pernas estão separadas e me diga onde o cabelo encosta nos braços ou na capa. O cabelo comprido da Mine é assim mesmo: não mude a imagem por causa disso.
+3. PARE, me mostre o teste e espere meu "ok".
+4. Com o "ok": gere no Smart Mesh P2.0, em triângulos, 10000 polígonos, com partes separadas e sem textura. Preço esperado: 100. Se as partes custarem mais 30, pode aceitar. Acima de 130, pare e pergunte.
+5. Textura 2K: 10. Exporte em GLB com o nome mine ou rudeus.
+Não faça rig nem animação.
+
+GASTO MÁXIMO PREVISTO
+Caldeira 105, inimigos 150, Mine e Rudeus até 310. Total: 565.
+
+NO FIM (e sempre que parar)
+Me entregue uma tabela com: nome, link do modelo, polígonos finais, créditos gastos, saldo, arquivo GLB baixado e qualquer defeito que você viu. Se algo saiu ruim, diga claramente.

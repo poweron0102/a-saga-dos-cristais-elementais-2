@@ -1,0 +1,36 @@
+{
+ "nome": "Rudeus",
+ "juntas": {
+  "quadril": [0, -0.022, 0.345], "coluna": [0, -0.022, 0.392], "peito": [0, -0.020, 0.460], "pescoco": [0, -0.014, 0.572], "cabeca": [0, -0.012, 0.612], "topo": [0, -0.012, 0.960],
+  "ombro": [0.030, -0.020, 0.548], "braco": [0.086, -0.018, 0.536], "cotovelo": [0.156, -0.008, 0.436], "pulso": [0.212, -0.029, 0.347],
+  "dedos": [0.243, -0.044, 0.290], "dedos2": [0.252, -0.047, 0.252], "ponta": [0.258, -0.050, 0.216], "polegar": [0.200, -0.080, 0.326], "polegar_ponta": [0.184, -0.122, 0.298],
+  "coxa": [0.064, -0.020, 0.345], "joelho": [0.066, -0.020, 0.200], "tornozelo": [0.078, -0.010, 0.070], "pe_ponta": [0.088, -0.090, 0.018]
+ },
+ "palma": [-0.95, 0.05, -0.30],
+ "encaixes": {
+  "pega_D": ["mao_D", [-0.222, -0.060, 0.292], [-0.222, -0.140, 0.292]],
+  "pega_E": ["mao_E", [0.222, -0.060, 0.292], [0.222, -0.140, 0.292]],
+  "cinto": ["quadril", [0.110, -0.02, 0.341], [0.110, -0.02, 0.401]]
+ },
+ "pecas": {
+  "cabelo": {"regra": "fixa_e_solta", "base": "cabeca", "correntes": ["topete", "espeto"]},
+  "rosto": {"regra": "cabeca", "atras_de": -0.07}, "orelha": {"regra": "rigida", "osso": "cabeca"}, "oculos": {"regra": "rigida", "osso": "cabeca"}, "tira": {"regra": "rigida", "osso": "cabeca"},
+  "lenco": {"regra": "fixa_e_solta", "base": "tronco", "correntes": ["lenco"]},
+  "jaqueta": {"regra": "manga", "raio": 0.062, "tronco_x": 0.110, "axila_z": 0.500, "ossos": ["ombro", "braco"]},
+  "punho": {"regra": "braco", "ossos": ["braco"]},
+  "braco": {"regra": "braco", "ossos": ["braco", "antebraco"]},
+  "luva": {"regra": "braco", "ossos": ["antebraco", "mao", "dedos", "dedos2"], "polegar": true},
+  "camisa": {"regra": "tronco"}, "cinto": {"regra": "rigida", "osso": "quadril"}, "fivela": {"regra": "rigida", "osso": "quadril"},
+  "calca": {"regra": "perna", "topo": 0.320, "virilha": 0.110, "meio": 0.060, "fundo": 0.245}, "barra": {"regra": "rigida", "osso": "canela_{s}"}, "bota": {"regra": "perna"}
+ },
+ "soltas": [
+  {"nome": "lenco", "pai": "peito", "pontos": [[0.012, 0.055, 0.575], [0.026, 0.080, 0.510], [0.048, 0.110, 0.443]], "raio": 0.085, "mola": [120, 11], "vento": 0.9, "limite": 60},
+  {"nome": "topete", "pai": "cabeca", "pontos": [[0, -0.04, 0.890], [0.01, -0.03, 0.990]], "raio": 0.120, "mola": [300, 16], "vento": 0.25, "limite": 14, "solta_em": 1.0},
+  {"nome": "espeto", "pai": "cabeca", "par": true, "pontos": [[0.150, 0.030, 0.780], [0.232, 0.050, 0.770]], "raio": 0.120, "mola": [300, 16], "vento": 0.25, "limite": 14, "solta_em": 1.0}
+ ],
+ "bate_em": [["quadril", [0, -0.02, 0.36], "peito", [0, -0.02, 0.54], 0.090]],
+ "tronco": [["quadril", [0, -0.022, 0.30], "peito", [0, -0.020, 0.50], 0.135]],
+ "sola": [[0.088, -0.108, 0.0], [0.085, 0.030, 0.0]],
+ "alisar_mais": [[[0.112, -0.02, 0.470], 0.075, 12], [[0.055, -0.03, 0.300], 0.085, 10]],
+ "mao_no_chao": 0.0
+}

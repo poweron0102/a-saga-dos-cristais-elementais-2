@@ -1,0 +1,83 @@
+Você vai gerar imagens de conceito para o meu jogo no Gemini (https://gemini.google.com), com a ferramenta de criar imagem no melhor modelo disponível (Nano Banana Pro). Elas vão virar modelos 3D depois. Os arquivos de referência estão anexados nesta conversa. Fale comigo em português, mas use os prompts de imagem em inglês, exatamente como estão aqui.
+
+REGRAS
+- Nesta etapa você só usa o Gemini. Não abra o Tripo e não gaste nada: se aparecer oferta de plano ou pagamento, ignore. Se a cota de imagens acabar, pare e me avise.
+- Não mude configurações da conta e não apague conversas.
+- Use uma conversa nova do Gemini para cada imagem, para uma não influenciar a outra.
+- Anexe só as referências indicadas em cada item. Se não conseguir enviar um arquivo pelo navegador, me peça para arrastar e espere.
+- Confira cada resultado com a lista de conferência. Se falhar, peça a correção na mesma conversa, dizendo só o que mudar. No máximo 3 tentativas por imagem; depois fique com a melhor e me diga o defeito.
+- Baixe cada imagem final em tamanho completo e anote o nome do arquivo baixado.
+- Trabalhe na ordem abaixo, sem me perguntar entre uma e outra.
+
+LISTA DE CONFERÊNCIA (vale para todas)
+1. Um único objeto, inteiro na imagem, com margem em volta e fundo cinza claro liso.
+2. Vazio visível entre os braços e o corpo, e entre as pernas (quando houver).
+3. Mãos vazias. Sem texto, sem sombra no chão, sem fogo e sem brilho.
+4. Formas grandes e grossas, sem contorno preto e sem detalhe miúdo.
+5. O desenho respeita a referência.
+
+BLOCO DE ESTILO: cole este texto no fim de TODOS os prompts.
+"""
+STYLE: stylized low-poly fantasy action game asset, like a smooth hand-painted toy figure, matching the rendering style of the attached style reference. Chunky volumes, strong simple silhouette readable from far away, few large details, flat saturated colors with subtle hand-painted shading. No black outlines, no line art, no photorealism, no rust noise, no thin cables, no tiny details.
+IMAGE: one single object, fully visible, centered, with margin on all sides. No perspective distortion. Even soft lighting, no cast shadow. Plain solid light gray background. No fire, smoke, glow, text, labels, extra views, pedestal or scenery.
+"""
+
+=== 1. MINE: JÁ ESTÁ PRONTA ===
+Não gere nem edite a Mine. A imagem ref-mine.jpeg é a versão final aprovada, com o cabelo comprido. Ela só serve de referência de estilo para o Rudeus.
+
+=== 2. RUDEUS (proporção 3:4) ===
+Anexar: ref-rudeus.png (desenho do personagem) e ref-mine.jpeg (estilo e proporção).
+"""
+Redesign the boy from the FIRST image as a chibi 3D game character. Use the SECOND image only as the reference for style, proportions, pose and framing: he must look like he belongs to the same game. Do not include the girl.
+KEEP FROM THE FIRST IMAGE: spiky golden-blond hair, brown eyes, round brass goggles with teal lenses on the forehead, dark red scarf, short-sleeved open teal jacket, cream shirt, wide brown belt with a round brass gear buckle, dark brown trousers, big brown leather gloves, brown leather boots, confident grin.
+PROPORTIONS: total height exactly 2.5 heads. Very big round head, small compact body, short thick arms and legs, oversized gloves with short thick fingers and a separate thumb, big chunky boots.
+SIMPLIFY: hair made of 7 to 9 big thick solid spikes. Oversized goggles. The scarf is one thick ring around the neck with no hanging ends. The jacket is short and thick, close to the body.
+POSE: strict symmetrical A-pose, facing the camera, arms straight and 45 degrees away from the body, legs slightly apart, hands open and empty, feet flat pointing forward.
+"""
+Conferir também: mesma altura de cabeça e mesmo estilo da Mine.
+
+=== 3. AUTÔMATO (proporção 1:1) ===
+Anexar: ref-automato.png (forma) e ref-caldeira.png (estilo)
+"""
+Design a small enemy robot for a 3D game. Use the FIRST image as the rough shape reference and turn it into a finished design. Use the SECOND image only as the style and material reference: it is his giant boss, and they were built in the same forge.
+CHARACTER: a stubby clockwork foundry robot, 2 heads tall. Big boxy rounded iron helmet head with two rectangular amber eyes and one short chimney on top. Barrel-like chest with one round brass furnace porthole in the center. Thick brass belt ring. Two short thick arms with round shoulder joints and big round iron fists. Two short block legs with heavy feet.
+COLORS: the chest, shoulder and arm plates are plain LIGHT GRAY painted metal, because the game recolors them. Head, fists and legs are dark navy-blue iron. Rings and porthole are brass.
+POSE: strict symmetrical front view, arms straight and 40 degrees away from the body, legs apart, clear empty gaps.
+"""
+
+=== 4. RATO DE CORDA (proporção 1:1) ===
+Anexar: ref-rato.png (forma) e ref-caldeira.png (estilo)
+"""
+Design a tiny wind-up clockwork rat enemy for a 3D game. Use the FIRST image as the shape reference and turn it into a finished design. Use the SECOND image only as the style and material reference.
+CHARACTER: rounded teardrop body made of light gray metal plates, pointed snout with a small red nose, two big round thick ears, two angry red eyes, big blunt iron front teeth, one large brass wind-up key standing on the back, four chunky dark navy wheels instead of legs, one short thick curved metal tail.
+VIEW: three-quarter front view, standing on its wheels, all four wheels, the key and the tail visible and clearly separated from the body.
+"""
+
+=== 5. PAVIO CURTO (proporção 1:1) ===
+Anexar: ref-pavio.png (forma) e ref-caldeira.png (estilo)
+"""
+Design a walking explosive barrel enemy for a 3D game. Use the FIRST image as the shape reference and turn it into a finished design. Use the SECOND image only as the style and material reference.
+CHARACTER: a stubby red barrel body with three thick dark navy iron rings, a dark visor band with two worried yellow eyes, a blank brass diamond-shaped warning plate on the belly, one short thick rope fuse on top with an unlit round tip, two short thick arms with mitten hands, two short block legs with heavy feet. Nervous, funny and dangerous.
+COLORS: keep the barrel bright red. It must read as "explosive" at first glance.
+POSE: strict symmetrical front view, arms straight and 40 degrees away from the body, legs apart, clear empty gaps.
+"""
+
+=== 6. ESCUDO DO ESCUDEIRO (proporção 1:1) ===
+Anexar: ref-escudo.png (forma) e ref-caldeira.png (estilo)
+"""
+Design ONLY THE SHIELD shown in the FIRST image, without the robot that holds it. Use the SECOND image only as the style and material reference.
+OBJECT: one tall heavy rectangular tower shield, slightly curved, very thick. Light gray painted metal center, wide chunky brass frame with big rivets at the corners, one large red diamond-shaped gem in the middle, two or three big dents. Solid object with visible thickness.
+VIEW: slight three-quarter front view, standing upright. No character, no hands, no spear.
+"""
+
+=== 7. GOLEM (proporção 1:1) ===
+Anexar: ref-golem.png (forma) e ref-caldeira.png (estilo)
+"""
+Design a big heavy stone golem enemy for a 3D game. Use the FIRST image as the shape reference and turn it into a finished design. Use the SECOND image only as the style reference; the golem is made of rock, not metal.
+CHARACTER: massive hunched body made of a few big rounded basalt boulders, small head sunk between huge shoulders, dark eye slit with two orange eyes, one large orange crystal in the chest, two or three cyan crystals on the upper back, a little green moss on the shoulders. Very long thick arms with enormous boulder fists, short thick legs.
+COLORS: medium blue-gray stone.
+POSE: strict symmetrical front view, arms 35 degrees away from the body, fists not touching the legs, legs apart, clear empty gaps.
+"""
+
+NO FIM
+Me entregue uma lista com: nome do item, arquivo baixado, link da conversa do Gemini, quantas tentativas usou, e qualquer defeito que sobrou. Depois pare. Eu vou aprovar as imagens antes de irem para o Tripo.
