@@ -17,7 +17,7 @@ struct Mood {
     sky: vec4<f32>,
     // rgb: luz ambiente vinda de baixo. a: força do vento nas plantas.
     earth: vec4<f32>,
-    // rgb: sol.
+    // rgb: sol. a: giro do sol em torno do eixo vertical, em radianos.
     sun: vec4<f32>,
     // rgb: cor do abismo. a: densidade por unidade abaixo do chão.
     abyss: vec4<f32>,
@@ -42,7 +42,8 @@ struct Varying {
 }
 
 // O uniforme de luzes só é visível no fragmento, e o sol do jogo é fixo:
-// normalize(-6, 10, -4), igual à luz criada em `art::setup`.
+// normalize(-6, 10, -4), igual à luz criada em `art::setup`. Quem muda
+// `mood.sun.a` precisa girar a luz junto.
 const TO_SUN: vec3<f32> = vec3<f32>(-0.48666, 0.81111, -0.32444);
 // Da esquerda para a direita da tela, no ângulo fixo da câmera.
 const WIND: vec2<f32> = vec2<f32>(0.802, -0.597);
@@ -95,6 +96,15 @@ fn vertex(raw: Vertex) -> Varying {
             world.y += 0.025 * (2.0 + swell);
         }
     }
+    if layer > 8.5 && layer < 10.5 && textureDimensions(sheet).x < 200u {
+        // Na tira de blocos a textura cobre 1 unidade, e não 6: o que o líquido
+        // anda por segundo precisa crescer junto, e a queda estica menos.
+        if fract(kind) > 0.1 {
+            uv = v.uv * vec2<f32>(1.0, 0.14) + vec2<f32>(0.0, -0.42 * time);
+        } else {
+            uv += (uv - v.uv) * 3.0;
+        }
+    }
     let state = mesh_functions::get_tag(raw.instance_index);
     let flicker = 1.0 + v.tangent.w * (sin(time * 9.0 + world.x) * 0.09 + sin(time * 15.7 + world.z) * 0.06);
     let up = normal.y * 0.5 + 0.5;
@@ -110,7 +120,13 @@ fn vertex(raw: Vertex) -> Varying {
         mix(mood.earth.rgb, mood.sky.rgb, up) + v.tangent.rgb * flicker + rgb565(state) * 1.6,
         select(1.0, v.uv_b.y, v.uv_b.y > 0.0),
     );
-    out.sun = mood.sun.rgb * saturate(dot(normal, TO_SUN));
+    let turn = vec2<f32>(cos(mood.sun.a), sin(mood.sun.a));
+    let to_sun = vec3<f32>(
+        turn.x * TO_SUN.x + turn.y * TO_SUN.z,
+        TO_SUN.y,
+        turn.x * TO_SUN.z - turn.y * TO_SUN.x,
+    );
+    out.sun = mood.sun.rgb * saturate(dot(normal, to_sun));
     out.state = state;
     return out;
 }
@@ -155,7 +171,13 @@ fn fragment(in: Varying) -> @location(0) vec4<f32> {
         discard;
     }
 }
-    var texel = textureSample(sheet, sheet_sampler, in.uv.xy, i32(in.uv.z + 0.5)).rgb;
+    let sampled = textureSample(sheet, sheet_sampler, in.uv.xy, i32(in.uv.z + 0.5));
+    var texel = sampled.rgb;
+@if(CUTOUT) {
+    if sampled.a < 0.5 {
+        discard;
+    }
+}
     let span = fwidth(in.uv.xy);
     if in.uv.z > 8.9 && in.uv.z < 10.5 {
         texel = liquid(texel, in.uv.xy, in.uv.z, log2(max(max(span.x, span.y) * 256.0, 1.0)));

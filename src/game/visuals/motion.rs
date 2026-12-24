@@ -47,6 +47,11 @@ impl Motion {
         }
         Self { pose, ..default() }
     }
+
+    /// Passada do herói do protótipo de relevo, de -1 a 1.
+    pub(super) fn stroll(&mut self, step: f32) {
+        self.pose.step = step;
+    }
 }
 
 impl Pose {

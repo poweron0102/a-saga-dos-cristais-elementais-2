@@ -98,6 +98,7 @@ cargo build --release
 
 - **Testes.** Rodam sem janela. Os de campanha jogam cada fase do início ao fim. `cargo test --features dev -- --ignored --nocapture equilibrio` imprime a duração de ondas e chefes com os dois heróis no piloto automático.
 - **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Ele nunca lê nem grava `save/`.
+- **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
 - **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
 
 A lógica em [src/game](src/game) roda em passos de 60 Hz e não conhece modelos, telas nem sons. Veja o [GDD](docs/GDD.md), a [campanha](docs/CAMPANHA.md) e a [arquitetura](docs/MVP_ARCHITECTURE.md). As fontes Gelasio e Space Grotesk acompanham a [licença SIL OFL](assets/fonts/OFL.txt).

@@ -17,7 +17,7 @@ mod settings;
 mod sound;
 mod tutorial;
 mod ui;
-mod visuals;
+pub mod visuals;
 
 use bevy::prelude::*;
 

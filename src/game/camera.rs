@@ -73,7 +73,7 @@ impl Plugin for CameraPlugin {
     }
 }
 
-fn setup(mut commands: Commands) {
+pub(super) fn setup(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
         MainCamera,
@@ -138,12 +138,12 @@ fn curtain<const LAYER: usize>(mut commands: Commands, camera: Single<Entity, Wi
 }
 
 #[derive(Component)]
-struct Compositor;
+pub(super) struct Compositor;
 
 /// Aplica as opções gráficas à câmera. Abaixo de 100%, o 3D vai para uma
 /// textura menor e uma câmera 2D a estica por baixo da interface nativa.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn quality(
+pub(super) fn quality(
     mut commands: Commands,
     settings: Res<Settings>,
     window: Option<Single<&Window>>,

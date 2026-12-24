@@ -14,6 +14,8 @@ fn main() {
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.05, 0.06, 0.11)));
     #[cfg(feature = "lab")]
+    let relief = game::visuals::relief::requested();
+    #[cfg(feature = "lab")]
     if let Some(script) = game::lab::requested() {
         use bevy::{app::ScheduleRunnerPlugin, window::ExitCondition, winit::WinitPlugin};
         app.add_plugins(
@@ -27,10 +29,14 @@ fn main() {
         )
         .add_plugins((
             ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
-            GamePlugin,
             game::lab::LabPlugin(script),
-        ))
-        .run();
+        ));
+        if relief {
+            app.add_plugins(game::visuals::relief::ReliefPlugin);
+        } else {
+            app.add_plugins(GamePlugin);
+        }
+        app.run();
         return;
     }
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -41,7 +47,11 @@ fn main() {
             ..default()
         }),
         ..default()
-    }))
-    .add_plugins(GamePlugin)
-    .run();
+    }));
+    #[cfg(feature = "lab")]
+    if relief {
+        app.add_plugins(game::visuals::relief::ReliefPlugin).run();
+        return;
+    }
+    app.add_plugins(GamePlugin).run();
 }

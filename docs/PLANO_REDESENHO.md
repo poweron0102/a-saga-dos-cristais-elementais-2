@@ -1,6 +1,6 @@
 # Plano: levar o redesenho para o jogo
 
-Junta o que foi decidido nas conversas de magia, construções, HUD e fases com os protótipos de cada uma, e diz em que ordem isso entra no código em Rust. Escrito em 23/12/2026. **Nada daqui foi implementado ainda.**
+Junta o que foi decidido nas conversas de magia, construções, HUD, fases e relevo com os protótipos de cada uma, e diz em que ordem isso entra no código em Rust. Escrito em 23/12/2026. **Atualizado em 24/12/2026** com o relevo dos mapas, a mira em 3D e as travessias de magia no rio. **Nada daqui está no jogo ainda.**
 
 Quando este plano e um documento antigo discordarem, vale este plano. [GDD.md](GDD.md), [CAMPANHA.md](CAMPANHA.md) e [MVP_ARCHITECTURE.md](MVP_ARCHITECTURE.md) descrevem o jogo de hoje.
 
@@ -14,11 +14,14 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 | Máquinas do Rudeus | [arsenal.html](../prototipos/arsenal/arsenal.html) | [arsenal](../prototipos/arsenal/PROPOSTA.md) | Reformular construção do Rudeus | Aprovado |
 | HUD | [hud.html](../prototipos/hud/hud.html) | [hud](../prototipos/hud/PROPOSTA.md) | Redesign da HUD | Aprovada |
 | Prólogo, bancos, estoque, fuga, chefe em partes | [prologo.html](../prototipos/prologo/prologo.html) | [prologo](../prototipos/prologo/PROPOSTA.md) | Ajuste de fases para Mine e Rudeus | **Aprovado em 23/12/2026** |
+| Relevo dos mapas, mira em 3D e contorno | na engine: `CRISTAIS_MAPA=1 cargo run --features lab` | [relevo](../prototipos/relevo/PROPOSTA.md) | 24/12/2026 | **Aprovado em 24/12/2026** |
 | Setores, Reator e Aurélia | não tem | [fases](../prototipos/fases/PROPOSTA.md) | Ajuste de fases para Mine e Rudeus | Regras decididas, fases em texto |
 
 `prototipos/oficina` foi rejeitado e fica só como histórico.
 
-**Se dois protótipos discordam, vale o mais novo.** O prólogo já junta os outros três, então ele é a referência de como tudo se sente na mão.
+**Se dois protótipos discordam, vale o mais novo.** O prólogo já junta os outros três, então ele é a referência de como tudo se sente na mão. O de relevo manda no visual, na câmera e na altura.
+
+**Três regras deste plano mudam o que os protótipos do navegador fazem**, porque foram decididas depois deles: altura do chão, roda que não sobe bloco e o que cada magia faz no rio (receita, duração e peso). Estão na seção 3.
 
 ## 2. Anotado depois de jogar o prólogo
 
@@ -63,6 +66,26 @@ Isso muda a regra antiga do GDD, de configurar só fora de combate.
 - O elemento age sobre o material do cenário: rio, raiz, rocha, vento.
 - Cristais são contados, e a conta é uma só para as quatro magias.
 
+### Magia no rio
+Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
+
+| Magia | Cristais na forma | O que aparece | Quanto dura | A pé | Veículo |
+|---|---|---|---|---|---|
+| **Gelo frágil** | 1 Água + 1 Ar | Bloco de gelo | 10 s, ou até o fogo derreter | passa | **quebra** |
+| **Gelo duro** | 2 Água + 2 Ar | Bloco de gelo | 20 s, ou até o fogo derreter | passa | **passa** |
+| **Terra** | 2 Terra | Banco de areia | 8 s | passa | **atola:** entra e fica preso, sem atravessar |
+| **Raízes** | 1 Água + 1 Terra | Ponte viva | Não acaba, mas pega fogo | passa | **quebra** |
+| **Magma** | 2 Fogo + 2 Terra | Pedra | Não acaba | passa | **passa** |
+
+- **Gelo em forma de bloco**, de 1 × 1. As placas de seis lados dos protótipos do navegador saem.
+- **[sugestão]** Os detalhes que faltavam:
+  - Receita menor que a da tabela não muda o rio: 1 Terra, ou 1 Fogo + 1 Terra. A magia continua valendo contra inimigos.
+  - 2 Água + 1 Ar, ou o contrário, continua gelo frágil.
+  - Dá para saber qual gelo é só de olhar: o frágil é claro, fino e com trincas; o duro é azul fechado e sem trinca. A textura atual, com trincas de seis lados, é trocada.
+  - O que quebra estala antes de ceder, e aí a máquina cai na água. Golem também quebra.
+  - Quando o banco de areia some, a máquina atolada cai na água. Sopro de Ar ou um empurrão a tira antes disso.
+- **O que cabe no prólogo:** só gelo frágil e raízes. O círculo de 7 casas aceita 2 cristais por forma, e o prólogo dá 1 de Ar e 1 de Terra. Gelo duro e Magma no rio pedem o círculo de 19 casas e mais cristais. Como cada um usa 4 do estoque, levar um deles é abrir mão de outra magia.
+
 ### Máquinas
 - Combate primeiro. Fornalha no centro, peça gruda em peça, **encaixou, funciona**. Sem tubo e sem eixo.
 - Projeto salvo cai do céu: segurar `1` a `4`, soltar monta.
@@ -70,6 +93,7 @@ Isso muda a regra antiga do GDD, de configurar só fora de combate.
 - Relicário guarda a magia inteira. A forma da magia age em qualquer máquina, e a máquina muda a magia.
 - Banco do piloto e banco de carona são peças. Sem banco, ninguém sobe.
 - Peças são contadas, e a conta é uma só para os quatro projetos.
+- **Roda sobe meia laje e não sobe um bloco.** Escada de lajes e rampa são rota de máquina. Barranco de um bloco é só para quem está a pé.
 
 ### HUD
 - Um kit por canto, vida em volta do retrato, teclas só ao segurar `Q`.
@@ -83,6 +107,18 @@ Isso muda a regra antiga do GDD, de configurar só fora de combate.
 - Fuga com a câmera para trás.
 - Peças chegam por setor. Cabeça, Repetidora e runas mais fortes, só na loja da vila.
 - O caminho principal pode exigir o que já foi dado. Cada setor tem pelo menos dois caminhos que pedem algo de outro.
+
+### Mapas com altura
+- Referência visual: Minecraft Dungeons. Ninguém pula. Até 1 bloco se sobe andando, e de 1,5 para cima é parede.
+- Quantidade de relevo: a do protótipo.
+- **[decidido]** O jogo continua com a textura pintada de hoje. A de blocos em pixel (Pixel Perfection) foi testada e recusada. O protótipo de relevo ainda abre com ela; a tecla `4` mostra a pintada, que é a que vale.
+- **Há caminhos por onde veículo não passa:** barranco de um bloco, gelo frágil, raízes e banco de areia.
+- **Queda de até 3 blocos não machuca a dupla.** Inimigo arremessado do alto sofre dano.
+- Câmera com perspectiva leve, no lugar da ortográfica.
+- O inimigo na mira ganha contorno, e a mira vale em qualquer altura: conta o corpo, não o chão atrás dele.
+- **[sugestão]** O sol passa para a esquerda da tela, para cada degrau ter um lado claro e outro escuro, como no protótipo.
+- **[sugestão]** Acima de 3 blocos a beirada segura quem anda.
+- **[sugestão]** As regras de montagem e a mira no controle estão na [proposta](../prototipos/relevo/PROPOSTA.md), seções 3 e 4. As principais: o mapa sobe para longe da câmera, a arena é quase plana e nada alto fica do lado de cá da luta.
 
 ### O que sai do jogo atual
 Fila de runas, os três tipos fixos de lançamento, Prisma, trancas prismáticas, totens, grade 3×3×3, Mini-balista, Vaporizador, Sentinela, janela com runa certa nos chefes e frase de instrução por etapa. A grade 5×5×5 prevista no GDD também sai.
@@ -102,6 +138,11 @@ História, nomes, vila, 13 memórias, setores em qualquer ordem, músicas e sons
 | Câmera lenta ao mirar máquina, com dois jogadores | Tempo normal no jogo a dois |
 | Fuga com dois jogadores | Um dirige, o outro atira. É o que ela já pede |
 | Casa do mapa: 2 unidades no jogo, 1 nos protótipos | Passa a 1. Todas as medidas testadas usam essa escala |
+| Os protótipos do navegador são planos | A altura entra por cima. Salas, caminhos, falas e segredos aprovados não mudam |
+| Projeto salvo cai do céu, então um caminho só a pé não barra a máquina: a dupla sobe e chama outra lá em cima | A máquina só cai onde cabe inteira, num chão do mesmo nível e que aguente o peso. Onde a máquina não deve chegar, a passagem e o que vem depois são estreitos |
+| O caminho principal às vezes pede máquina, como na garagem e na fuga | Ali sempre existe rota de lajes. Barranco e travessias que não aguentam veículo fecham só atalhos e caminhos secundários |
+| Lança-chamas temperado com Gelo faz a própria ponte enquanto anda | Com gelo frágil, a máquina quebra a ponte que acabou de fazer. Só vale com gelo duro, e a máquina precisa andar antes dos 20 s |
+| Nos protótipos a máquina passa em qualquer travessia, e Terra e Magma pedem menos cristais | Vale a tabela "Magia no rio", na seção 3 |
 | Controle: nenhum protótipo tem | Desenhado na etapa 4. A magia já tem proposta: RT, LT, RB e Y |
 
 ## 5. Como construir
@@ -110,7 +151,11 @@ História, nomes, vila, 13 memórias, setores em qualquer ordem, músicas e sons
 
 **Portar as regras, não reinventar.** As regras dos protótipos estão separadas da tela e já foram testadas na mão. Elas passam para Rust como funções puras, e a tela é refeita com os modelos do jogo.
 
-**Provar que ficou igual.** Um script roda casos nos protótipos e grava o resultado: magias compiladas, encaixes aceitos e recusados, velocidade e Carga de máquinas. Os testes em Rust leem esses arquivos e comparam.
+**Provar que ficou igual.** Um script roda casos nos protótipos e grava o resultado: magias compiladas, encaixes aceitos e recusados, velocidade e Carga de máquinas. Os testes em Rust leem esses arquivos e comparam. Ficam fora da comparação, porque mudaram de propósito, as travessias do rio e tudo que depende de altura. Esses ganham testes próprios.
+
+**Altura desde a primeira linha.** A etapa 1 já troca a casa de 2 para 1 unidade e refaz o terreno. Hoje 7 arquivos prendem todo mundo na altura zero, e mexer neles uma vez só sai mais barato.
+
+**Duas plantas por mapa**, do mesmo tamanho: uma com o tipo da casa, como hoje, e outra com a altura contada em meias lajes.
 
 **Física própria, como no protótipo.** O texto do arsenal sugeria usar o `avian3d` para as máquinas. Mudei de ideia: o jogo desligou essa parte por desempenho, e a física que você aprovou é a do protótipo, um corpo por máquina. O `avian3d` continua só para consultas de colisão.
 
@@ -134,38 +179,51 @@ História, nomes, vila, 13 memórias, setores em qualquer ordem, músicas e sons
 | `prologo/src/caldeira.js` | `bosses.rs` |
 | `prologo/src/diretor.js`, `salas.js` | `campaign/director.rs`, `campaign/stages.rs` e `campaign/script.rs`. `tutorial.rs` deixa de ser um caso à parte |
 | `prologo/src/fuga.js` | módulo novo `campaign/fuga.rs` e `camera.rs` |
+| `visuals/relief/land.rs`, já em Rust | `maps.rs`: altura, degrau, queda e tabuleiro de ponte |
+| `visuals/relief/paint.rs`, já em Rust | `visuals/dungeon.rs` |
+| `visuals/relief.rs` e `outline.wesl`, já em Rust | `camera.rs`, `intent.rs` (mira) e `visuals/mod.rs` (contorno) |
 
 ## 6. As etapas
 
 Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 
 ### Etapa 0: preparar
-- Guardar os protótipos e este plano no git. **Hoje a pasta `prototipos/` não está salva em nenhum commit.**
+- Guardar no git o protótipo de relevo e esta versão do plano. Os outros protótipos já estão salvos.
 - Criar o ramo e o script que grava os casos de comparação.
-- **Prova de desempenho** no seu notebook: 25 inimigos e 2 máquinas de blocos simples na tela, 1280×720 no Médio. A meta é 60 quadros por segundo.
+- **Prova de desempenho** no seu notebook, **em cima do mapa com relevo**: 25 inimigos e 2 máquinas de blocos simples na tela, 1280×720 no Médio. A meta é 60 quadros por segundo.
+- Antes da prova, aliviar a paisagem fora da área de jogo. Só o mapa, sem horda nem HUD, já leva de 15,5 a 17 ms por quadro, e o limite é 16,7 ms.
 
 **Pronto quando:** a prova passa, ou sabemos quantos inimigos cabem. O resultado limita o tamanho das hordas de todas as fases.
 
 ### Etapa 1: o mundo reage
-- Casa de 1 unidade, abismo, espeto, rio, raiz, rocha rachada, ponte e barril.
+- Casa de 1 unidade **com altura**: degrau, escada de lajes, barranco, queda e ponte com passagem por baixo.
+- Abismo, espeto, rio, raiz, rocha rachada e barril.
+- Câmera e sol do protótipo de relevo.
+- Inimigos acham caminho subindo e descendo.
+- **Avisos vermelhos que se dobram sobre os degraus.** É a parte visual que ainda não foi testada, então vem primeiro.
 - Inimigos com peso, arremesso, queda e estados. Entram Rato, Escudeiro e Pavio curto.
 - Recurso de dificuldade.
 
-**Pronto quando:** numa sala de teste, o Rudeus joga um autômato no espeto e no buraco.
+**Pronto quando:** numa sala de teste, o Rudeus joga um autômato no espeto, no buraco e do alto de um mirante, e um aviso no meio da escada se lê bem.
 
 ### Etapa 2: a magia da Mine
 - Regras do círculo, sete formas, três gatilhos, oito glifos, seis fusões.
 - Quatro botões, e a Mine controlada pelo jogo escolhendo entre as quatro.
 - Tabela única de elemento sobre material.
+- As cinco travessias do rio, com as receitas e durações da seção 3. Quem quebra ou atola é o peso, então a regra já fica pronta para as máquinas da etapa 3.
+- Mira em 3D com mouse e controle, e contorno no alvo.
 
-**Pronto quando:** as magias de comparação dão o mesmo resultado do protótipo, e dá para congelar o rio, queimar raiz e soprar o Rudeus.
+**Pronto quando:** as magias de comparação dão o mesmo resultado do protótipo, dá para congelar o rio, queimar raiz e soprar o Rudeus, e um Dardo acerta um Lançador 3 blocos acima.
 
 ### Etapa 3: as máquinas do Rudeus
 - Encaixe por face, física, Fornalha, 18 peças do arsenal, os dois bancos, piloto e carona.
 - Quebra, pane, conserto e recolher.
+- Roda na laje, parada no barranco de um bloco, rojão que salta barranco e queda da máquina.
+- Peso sobre as travessias: gelo frágil e raízes quebram, areia atola, gelo duro e pedra seguram.
+- A máquina chamada só cai onde cabe, no mesmo nível.
 - Relicário e as combinações com a magia. **Entra depois da etapa 2 porque depende dela.**
 
-**Pronto quando:** os 15 projetos do arsenal vencem a mesma briga dos testes de lá.
+**Pronto quando:** os 15 projetos do arsenal vencem a mesma briga dos testes de lá, um carro sobe a escada de lajes e para no barranco, e o mesmo carro afunda no gelo frágil e nas raízes, atola na areia e atravessa o gelo duro e a pedra.
 
 ### Etapa 4: menus, HUD e estoque
 - Oficina e Grimório novos, com contagem de peças e abertura durante a luta.
@@ -176,7 +234,8 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 **Pronto quando:** você monta, testa e luta sem ler nenhum texto na tela.
 
 ### Etapa 5: o prólogo inteiro
-- As seis salas, com as mesmas falas, segredos e dois caminhos fechados.
+- As seis salas, com as mesmas falas, segredos e dois caminhos fechados, agora com planta de alturas. "O canal" parte do protótipo de relevo.
+- Da garagem até o fim da fuga, rota de lajes o tempo todo, para o carro passar.
 - A fuga e a Caldeira em partes.
 - Seletor de dificuldade e as correções da seção 2.
 - O robô do protótipo vira teste automático, nas três dificuldades.
@@ -191,7 +250,7 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 **Pronto quando:** dá para sair do prólogo, comprar algo e testar no pátio.
 
 ### Etapa 7: os quatro setores
-Um por vez, cada um com 3 fases, chefe em partes e dois caminhos que pedem outro setor.
+Um por vez, cada um com 3 fases, chefe em partes e dois caminhos que pedem outro setor. Gelo duro e Magma no rio são bons candidatos para esses caminhos: levam o carro a um lugar visto cedo, e só se alcança depois.
 
 | Ordem [sugestão] | Setor | Por quê |
 |---|---|---|
@@ -220,7 +279,9 @@ Como o jogador escolhe a ordem, cada setor é testado como primeiro e como últi
 
 | Risco | O que fazer |
 |---|---|
-| Horda pesada demais para o notebook | Medido na etapa 0, antes de desenhar fases |
+| Horda pesada demais para o notebook | Medido na etapa 0, antes de desenhar fases. O mapa com relevo e a textura pintada gasta cerca de 2,4 ms a mais de placa de vídeo que a sala 1 de hoje. O quadro inteiro chega a 18 ms, acima dos 16,7 ms de 60 quadros. **Otimizar o mapa vem antes da horda** |
+| Altura atrapalhar a leitura da luta | Arena quase plana, avisos dobrados no chão e contorno no alvo. Conferido na etapa 1, antes das fases |
+| Jogador não saber por onde o carro passa | Escada e rampa têm sempre a mesma cara, e barranco também. Conferido com você na etapa 3 |
 | A sensação mudar ao sair do navegador | Mesmos números, casos de comparação e você testando nas etapas 2, 3 e 5 |
 | O ramo ficar longo sem nada jogável | Sala de teste a partir da etapa 1 |
 | Mine controlada pelo jogo resolver o enigma sozinha | Regra do prólogo: ela só age no obstáculo quando você pede |
@@ -228,7 +289,7 @@ Como o jogador escolhe a ordem, cada setor é testado como primeiro e como últi
 
 ## 8. Falta você decidir
 
-Nada aqui impede as etapas 0 a 3. O número diz quando preciso da resposta.
+Nada aqui impede as etapas 0 a 2. O número diz quando preciso da resposta.
 
 1. **Grimório no meio da luta** abre pausando, como na seção 2? (etapa 4)
 2. **Cura dos heróis** continua, em `H`? (etapa 4)
@@ -236,3 +297,5 @@ Nada aqui impede as etapas 0 a 3. O número diz quando preciso da resposta.
 4. **Façanhas:** a explicação fica num quadro do Tico na vila, na pausa, ou saem? (etapa 6)
 5. **Setores:** testo as salas novas direto no jogo, sem arte, ou você prefere um protótipo no navegador antes, como até aqui? Sugiro direto no jogo, porque as peças já vão existir. (etapa 7)
 6. **Loja:** o que mais entra além de Cabeça e Repetidora? A sugestão atual é Ampliar, Acelerar e Eco. (etapa 6)
+7. **Segundo cristal de Ar**, que libera o gelo duro: prêmio das Torres, loja, ou os dois? Sugiro prêmio das Torres e também loja, mais caro, porque a ordem dos setores é livre. (etapa 6)
+8. **Canal do prólogo:** na versão aprovada, Terra e Magma também atravessavam. Com as receitas novas, só gelo frágil e raízes, e as falas do banco de areia e da calçada de lava ficam para depois. Tudo bem, ou o prólogo ganha mais um cristal de Terra para manter a areia? Sugiro deixar só os dois. (etapa 5)

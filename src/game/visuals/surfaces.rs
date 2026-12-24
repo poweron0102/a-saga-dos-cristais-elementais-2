@@ -64,6 +64,8 @@ pub struct Gloss {
     pub sheet: Handle<Image>,
     pub glass: bool,
     pub dither: bool,
+    /// Descarta o pixel transparente: plantas e folhas em faces soltas.
+    pub cutout: bool,
     pub shadows: bool,
     pub lights: bool,
 }
@@ -73,6 +75,7 @@ pub struct Gloss {
 pub struct GlossKey {
     glass: bool,
     dither: bool,
+    cutout: bool,
     shadows: bool,
     lights: bool,
 }
@@ -82,6 +85,7 @@ impl From<&Gloss> for GlossKey {
         Self {
             glass: m.glass,
             dither: m.dither,
+            cutout: m.cutout,
             shadows: m.shadows,
             lights: m.lights,
         }
@@ -116,6 +120,7 @@ impl Material for Gloss {
             for (on, name) in [
                 (k.glass, "GLASS"),
                 (k.dither, "DITHER"),
+                (k.cutout, "CUTOUT"),
                 (k.shadows && !k.glass, "SUN_SHADOW"),
                 (k.lights && !k.glass, "LIVE_LIGHTS"),
             ] {
@@ -123,6 +128,9 @@ impl Material for Gloss {
                     fragment.shader_defs.push(name.into());
                 }
             }
+        }
+        if k.cutout {
+            descriptor.primitive.cull_mode = None;
         }
         Ok(())
     }
@@ -135,11 +143,35 @@ pub fn plugin(app: &mut App) {
 
 const SIDE: usize = 256;
 
-/// Decodifica a tira e gera os mipmaps na CPU. O Bevy não gera mipmaps de PNG,
-/// e sem eles o chão cintila e desperdiça cache de textura.
+/// Tira pintada do jogo.
 pub fn sheet(images: &mut Assets<Image>) -> Handle<Image> {
-    let strip = Image::from_buffer(
-        include_bytes!("../../../assets/textures/superficies.png"),
+    let bytes = include_bytes!("../../../assets/textures/superficies.png");
+    stack(images, &decode(bytes), SIDE)
+}
+
+/// Blocos 16 × 16 do protótipo de relevo. Cada pixel vira um quadrado de 8 × 8,
+/// e assim o filtro linear só amacia a beirada dele.
+#[cfg(feature = "lab")]
+pub fn blocks(images: &mut Assets<Image>) -> Handle<Image> {
+    const TILE: usize = 16;
+    const GROW: usize = 8;
+    let small = decode(include_bytes!("../../../assets/textures/blocos.png"));
+    let rows = small.len() / (TILE * 4);
+    let mut data = Vec::with_capacity(small.len() * GROW * GROW);
+    for y in 0..rows * GROW {
+        let row = &small[y / GROW * TILE * 4..][..TILE * 4];
+        for pixel in row.as_chunks::<4>().0 {
+            for _ in 0..GROW {
+                data.extend_from_slice(pixel);
+            }
+        }
+    }
+    stack(images, &data, TILE * GROW)
+}
+
+fn decode(bytes: &[u8]) -> Vec<u8> {
+    Image::from_buffer(
+        bytes,
         bevy::image::ImageType::Extension("png"),
         default(),
         true,
@@ -148,13 +180,19 @@ pub fn sheet(images: &mut Assets<Image>) -> Handle<Image> {
     )
     .expect("tira de texturas")
     .convert(TextureFormat::Rgba8UnormSrgb)
-    .expect("textura em RGBA");
-    let layers = strip.height() / SIDE as u32;
-    let pixels = strip.data.expect("pixels da tira");
+    .expect("textura em RGBA")
+    .data
+    .expect("pixels da tira")
+}
+
+/// Empilha camadas quadradas e gera os mipmaps na CPU. O Bevy não gera mipmaps
+/// de PNG, e sem eles o chão cintila e desperdiça cache de textura.
+fn stack(images: &mut Assets<Image>, pixels: &[u8], full: usize) -> Handle<Image> {
+    let layers = (pixels.len() / (full * full * 4)) as u32;
     let mut data = Vec::with_capacity(pixels.len() * 4 / 3 + 64);
-    for layer in pixels.as_chunks::<{ SIDE * SIDE * 4 }>().0 {
+    for layer in pixels.chunks_exact(full * full * 4) {
         let mut level = layer.to_vec();
-        let mut side = SIDE;
+        let mut side = full;
         data.extend_from_slice(&level);
         while side > 1 {
             let half = side / 2;
@@ -177,15 +215,15 @@ pub fn sheet(images: &mut Assets<Image>) -> Handle<Image> {
     }
     let mut image = Image::new_uninit(
         Extent3d {
-            width: SIDE as u32,
-            height: SIDE as u32,
+            width: full as u32,
+            height: full as u32,
             depth_or_array_layers: layers,
         },
         TextureDimension::D2,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     );
-    image.texture_descriptor.mip_level_count = SIDE.ilog2() + 1;
+    image.texture_descriptor.mip_level_count = full.ilog2() + 1;
     image.data = Some(data);
     image.texture_view_descriptor = Some(TextureViewDescriptor {
         dimension: Some(TextureViewDimension::D2Array),

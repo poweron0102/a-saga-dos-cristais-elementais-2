@@ -115,9 +115,12 @@ pub(super) fn boil(p: &mut Painter, root: At, terrain: &Terrain, level: f32) {
 
 /// Gotas e anéis no pé de uma queda-d'água.
 pub(super) fn splash(p: &mut Painter, root: At, terrain: &Terrain, at: Vec3, width: f32) {
-    if !seen(terrain, at.xz(), at.y) {
-        return;
+    if seen(terrain, at.xz(), at.y) {
+        spray(p, root, at, width);
     }
+}
+
+pub(super) fn spray(p: &mut Painter, root: At, at: Vec3, width: f32) {
     let drops = 9 * p.settings.particles / 100;
     for i in 0..drops {
         let k = i as f32 / drops as f32;

@@ -9,6 +9,8 @@ mod liquids;
 pub mod models;
 mod motion;
 mod props;
+#[cfg(feature = "lab")]
+pub mod relief;
 mod scene;
 pub mod surfaces;
 mod village;
@@ -63,7 +65,7 @@ impl Plugin for VisualPlugin {
                 Update,
                 (
                     dungeon::rooms,
-                    dungeon::animate,
+                    (dungeon::animate, dungeon::flicker),
                     (liquids::animate, liquids::ebb),
                     dungeon::guide,
                     models,

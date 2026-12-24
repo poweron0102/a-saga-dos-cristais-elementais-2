@@ -44,7 +44,7 @@ struct Script {
     wait: u32,
     samples: Vec<f32>,
     bench: u32,
-    held: Option<KeyCode>,
+    held: Vec<KeyCode>,
     /// Pasta, quadro atual e total da gravação em curso.
     film: Option<(PathBuf, u32, u32)>,
     sluice: Option<u32>,
@@ -70,7 +70,12 @@ impl Plugin for LabPlugin {
             .insert_resource(GlobalVolume::new(Volume::SILENT))
             .add_systems(
                 Startup,
-                |mut cinema: ResMut<super::campaign::script::Cinema>| cinema.instant = true,
+                // O protótipo de relevo roda sem a campanha.
+                |cinema: Option<ResMut<super::campaign::script::Cinema>>| {
+                    if let Some(mut cinema) = cinema {
+                        cinema.instant = true;
+                    }
+                },
             )
             .insert_resource(Script {
                 steps: self
@@ -82,7 +87,7 @@ impl Plugin for LabPlugin {
                 wait: 30,
                 samples: vec![],
                 bench: 0,
-                held: None,
+                held: vec![],
                 film: None,
                 sluice: None,
                 last: Instant::now(),
@@ -205,6 +210,14 @@ fn advance(world: &mut World) {
             // comporta <quadros>: seca o canal depois dessa espera, para cair no
             // meio de um filme.
             "comporta" => script.sluice = Some(arg.parse().unwrap_or(0)),
+            // mapa <ordem>: muda a vista do protótipo de relevo (CRISTAIS_MAPA=1).
+            // As ordens estão em `visuals::relief::View::order`.
+            "mapa" => {
+                world
+                    .resource_mut::<super::visuals::relief::View>()
+                    .order(arg);
+                script.wait = 8;
+            }
             // limpo: esconde a interface e a dupla, para comparar só o cenário.
             "limpo" => {
                 let mut ui =
@@ -259,36 +272,17 @@ fn advance(world: &mut World) {
             }
             // tecla <nome>: um toque curto, como o de quem joga.
             "tecla" => {
-                use KeyCode::*;
-                let code = match arg {
-                    "enter" => Enter,
-                    "esc" => Escape,
-                    "tab" => Tab,
-                    "espaco" => Space,
-                    "e" => KeyE,
-                    "g" => KeyG,
-                    "f" => KeyF,
-                    "j" => KeyJ,
-                    "k" => KeyK,
-                    "m" => KeyM,
-                    "x" => KeyX,
-                    "w" => KeyW,
-                    "a" => KeyA,
-                    "s" => KeyS,
-                    "d" => KeyD,
-                    "1" => Digit1,
-                    "2" => Digit2,
-                    "3" => Digit3,
-                    "4" => Digit4,
-                    _ => F1,
-                };
-                script.steps.push_front(format!("solta {arg}"));
-                press(world, code, true);
-                script.wait = 2;
-                script.held = Some(code);
+                script.steps.push_front("solta".into());
+                hold(world, &mut script, arg);
+            }
+            // prende <nomes>: aperta e segura até `solta`.
+            "prende" => {
+                for name in arg.split(' ') {
+                    hold(world, &mut script, name);
+                }
             }
             "solta" => {
-                if let Some(code) = script.held.take() {
+                for code in std::mem::take(&mut script.held) {
                     press(world, code, false);
                 }
                 script.wait = 2;
@@ -336,6 +330,35 @@ fn advance(world: &mut World) {
         world.write_message(AppExit::Success);
     }
     world.insert_resource(script);
+}
+
+fn hold(world: &mut World, script: &mut Script, name: &str) {
+    use KeyCode::*;
+    let code = match name {
+        "enter" => Enter,
+        "esc" => Escape,
+        "tab" => Tab,
+        "espaco" => Space,
+        "e" => KeyE,
+        "g" => KeyG,
+        "f" => KeyF,
+        "j" => KeyJ,
+        "k" => KeyK,
+        "m" => KeyM,
+        "x" => KeyX,
+        "w" => KeyW,
+        "a" => KeyA,
+        "s" => KeyS,
+        "d" => KeyD,
+        "1" => Digit1,
+        "2" => Digit2,
+        "3" => Digit3,
+        "4" => Digit4,
+        _ => F1,
+    };
+    press(world, code, true);
+    script.wait = 2;
+    script.held.push(code);
 }
 
 fn press(world: &mut World, key_code: KeyCode, down: bool) {

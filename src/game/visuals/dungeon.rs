@@ -51,21 +51,23 @@ pub(super) fn guide(
     }
 }
 
-pub(super) fn animate(
-    time: Res<Time>,
-    run: Res<Run>,
-    weather: Res<Weather>,
-    mut flames: Query<(&mut Transform, &Flame)>,
-    mut sails: Query<(&mut Transform, &Sail), Without<Flame>>,
-    mut spin: Local<(f32, f32)>,
-    mut gates: Query<&mut Visibility, With<Portal>>,
-) {
+pub(super) fn flicker(time: Res<Time>, mut flames: Query<(&mut Transform, &Flame)>) {
     let t = time.elapsed_secs();
     for (mut tr, f) in &mut flames {
         let fire = (t * 9. + f.0).sin() * 0.12 + (t * 16.3 + f.0 * 2.).sin() * 0.08;
         tr.scale.y = 0.85 * (0.94 + fire);
         tr.rotation = roll((t * 5. + f.0).sin() * 0.19) * yaw(t * 2. + f.0);
     }
+}
+
+pub(super) fn animate(
+    time: Res<Time>,
+    run: Res<Run>,
+    weather: Res<Weather>,
+    mut sails: Query<(&mut Transform, &Sail)>,
+    mut spin: Local<(f32, f32)>,
+    mut gates: Query<&mut Visibility, With<Portal>>,
+) {
     // As pás ganham velocidade na rajada e a perdem aos poucos.
     let (turn, speed) = &mut *spin;
     let wanted = if weather.gust().is_some() {
@@ -849,7 +851,7 @@ pub fn brazier(p: &mut Painter, root: At, at: Vec3, phase: f32) {
     for i in 0..3 {
         let base = center + v((i - 1) as f32 * 0.19, if i == 1 { 0.82 } else { 0.56 }, 0.);
         let fire = p.solo(
-            root.entity,
+            root,
             Point,
             GLOW | if i == 1 { 0xffda49 } else { 0xff5a1e },
             base,

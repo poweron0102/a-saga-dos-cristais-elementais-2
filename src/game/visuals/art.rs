@@ -311,9 +311,18 @@ struct Lamp {
 /// Oclusão do cenário: recebe posição e normal, devolve um fator de 0 a 1.
 type Shade = std::boxed::Box<dyn Fn(Vec3, Vec3) -> f32 + Send + Sync>;
 
+/// Qual dos materiais a malha usa.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Coat {
+    Solid,
+    Glass,
+    #[cfg(feature = "lab")]
+    Cutout,
+}
+
 #[derive(Default)]
 struct Batch {
-    parts: HashMap<(Entity, bool, IVec2), Builder>,
+    parts: HashMap<(Entity, Coat, IVec2), Builder>,
     lamps: Vec<Lamp>,
     shade: Option<Shade>,
 }
@@ -346,6 +355,9 @@ pub struct Art {
     pub opaque: Handle<Gloss>,
     pub faded: Handle<Gloss>,
     pub glass: Handle<Gloss>,
+    pub cutout: Handle<Gloss>,
+    /// Liga a tira de blocos: toda textura passa a cobrir uma unidade.
+    pub pixel: bool,
 }
 
 pub const DAY: Mood = Mood {
@@ -356,9 +368,21 @@ pub const DAY: Mood = Mood {
 };
 
 impl Art {
-    /// Reaplica luz da sala e opções gráficas nos três materiais.
+    /// Troca a tira de texturas. As malhas já feitas precisam ser refeitas.
+    #[cfg(feature = "lab")]
+    pub fn swap(&mut self, materials: &mut Assets<Gloss>, sheet: &Handle<Image>, pixel: bool) {
+        for handle in [&self.opaque, &self.faded, &self.glass, &self.cutout] {
+            if let Some(mut m) = materials.get_mut(handle) {
+                m.sheet = sheet.clone();
+            }
+        }
+        self.pixel = pixel;
+        self.solos.clear();
+    }
+
+    /// Reaplica luz da sala e opções gráficas nos materiais.
     pub fn tune(&self, materials: &mut Assets<Gloss>, mood: Option<Mood>, settings: &Settings) {
-        for handle in [&self.opaque, &self.faded, &self.glass] {
+        for handle in [&self.opaque, &self.faded, &self.glass, &self.cutout] {
             let Some(m) = materials.get(handle) else {
                 continue;
             };
@@ -387,6 +411,7 @@ pub fn setup(
         sheet: surfaces::sheet(&mut images),
         glass: false,
         dither: false,
+        cutout: false,
         shadows: settings.shadows > 0,
         lights: settings.lights > 0,
     };
@@ -401,6 +426,11 @@ pub fn setup(
             glass: true,
             ..base.clone()
         }),
+        cutout: materials.add(Gloss {
+            cutout: true,
+            ..base.clone()
+        }),
+        pixel: false,
         opaque: materials.add(base),
     });
     commands.spawn((
@@ -498,6 +528,30 @@ pub struct Limb {
 /// Malha fundida que acompanha o estado visual de `rig`.
 #[derive(Component)]
 pub struct Skin(pub Entity);
+
+/// Camada da tira de blocos e a tinta por cima. `cut` respeita os furos.
+#[cfg(feature = "lab")]
+#[derive(Clone, Copy)]
+pub struct Tile {
+    pub layer: u32,
+    pub tint: u32,
+    pub cut: bool,
+}
+
+/// Retângulo solto. `uv` vai do canto de cima à esquerda ao de baixo à direita.
+#[cfg(feature = "lab")]
+pub struct Pane {
+    /// Canto de baixo à esquerda.
+    pub corner: Vec3,
+    pub right: Vec3,
+    pub up: Vec3,
+    pub normal: Vec3,
+    pub uv: [Vec2; 2],
+    /// Quartos de volta da textura.
+    pub turn: u32,
+    /// Em quantas partes cada lado se divide, para a luz assada variar.
+    pub cuts: u32,
+}
 
 impl Painter<'_, '_> {
     /// Cenário imóvel: recebe luz assada e é dividido em blocos do mapa.
@@ -633,13 +687,17 @@ impl Painter<'_, '_> {
         let builder = self
             .batch
             .parts
-            .entry((at.entity, glass, cell))
+            .entry((
+                at.entity,
+                if glass { Coat::Glass } else { Coat::Solid },
+                cell,
+            ))
             .or_default();
         builder.rig = Some(at.rig);
         builder.fixed = at.fixed;
         builder.preview = *self.preview;
         let first = builder.pos.len();
-        builder.append(g, local, world, c, at.fixed);
+        builder.append(g, local, world, c, at.fixed, self.art.pixel);
         let (slope, cloth) = *self.breeze;
         if slope != Vec4::ZERO && !glass {
             for i in first..builder.pos.len() {
@@ -658,10 +716,26 @@ impl Painter<'_, '_> {
     pub fn column(
         &mut self,
         parent: impl Into<At>,
-        (face, side): (u32, u32),
+        faces: (u32, u32),
         top: Vec3,
         depth: f32,
         open: [bool; 4],
+    ) {
+        let drop = open.map(|o| if o { depth } else { 0. });
+        self.tower(parent, faces, top, 1., drop, 0.);
+    }
+
+    /// Coluna de meio lado `half`. `drop` é quanto cada lateral fica à mostra, e
+    /// zero a deixa fechada. `lip` é a faixa do alto que usa a cor do topo, como
+    /// a grama que escorre sobre a terra.
+    pub fn tower(
+        &mut self,
+        parent: impl Into<At>,
+        (face, side): (u32, u32),
+        top: Vec3,
+        half: f32,
+        drop: [f32; 4],
+        lip: f32,
     ) {
         let at: At = parent.into();
         let cell = (at.world.transform_point3(top).xz() / 12.)
@@ -671,8 +745,13 @@ impl Painter<'_, '_> {
         let mut lid = Geometry::default();
         let mut wall = Geometry::default();
         // Bordas abertas recuam para o chanfro pegar luz.
-        let inset = open.map(|o| if o { bevel } else { 0. });
-        let (z0, x1, z1, x0) = (-1. + inset[0], 1. - inset[1], 1. - inset[2], -1. + inset[3]);
+        let inset = drop.map(|d| if d > 0. { bevel } else { 0. });
+        let (z0, x1, z1, x0) = (
+            -half + inset[0],
+            half - inset[1],
+            half - inset[2],
+            -half + inset[3],
+        );
         let grid = |a: f32, b: f32, i: u32| a + (b - a) * i as f32 / 2.;
         for i in 0..2 {
             for k in 0..2 {
@@ -684,8 +763,8 @@ impl Painter<'_, '_> {
                 );
             }
         }
-        for (d, is_open) in open.into_iter().enumerate() {
-            if !is_open {
+        for (d, depth) in drop.into_iter().enumerate() {
+            if depth <= 0. {
                 continue;
             }
             let turn = yaw([PI, FRAC_PI_2, 0., -FRAC_PI_2][d]);
@@ -694,41 +773,116 @@ impl Painter<'_, '_> {
             let corner = |x: f32, y: f32, z: f32| turn * v(x, y, z);
             lid.quad(
                 [
-                    corner(-1., -bevel, 1.),
-                    corner(1., -bevel, 1.),
-                    corner(1. - r, 0., 1. - bevel),
-                    corner(-1. + l, 0., 1. - bevel),
+                    corner(-half, -bevel, half),
+                    corner(half, -bevel, half),
+                    corner(half - r, 0., half - bevel),
+                    corner(-half + l, 0., half - bevel),
                 ],
                 turn * v(0., 0.7, 0.7),
             );
-            let steps = (depth / 1.1).ceil().max(1.) as u32;
-            for i in 0..2 {
-                for k in 0..steps {
-                    let (xa, xb) = (grid(-1., 1., i), grid(-1., 1., i + 1));
-                    let y = |k: u32| -bevel - (depth - bevel) * k as f32 / steps as f32;
-                    wall.quad(
-                        [
-                            corner(xa, y(k + 1), 1.),
-                            corner(xb, y(k + 1), 1.),
-                            corner(xb, y(k), 1.),
-                            corner(xa, y(k), 1.),
-                        ],
-                        turn * Vec3::Z,
-                    );
+            let strip = |g: &mut Geometry, from: f32, to: f32| {
+                let steps = ((to - from) / 1.1).ceil().max(1.) as u32;
+                for i in 0..2 {
+                    for k in 0..steps {
+                        let (xa, xb) = (grid(-half, half, i), grid(-half, half, i + 1));
+                        let y = |k: u32| -from - (to - from) * k as f32 / steps as f32;
+                        g.quad(
+                            [
+                                corner(xa, y(k + 1), half),
+                                corner(xb, y(k + 1), half),
+                                corner(xb, y(k), half),
+                                corner(xa, y(k), half),
+                            ],
+                            turn * Vec3::Z,
+                        );
+                    }
                 }
+            };
+            let seam = if lip > 0. {
+                (bevel + lip).min(depth * 0.5)
+            } else {
+                bevel
+            };
+            if lip > 0. {
+                strip(&mut lid, bevel, seam);
             }
+            strip(&mut wall, seam, depth);
         }
         let shift = Affine3A::from_translation(top);
         let (local, world) = (at.local * shift, at.world * shift);
         let b = self
             .batch
             .parts
-            .entry((at.entity, false, cell))
+            .entry((at.entity, Coat::Solid, cell))
             .or_default();
         b.rig = Some(at.rig);
         b.fixed = at.fixed;
-        b.append(&lid, local, world, face, at.fixed);
-        b.append(&wall, local, world, side, at.fixed);
+        let pixel = self.art.pixel;
+        b.append(&lid, local, world, face, at.fixed, pixel);
+        b.append(&wall, local, world, side, at.fixed, pixel);
+    }
+
+    /// Face com recorte próprio da textura, para blocos e plantas. A tinta só
+    /// escurece ou tinge, porque a camada já vem colorida.
+    #[cfg(feature = "lab")]
+    pub fn pane(&mut self, parent: impl Into<At>, tile: Tile, pane: &Pane) {
+        let at: At = parent.into();
+        let coat = if tile.cut { Coat::Cutout } else { Coat::Solid };
+        let middle = pane.corner + (pane.right + pane.up) * 0.5;
+        let cell = (at.world.transform_point3(middle).xz() / 12.)
+            .floor()
+            .as_ivec2();
+        let b = self.batch.parts.entry((at.entity, coat, cell)).or_default();
+        b.rig = Some(at.rig);
+        b.fixed = at.fixed;
+        let [r, g, blue, _] = color(tile.tint).to_linear().to_f32_array();
+        let (slope, cloth) = *self.breeze;
+        let normal = at
+            .local
+            .transform_vector3(pane.normal)
+            .normalize_or(Vec3::Y);
+        let facing = at
+            .world
+            .transform_vector3(pane.normal)
+            .normalize_or(Vec3::Y);
+        let base = b.pos.len() as u32;
+        let n = pane.cuts.max(1);
+        for j in 0..=n {
+            for i in 0..=n {
+                let (x, y) = (i as f32 / n as f32, j as f32 / n as f32);
+                let p = pane.corner + pane.right * x + pane.up * y;
+                let spot = at.local.transform_point3(p);
+                b.pos.push(spot.to_array());
+                b.nor.push(normal.to_array());
+                if at.fixed {
+                    b.spot.push((at.world.transform_point3(p), facing));
+                }
+                // O giro troca os eixos dentro do ladrilho, sem espelhar.
+                let (u, w) = match pane.turn % 4 {
+                    0 => (x, 1. - y),
+                    1 => (y, x),
+                    2 => (1. - x, y),
+                    _ => (1. - y, 1. - x),
+                };
+                let uv = pane.uv[0] + (pane.uv[1] - pane.uv[0]) * Vec2::new(u, w);
+                b.uv.push(uv.to_array());
+                let give = if slope == Vec4::ZERO {
+                    0.
+                } else {
+                    -slope.dot(spot.extend(1.)).clamp(0., 1.5) - cloth
+                };
+                b.kind.push([tile.layer as f32, give]);
+                b.lamp.push([0.; 4]);
+                b.tint.push([r, g, blue, 0.]);
+            }
+        }
+        for j in 0..n {
+            for i in 0..n {
+                let a = base + i + j * (n + 1);
+                let c = a + n + 1;
+                b.idx.extend([a, a + 1, c + 1, a, c + 1, c]);
+            }
+        }
     }
 
     pub fn ring(&mut self, parent: impl Into<At>, c: u32, p: Vec3, d: f32) {
@@ -769,6 +923,7 @@ impl Painter<'_, '_> {
                     Affine3A::IDENTITY,
                     c,
                     false,
+                    self.art.pixel,
                 );
                 let mesh = self.meshes.add(b.mesh().0);
                 self.art.solos.insert((shape, c), mesh.clone());
@@ -816,7 +971,7 @@ impl Painter<'_, '_> {
     /// Fecha as malhas acumuladas. Todo sistema que pinta chama no fim.
     pub fn flush(&mut self) {
         let batch = std::mem::take(&mut *self.batch);
-        for ((parent, glass, _), mut b) in batch.parts {
+        for ((parent, coat, _), mut b) in batch.parts {
             if b.idx.is_empty() {
                 continue;
             }
@@ -826,10 +981,12 @@ impl Painter<'_, '_> {
             }
             let (fixed, preview, rig) = (b.fixed, b.preview, b.rig);
             let (mesh, aabb) = b.mesh();
-            let material = if glass {
-                &self.art.glass
-            } else {
-                &self.art.opaque
+            let glass = coat == Coat::Glass;
+            let material = match coat {
+                Coat::Solid => &self.art.opaque,
+                Coat::Glass => &self.art.glass,
+                #[cfg(feature = "lab")]
+                Coat::Cutout => &self.art.cutout,
             };
             let mut e = self.commands.spawn((
                 ChildOf(parent),
@@ -840,14 +997,15 @@ impl Painter<'_, '_> {
                 Transform::default(),
                 MeshTag::default(),
             ));
-            if glass {
+            // A sombra não conhece os furos e sairia quadrada.
+            if coat != Coat::Solid {
                 e.insert(NotShadowCaster);
             }
             if preview {
                 e.insert(NoFrustumCulling);
             }
             if let Some(rig) = rig
-                && !(fixed && rig == parent && glass)
+                && (coat == Coat::Solid || glass && !(fixed && rig == parent))
             {
                 e.insert(Skin(rig));
             }
@@ -883,12 +1041,21 @@ impl Painter<'_, '_> {
 }
 
 impl Builder {
-    fn append(&mut self, g: &Geometry, local: Affine3A, world: Affine3A, c: u32, fixed: bool) {
+    fn append(
+        &mut self,
+        g: &Geometry,
+        local: Affine3A,
+        world: Affine3A,
+        c: u32,
+        fixed: bool,
+        pixel: bool,
+    ) {
         let base = self.pos.len() as u32;
         let normals = world.matrix3.inverse().transpose();
         let local_normals = local.matrix3.inverse().transpose();
         let mirrored = local.matrix3.determinant() < 0.;
         let layer = ((c >> surfaces::LAYER_SHIFT) & 31) as usize;
+        let span = if pixel { 1. } else { surfaces::SPAN[layer] };
         let luminous = c & GLOW != 0;
         let [r, gr, b, _] = color(c).to_linear().to_f32_array();
         let emission = match (luminous, layer) {
@@ -926,7 +1093,7 @@ impl Builder {
             } else {
                 Vec2::new(q.x, -q.y)
             };
-            self.uv.push((uv / surfaces::SPAN[layer]).to_array());
+            self.uv.push((uv / span).to_array());
             self.kind.push([
                 layer as f32,
                 if glass {
