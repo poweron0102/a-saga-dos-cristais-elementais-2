@@ -15,7 +15,7 @@ import bevy_pbr::{
 struct Mood {
     // rgb: luz ambiente vinda de cima. a: brilho das superfícies luminosas.
     sky: vec4<f32>,
-    // rgb: luz ambiente vinda de baixo.
+    // rgb: luz ambiente vinda de baixo. a: força do vento nas plantas.
     earth: vec4<f32>,
     // rgb: sol.
     sun: vec4<f32>,
@@ -44,6 +44,8 @@ struct Varying {
 // O uniforme de luzes só é visível no fragmento, e o sol do jogo é fixo:
 // normalize(-6, 10, -4), igual à luz criada em `art::setup`.
 const TO_SUN: vec3<f32> = vec3<f32>(-0.48666, 0.81111, -0.32444);
+// Da esquerda para a direita da tela, no ângulo fixo da câmera.
+const WIND: vec2<f32> = vec2<f32>(0.802, -0.597);
 
 fn rgb565(v: u32) -> vec3<f32> {
     return vec3<f32>(f32((v >> 27u) & 31u) / 31.0, f32((v >> 21u) & 63u) / 63.0, f32((v >> 16u) & 31u) / 31.0);
@@ -59,18 +61,50 @@ fn vertex(raw: Vertex) -> Varying {
     let time = view_bindings::globals.time;
     let layer = floor(v.uv_b.x + 0.01);
     var uv = v.uv;
-    // Líquidos ondulam a textura. O valor negativo do parâmetro indica fluxo.
-    let flow = min(v.uv_b.y, 0.0);
-    uv += vec2<f32>(sin(time * 0.7 + world.z * 0.8), cos(time * 0.6 + world.x * 0.8)) * 0.05 * flow
-        + vec2<f32>(0.018, 0.035) * time * flow;
+    // Líquidos: a camada diz qual, e a parte fracionária marca queda-d'água.
+    var kind = layer;
+    var bend = vec3<f32>(0.0);
+    if v.uv_b.y < 0.0 && (layer < 8.5 || layer > 10.5) {
+        // O valor negativo é o quanto o vértice cede. A partir de 2 é pano.
+        let give = -v.uv_b.y;
+        // Plantas: uma onda longa atravessa o mapa, com um tremor por cima.
+        let wave = sin(time * 1.25 - dot(world.xz, WIND) * 0.34);
+        let shiver = sin(time * 4.6 + world.x * 2.1 + world.z * 1.6 + world.y * 1.3);
+        let push = (0.06 + 0.115 * wave + 0.034 * shiver) * give;
+        bend = vec3<f32>(WIND.x * push, 0.025 * shiver * give, WIND.y * push) * mood.earth.a;
+        if give >= 2.0 {
+            // Pano: a onda corre do mastro para a ponta, sem esticar o tecido.
+            let along = give - 2.0;
+            let ripple = time * 7.5 + world.z * 0.7 - along * 5.0;
+            bend = vec3<f32>(-0.05 * along, 0.15 * sin(ripple), 0.2 * cos(ripple)) * along;
+        }
+    } else if v.uv_b.y < 0.0 {
+        let swell = sin(time * 1.3 + world.x * 0.9 + world.z * 0.5) + sin(time * 0.9 - world.x * 0.4 + world.z * 0.8);
+        if layer < 9.5 {
+            // Magma: crosta pesada, que quase só se acomoda.
+            uv += vec2<f32>(sin(time * 0.31 + world.z * 0.7), cos(time * 0.27 + world.x * 0.6)) * 0.035
+                - vec2<f32>(0.004, 0.009) * time;
+            world.y += 0.02 * (2.0 + swell);
+        } else if abs(normal.y) < 0.5 {
+            // Queda: textura esticada em filetes, descendo rápido.
+            uv = uv * vec2<f32>(3.4, 0.42) + vec2<f32>(sin(time * 2.3 + world.y * 1.4) * 0.02, -0.36 * time);
+            kind += 0.25;
+        } else {
+            uv += vec2<f32>(sin(time * 0.7 + world.z * 0.8), cos(time * 0.6 + world.x * 0.8)) * 0.035
+                - vec2<f32>(0.014, 0.024) * time;
+            world.y += 0.025 * (2.0 + swell);
+        }
+    }
     let state = mesh_functions::get_tag(raw.instance_index);
     let flicker = 1.0 + v.tangent.w * (sin(time * 9.0 + world.x) * 0.09 + sin(time * 15.7 + world.z) * 0.06);
     let up = normal.y * 0.5 + 0.5;
 
     out.world = world;
-    out.clip = position_world_to_clip(world);
+    // Só a posição na tela balança. A sombra usa o ponto parado, igual ao do
+    // mapa de sombras, senão a copa se sombrearia sozinha.
+    out.clip = position_world_to_clip(world + bend);
     out.normal = normal;
-    out.uv = vec4<f32>(uv, layer, saturate(-(world.y + 0.35) * mood.abyss.a));
+    out.uv = vec4<f32>(uv, kind, saturate(-(world.y + 0.35) * mood.abyss.a));
     out.tint = vec4<f32>(v.color.rgb, v.color.a * mood.sky.a);
     out.glow = vec4<f32>(
         mix(mood.earth.rgb, mood.sky.rgb, up) + v.tangent.rgb * flicker + rgb565(state) * 1.6,
@@ -79,6 +113,33 @@ fn vertex(raw: Vertex) -> Varying {
     out.sun = mood.sun.rgb * saturate(dot(normal, TO_SUN));
     out.state = state;
     return out;
+}
+
+// Segunda leitura da textura, só para líquidos. O nível de detalhe vem de fora
+// porque dentro de um desvio não há derivadas.
+fn liquid(first: vec3<f32>, uv: vec2<f32>, kind: f32, detail: f32) -> vec3<f32> {
+    let time = view_bindings::globals.time;
+    if kind < 9.5 {
+        // Uma cópia borrada da textura serve de ruído: o calor corre por baixo
+        // da crosta e acende trechos diferentes das rachaduras.
+        let heat = textureSampleLevel(sheet, sheet_sampler, uv.yx * 0.42 + vec2<f32>(0.062, -0.09) * time, 9, 4.4).r;
+        let surge = smoothstep(0.03, 0.22, heat);
+        let crack = smoothstep(0.16, 0.7, first.r);
+        let beat = 0.88 + 0.16 * sin(time * 2.1 + uv.x * 9.0 + uv.y * 7.0);
+        return first * mix(0.8, (0.3 + 1.3 * surge) * beat, crack)
+            + vec3<f32>(0.42, 0.08, 0.008) * surge * surge * smoothstep(0.02, 0.3, first.r);
+    }
+    if fract(kind) > 0.1 {
+        let foam = textureSampleLevel(sheet, sheet_sampler, uv * vec2<f32>(1.7, 0.8) + vec2<f32>(0.37, -0.2 * time), 10, detail + 0.6).rgb;
+        let streak = max(first.r, foam.r);
+        return (first + foam) * 0.5 + vec3<f32>(0.75, 0.8, 0.8) * smoothstep(0.34, 0.75, streak);
+    }
+    // Água: a primeira camada empurra a segunda, que corre em outra direção.
+    let drift = uv.yx * 0.78 + vec2<f32>(0.036, 0.021) * time + (first.rg - 0.3) * 0.09;
+    let second = textureSampleLevel(sheet, sheet_sampler, drift, 10, detail).rgb;
+    // Onde as duas cristas se cruzam nasce um brilho curto.
+    let glint = smoothstep(0.2, 0.62, first.r * second.r * 2.2);
+    return (first + second) * 0.48 + vec3<f32>(0.6, 0.66, 0.66) * glint;
 }
 
 const BAYER: array<f32, 16> = array<f32, 16>(
@@ -94,7 +155,11 @@ fn fragment(in: Varying) -> @location(0) vec4<f32> {
         discard;
     }
 }
-    let texel = textureSample(sheet, sheet_sampler, in.uv.xy, i32(in.uv.z + 0.5)).rgb;
+    var texel = textureSample(sheet, sheet_sampler, in.uv.xy, i32(in.uv.z + 0.5)).rgb;
+    let span = fwidth(in.uv.xy);
+    if in.uv.z > 8.9 && in.uv.z < 10.5 {
+        texel = liquid(texel, in.uv.xy, in.uv.z, log2(max(max(span.x, span.y) * 256.0, 1.0)));
+    }
     let albedo = texel * in.tint.rgb;
     var light = in.glow.rgb;
 @if(SUN_SHADOW) {

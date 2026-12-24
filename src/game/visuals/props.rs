@@ -46,7 +46,6 @@ pub(super) enum Part {
     LockLight,
     Slab(u8),
     Ward,
-    Water(bool),
     News(News),
     DoorOpen,
     Gale(f32),
@@ -789,50 +788,6 @@ pub(super) fn gale(p: &mut Painter, entity: Entity) {
     }
 }
 
-/// Água e fundo seco do canal, trocados quando a comporta abre.
-pub(super) fn canals(p: &mut Painter, root: At, terrain: &Terrain, floor: u32) {
-    let cells: Vec<Vec2> = terrain
-        .cells()
-        .filter(|(_, t)| matches!(t, b'~' | b'i'))
-        .map(|c| c.0)
-        .collect();
-    if cells.is_empty() {
-        return;
-    }
-    for wet in [true, false] {
-        let node = p.node(root, Vec3::ZERO, Quat::IDENTITY);
-        for pos in &cells {
-            let at = ground(*pos, 0.);
-            if wet {
-                p.piece(
-                    node,
-                    Box,
-                    0x3f9fd4 | WATER | GLOW,
-                    at - Vec3::Y * 0.42,
-                    v(2., 0.1, 2.),
-                );
-            } else {
-                p.piece(node, Box, floor, at - Vec3::Y * 0.12, v(2., 0.24, 2.));
-                p.piece(
-                    node,
-                    Tube,
-                    0x5fb6dc | GLASS,
-                    at + v(0.2, 0.008, 0.1),
-                    v(1.1, 0.01, 0.8),
-                );
-            }
-        }
-        p.commands.entity(node.entity).insert((
-            Part::Water(wet),
-            if wet {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            },
-        ));
-    }
-}
-
 #[allow(clippy::type_complexity)]
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct Owners<'w, 's> {
@@ -988,7 +943,6 @@ pub(super) fn update(
                 show(&mut vis, e.ward.is_some_and(|r| r as usize == c.0));
                 tr.scale = Vec3::splat(4.3 + 0.12 * wave(4., 0.));
             }
-            Part::Water(wet) => show(&mut vis, wet != own.run.drained),
             Part::News(kind) => {
                 if let Ok(n) = own.npcs.get(id) {
                     show(&mut vis, news(n.id, &own.progress) == kind);

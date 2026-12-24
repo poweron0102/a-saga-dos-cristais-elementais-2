@@ -15,9 +15,14 @@ use bevy::{
         renderer::RenderDevice,
         view::screenshot::{Screenshot, save_to_disk},
     },
+    time::TimeUpdateStrategy,
     window::{PrimaryWindow, WindowResolution},
 };
-use std::{collections::VecDeque, time::Instant};
+use std::{
+    collections::VecDeque,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 pub fn requested() -> Option<String> {
     std::env::var("CRISTAIS_LAB").ok()
@@ -40,6 +45,9 @@ struct Script {
     samples: Vec<f32>,
     bench: u32,
     held: Option<KeyCode>,
+    /// Pasta, quadro atual e total da gravação em curso.
+    film: Option<(PathBuf, u32, u32)>,
+    sluice: Option<u32>,
     last: Instant,
 }
 
@@ -75,6 +83,8 @@ impl Plugin for LabPlugin {
                 samples: vec![],
                 bench: 0,
                 held: None,
+                film: None,
+                sluice: None,
                 last: Instant::now(),
             })
             .insert_resource(Clock {
@@ -140,6 +150,14 @@ fn advance(world: &mut World) {
     let now = Instant::now();
     let frame = (now - script.last).as_secs_f32() * 1000.;
     script.last = now;
+    script.sluice = match script.sluice {
+        Some(0) => {
+            world.resource_mut::<Run>().drained = true;
+            super::campaign::terrain::drain(&mut world.resource_mut::<super::maps::Terrain>());
+            None
+        }
+        left => left.map(|n| n - 1),
+    };
     if script.bench > 0 {
         script.samples.push(frame);
         script.bench -= 1;
@@ -148,6 +166,17 @@ fn advance(world: &mut World) {
         }
     } else if script.wait > 0 {
         script.wait -= 1;
+    } else if let Some((dir, at, total)) = script.film.take() {
+        let image = world.resource::<Target>().0.clone();
+        world
+            .spawn(Screenshot::image(image))
+            .observe(save_to_disk(dir.join(format!("{at:04}.png"))));
+        if at + 1 < total {
+            script.film = Some((dir, at + 1, total));
+        } else {
+            world.insert_resource(TimeUpdateStrategy::Automatic);
+            script.wait = 10;
+        }
     } else if let Some(step) = script.steps.pop_front() {
         let (name, arg) = step.split_once(' ').unwrap_or((&step, ""));
         match name {
@@ -161,8 +190,28 @@ fn advance(world: &mut World) {
                 let image = world.resource::<Target>().0.clone();
                 world
                     .spawn(Screenshot::image(image))
-                    .observe(save_to_disk(std::path::PathBuf::from(arg)));
+                    .observe(save_to_disk(PathBuf::from(arg)));
                 script.wait = 6;
+            }
+            // filme <quadros> <pasta>: um PNG por quadro, com o relógio do jogo
+            // preso a 30 quadros por segundo.
+            "filme" => {
+                let (n, dir) = arg.split_once(' ').unwrap_or((arg, "."));
+                script.film = Some((dir.into(), 0, n.parse().unwrap_or(90)));
+                world.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                    1. / 30.,
+                )));
+            }
+            // comporta <quadros>: seca o canal depois dessa espera, para cair no
+            // meio de um filme.
+            "comporta" => script.sluice = Some(arg.parse().unwrap_or(0)),
+            // limpo: esconde a interface e a dupla, para comparar só o cenário.
+            "limpo" => {
+                let mut ui =
+                    world.query_filtered::<&mut Visibility, (With<Node>, Without<ChildOf>)>();
+                for mut vis in ui.iter_mut(world) {
+                    *vis = Visibility::Hidden;
+                }
             }
             "play" => {
                 world

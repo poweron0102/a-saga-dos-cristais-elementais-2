@@ -6,7 +6,7 @@ use super::{
     surfaces::*,
 };
 use crate::game::{
-    campaign::{REACTOR, THRONE, VILLAGE},
+    campaign::{REACTOR, THRONE, VILLAGE, terrain::Weather},
     ground,
     heroes::Hero,
     intent::ControlMode,
@@ -19,6 +19,9 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 #[derive(Component)]
 pub(super) struct Flame(f32);
+/// Pás de moinho: orientação de repouso e ritmo próprio.
+#[derive(Component)]
+pub(super) struct Sail(Quat, f32);
 #[derive(Component)]
 pub(super) struct Portal;
 #[derive(Component)]
@@ -51,7 +54,10 @@ pub(super) fn guide(
 pub(super) fn animate(
     time: Res<Time>,
     run: Res<Run>,
+    weather: Res<Weather>,
     mut flames: Query<(&mut Transform, &Flame)>,
+    mut sails: Query<(&mut Transform, &Sail), Without<Flame>>,
+    mut spin: Local<(f32, f32)>,
     mut gates: Query<&mut Visibility, With<Portal>>,
 ) {
     let t = time.elapsed_secs();
@@ -59,6 +65,19 @@ pub(super) fn animate(
         let fire = (t * 9. + f.0).sin() * 0.12 + (t * 16.3 + f.0 * 2.).sin() * 0.08;
         tr.scale.y = 0.85 * (0.94 + fire);
         tr.rotation = roll((t * 5. + f.0).sin() * 0.19) * yaw(t * 2. + f.0);
+    }
+    // As pás ganham velocidade na rajada e a perdem aos poucos.
+    let (turn, speed) = &mut *spin;
+    let wanted = if weather.gust().is_some() {
+        5.
+    } else {
+        1.1 + weather.warning()
+    };
+    let dt = time.delta_secs();
+    *speed += (wanted - *speed) * (dt * if wanted > *speed { 4. } else { 0.8 }).min(1.);
+    *turn += *speed * dt;
+    for (mut tr, sail) in &mut sails {
+        tr.rotation = sail.0 * roll(*turn * sail.1);
     }
     for mut gate in &mut gates {
         gate.set_if_neq(if run.cleared {
@@ -304,7 +323,13 @@ pub(super) fn rooms(
     for (entity, _) in &rooms {
         let theme = theme(terrain.room);
         p.lamps.clear();
-        p.art.tune(&mut materials, Some(theme.mood), &settings);
+        let mut mood = theme.mood;
+        mood.earth.w = if theme.biome == Biome::Cyclone {
+            1.4
+        } else {
+            1.
+        };
+        p.art.tune(&mut materials, Some(mood), &settings);
         let a = theme.mood.abyss;
         clear.0 = Color::linear_rgb(a.x * 0.6, a.y * 0.6, a.z * 0.6);
         // Escurece o chão ao pé de paredes e as laterais que descem ao abismo.
@@ -359,6 +384,9 @@ fn paint(p: &mut Painter, entity: Entity, terrain: &Terrain, theme: &Theme) {
                 p.lamp(root, at + Vec3::Y * 1.3, 0xff5a1a, 300000., 0.4);
             }
         }
+    }
+    if molten {
+        super::liquids::boil(p, root, terrain, -2.38);
     }
     for (pos, tile) in terrain.cells() {
         let at = ground(pos, 0.);
@@ -453,7 +481,7 @@ fn paint(p: &mut Painter, entity: Entity, terrain: &Terrain, theme: &Theme) {
             }
         }
     }
-    super::props::canals(p, root, terrain, theme.stone);
+    super::liquids::canals(p, root, terrain, theme.stone);
     super::props::gale(p, entity);
     if theme.biome == Biome::Village {
         super::village::paint(p, root, terrain);
@@ -528,11 +556,19 @@ fn horizon(p: &mut Painter, root: At, terrain: &Terrain, theme: &Theme) {
                 p.column(root, (theme.wall, theme.side), top, h + 1.2, [true; 4]);
                 match theme.biome {
                     Biome::Court => tree(p, root, top, seed),
-                    Biome::Tide if i % 4 == 0 => falls(p, root, pos, h),
+                    Biome::Tide if i % 4 == 0 => {
+                        falls(p, root, pos, h);
+                        // Nas margens laterais a coluna vizinha cobre a queda,
+                        // menos na última.
+                        if !along_z || i == n {
+                            let foot = pos + v(0., -2.36, 1.14);
+                            super::liquids::splash(p, root, terrain, foot, 1.1);
+                        }
+                    }
                     Biome::Basalt | Biome::Reactor if i % 3 == 0 => {
                         crystals(p, root, top, theme.crystal, seed);
                     }
-                    Biome::Cyclone if i % 3 == 0 => mill(p, root, top, seed),
+                    Biome::Cyclone if i % 3 == 0 => mill(p, root, top, seed, along_z),
                     Biome::Heart | Biome::Embers if i % 3 == 0 => {
                         for k in 0..8 {
                             p.part(
@@ -556,6 +592,7 @@ pub fn tree(p: &mut Painter, root: At, at: Vec3, seed: u32) {
     let h = 1.45 + (seed % 6) as f32 * 0.32;
     let hue = 0x020401 * (seed % 7);
     let root = p.group(root, at, yaw((seed % 4) as f32 * FRAC_PI_2));
+    p.sway(root, Vec3::Y * (h * 0.35), Vec3::Y * (h + 1.7), 1.);
     p.piece(
         root,
         Box,
@@ -595,12 +632,14 @@ pub fn tree(p: &mut Painter, root: At, at: Vec3, seed: u32) {
             v(0.2, 0.14, 0.11),
         );
     }
+    p.still();
 }
 
 /// Copa redonda da vila, mais leve que os pinheiros em blocos do pátio.
 pub fn round_tree(p: &mut Painter, root: At, at: Vec3, seed: u32) {
     let h = 1.2 + (seed % 5) as f32 * 0.22;
     let root = p.group(root, at, yaw(seed as f32));
+    p.sway(root, Vec3::Y * (h * 0.35), Vec3::Y * (h + 1.9), 1.);
     let hue = 0x030200 * (seed % 6);
     p.piece(
         root,
@@ -623,6 +662,7 @@ pub fn round_tree(p: &mut Painter, root: At, at: Vec3, seed: u32) {
             v(d, d * 0.86, d),
         );
     }
+    p.still();
 }
 
 /// Queda-d'água na margem distante.
@@ -637,17 +677,24 @@ fn falls(p: &mut Painter, root: At, pos: Vec3, h: f32) {
     p.piece(root, Box, IRON, pos + v(0., h - 1.1, 0.9), v(1.5, 0.3, 0.7));
 }
 
-/// Moinho de vento das torres.
-fn mill(p: &mut Painter, root: At, top: Vec3, seed: u32) {
+/// Moinho de vento das torres. Nas margens laterais ele olha para o lado, para
+/// as pás não atravessarem as colunas vizinhas.
+fn mill(p: &mut Painter, root: At, top: Vec3, seed: u32, sideways: bool) {
+    let turn = yaw(if sideways { FRAC_PI_2 } else { 0. });
+    let tower = p.group(root, top, turn);
     p.piece(
-        root,
+        tower,
         Skirt,
         0xe9e2d0 | PLASTER,
-        top + Vec3::Y * 1.1,
+        Vec3::Y * 1.1,
         v(1.5, 2.2, 1.5),
     );
-    p.piece(root, Point, 0x4f86a8, top + Vec3::Y * 2.6, v(1.7, 1., 1.7));
-    let hub = p.group(root, top + v(0., 1.9, 0.85), roll(seed as f32));
+    p.piece(tower, Point, 0x4f86a8, Vec3::Y * 2.6, v(1.7, 1., 1.7));
+    p.piece(tower, Box, IRON, v(0., 1.9, 0.75), v(0.14, 0.14, 0.7));
+    let rest = turn * roll(seed as f32);
+    let hub = p.node(root, top + turn * v(0., 1.9, 1.1), rest);
+    let pace = 0.85 + (seed % 5) as f32 * 0.07;
+    p.commands.entity(hub.entity).insert(Sail(rest, -pace));
     p.piece(hub, Orb, GOLD, Vec3::ZERO, Vec3::splat(0.3));
     for i in 0..4 {
         let blade = p.group(hub, Vec3::ZERO, roll(i as f32 * FRAC_PI_2));
@@ -666,6 +713,7 @@ pub fn meadow(p: &mut Painter, root: At, at: Vec3, seed: u32) {
                 ((n >> 4) % 17) as f32 * 0.11 - 0.9,
             );
         let h = 0.16 + ((n >> 8) % 8) as f32 * 0.045;
+        p.sway(root, base, base + Vec3::Y * h, 0.45 + h);
         for s in [-1., 1.] {
             p.part(
                 root,
@@ -687,6 +735,7 @@ pub fn meadow(p: &mut Painter, root: At, at: Vec3, seed: u32) {
             );
         }
     }
+    p.still();
 }
 
 pub fn pillar(p: &mut Painter, root: At, at: Vec3, stone: u32, h: f32) {
@@ -755,6 +804,8 @@ fn rampart(p: &mut Painter, root: At, top: Vec3, theme: &Theme, seed: u32) {
                 v(2.05, 0.22, 2.05),
             );
             p.piece(root, Tube, 0x8a5a4a, top + Vec3::Y * 1.2, v(0.1, 2.4, 0.1));
+            let mast = top + v(0.15, 2.1, 0.);
+            p.flutter(root, mast, mast + Vec3::X * 1.35);
             for k in 0..3 {
                 let c = if k % 2 == 0 { 0xf6f1e4 } else { 0x5fb8c4 };
                 p.part(
@@ -766,6 +817,7 @@ fn rampart(p: &mut Painter, root: At, top: Vec3, theme: &Theme, seed: u32) {
                     yaw(0.12 * k as f32),
                 );
             }
+            p.still();
         }
         _ => {
             p.piece(

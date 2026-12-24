@@ -5,6 +5,7 @@ mod effects;
 pub mod foes;
 #[cfg(feature = "lab")]
 pub mod gallery;
+mod liquids;
 pub mod models;
 mod motion;
 mod props;
@@ -63,6 +64,7 @@ impl Plugin for VisualPlugin {
                 (
                     dungeon::rooms,
                     dungeon::animate,
+                    (liquids::animate, liquids::ebb),
                     dungeon::guide,
                     models,
                     mechanisms,

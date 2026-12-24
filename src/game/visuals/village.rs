@@ -517,6 +517,7 @@ fn flowers(p: &mut Painter, root: At, at: Vec3) {
         at + Vec3::Y * 0.12,
         v(1.5, 0.24, 1.),
     );
+    p.sway(root, at + Vec3::Y * 0.2, at + Vec3::Y * 0.6, 0.6);
     p.piece(
         root,
         Box,
@@ -531,6 +532,7 @@ fn flowers(p: &mut Painter, root: At, at: Vec3) {
         let z = ((n >> 3) % 7) as f32 * 0.09 - 0.27;
         p.piece(root, Orb, c, at + v(x, 0.5, z), Vec3::splat(0.2));
     }
+    p.still();
 }
 
 /// Grande Cristal no centro da praça, sobre a fonte.
@@ -621,14 +623,14 @@ fn crystal(p: &mut Painter, root: At) {
         p.commands
             .entity(lit.entity)
             .insert((GreatGem(i), Visibility::Hidden));
-        // Bicas da fonte.
-        p.part(
+        // Bicas da fonte, entre os cristais menores.
+        let out = v((a + 0.78).sin(), 0., (a + 0.78).cos());
+        super::liquids::jet(
+            p,
             root,
-            Tube,
-            0xa6e4ff | GLOW | GLASS,
-            v((a + 0.78).sin() * 1.5, 0.98, (a + 0.78).cos() * 1.5),
-            v(0.16, 0.9, 0.16),
-            yaw(a + 0.78) * pitch(0.5),
+            out * 1.12 + Vec3::Y * 1.36,
+            out * 1.15 + Vec3::Y * 0.75,
+            0.74,
         );
     }
     p.lamp(root, v(0., 4.2, 0.), 0x9fe9ff, 260000., 0.);

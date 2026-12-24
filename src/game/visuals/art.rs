@@ -425,6 +425,10 @@ pub fn setup(
 pub struct Painter<'w, 's> {
     pub commands: Commands<'w, 's>,
     pub preview: Local<'s, bool>,
+    /// Quanto cada ponto cede ao vento: gradiente em xyz e valor na origem em w,
+    /// no espaço da entidade. Zero deixa a peça rígida. O segundo valor marca
+    /// pano, que ondula em vez de vergar.
+    breeze: Local<'s, (Vec4, f32)>,
     batch: Local<'s, Batch>,
     pub art: ResMut<'w, Art>,
     pub lamps: ResMut<'w, Lamps>,
@@ -565,6 +569,26 @@ impl Painter<'_, '_> {
         node
     }
 
+    /// As peças seguintes cedem ao vento: nada em `from`, tudo em `to`.
+    pub fn sway(&mut self, root: At, from: Vec3, to: Vec3, strength: f32) {
+        let (a, b) = (
+            root.local.transform_point3(from),
+            root.local.transform_point3(to),
+        );
+        let slope = (b - a) / (b - a).length_squared().max(0.001) * strength;
+        *self.breeze = (slope.extend(-slope.dot(a)), 0.);
+    }
+
+    /// Como `sway`, para bandeiras presas em `from`.
+    pub fn flutter(&mut self, root: At, from: Vec3, to: Vec3) {
+        self.sway(root, from, to, 1.);
+        self.breeze.1 = 2.;
+    }
+
+    pub fn still(&mut self) {
+        *self.breeze = default();
+    }
+
     pub fn part(
         &mut self,
         parent: impl Into<At>,
@@ -598,7 +622,10 @@ impl Painter<'_, '_> {
             } else {
                 (small * 0.16).min(0.05)
             };
-            made = Geometry::block(s, bevel, if at.fixed { 1.05 } else { 9. });
+            // O que verga fica sem subdivisão: os chanfros não têm os mesmos cortes
+            // das faces, e o vento abriria frestas entre eles.
+            let rigid = self.breeze.0 == Vec4::ZERO;
+            made = Geometry::block(s, bevel, if at.fixed && rigid { 1.05 } else { 9. });
             &made
         } else {
             &self.art.shapes[shape as usize]
@@ -611,7 +638,15 @@ impl Painter<'_, '_> {
         builder.rig = Some(at.rig);
         builder.fixed = at.fixed;
         builder.preview = *self.preview;
+        let first = builder.pos.len();
         builder.append(g, local, world, c, at.fixed);
+        let (slope, cloth) = *self.breeze;
+        if slope != Vec4::ZERO && !glass {
+            for i in first..builder.pos.len() {
+                let give = slope.dot(Vec3::from(builder.pos[i]).extend(1.));
+                builder.kind[i][1] = -give.clamp(0., 1.5) - cloth;
+            }
+        }
     }
 
     pub fn piece(&mut self, parent: impl Into<At>, shape: Shape, c: u32, p: Vec3, s: Vec3) {
