@@ -1,0 +1,76 @@
+--- a/src/game/visuals/mine.rs
++++ b/src/game/visuals/mine.rs
+@@ -289,7 +289,7 @@
+ }
+ 
+ fn load(mut commands: Commands, server: Res<AssetServer>) {
+-    commands.insert_resource(Files(server.load("modelos/mine.glb")));
++    commands.insert_resource(Files(server.load(std::env::var("FILMAR_MODELO").unwrap())));
+ }
+ 
+ /// Põe o modelo no ator que o mapa criou.
+@@ -501,7 +501,7 @@
+     if stage.close {
+         // Na conversa ela se vira para a câmera, um pouco de lado.
+         let to = camera.translation() - place.translation;
+-        let goal = Quat::from_rotation_y(to.x.atan2(to.z) + 0.30);
++        let goal = Quat::from_rotation_y(to.x.atan2(to.z) + std::env::var("FILMAR_GIRO").unwrap().parse::<f32>().unwrap());
+         let k = 1. - (-9. * dt).exp();
+         place.rotation = place.rotation.slerp(goal, k);
+     }
+@@ -574,7 +574,7 @@
+             active.set_weight(w);
+             if CLIPS[i].pace > 0. {
+                 let stride = CLIPS[i].pace * SIZE * place.scale.x;
+-                active.set_speed((a.pace / stride).clamp(0.55, 1.6));
++                active.set_speed(if stage.close { 1. } else { (a.pace / stride).clamp(0.55, 1.6) });
+             }
+             if w <= 0. && goal == 0. {
+                 player.stop(node);
+@@ -654,7 +654,7 @@
+         ))
+         .with_children(|p| {
+             p.spawn((
+-                Text::new("Mine"),
++                Text::new(""),
+                 font(17.),
+                 TextColor(Color::srgb_u8(0xff, 0x98, 0xc5)),
+             ));
+@@ -663,7 +663,7 @@
+     commands.spawn((
+         Caption,
+         Text::new(""),
+-        font(15.),
++        font(28.),
+         TextColor(Color::srgba(1., 1., 1., 0.85)),
+         Node {
+             position_type: PositionType::Absolute,
+@@ -692,12 +692,11 @@
+         }
+     }
+     let doing = stage.gesture.map(|(i, _)| i).or(stage.pose);
++    let rosto_so = std::env::var("FILMAR_ROSTO").is_ok();
+     let text = format!(
+-        "WASD anda    1 a 7 magias    Espaço esquiva    H cura    E usa    K dano\n\
+-         T próxima fala    C perto / longe    ←→ todos os movimentos    ↑↓ expressões\n\
+-         {}  |  rosto: {}",
+-        doing.map_or("livre", |i| CLIPS[i].label),
+-        face::MOODS[stage.mood].0,
++        "{}{}",
++        doing.map_or("", |i| CLIPS[i].label),
++        if rosto_so { face::MOODS[stage.mood].0 } else { "" },
+     );
+     if caption.0 != text {
+         caption.0 = text;
+@@ -737,8 +736,9 @@
+         return;
+     }
+     let far = *camera.0;
+-    let height = 1.85;
+-    let head = at.translation + Vec3::Y * 1.46;
++    let rosto = std::env::var("FILMAR_ROSTO").is_ok();
++    let height = if rosto { 1.34 } else { 2.95 };
++    let head = at.translation + Vec3::Y * if rosto { 1.57 } else { 1.36 };
+     let tilt = 0.14f32;
+     let flat = far.back().with_y(0.).normalize_or(Vec3::Z);
+     let back = flat * tilt.cos() + Vec3::Y * tilt.sin();

@@ -1,0 +1,314 @@
+{
+ "pecas": {
+  "cabelo": {
+   "angulo": 75,
+   "distorcao": 1.6,
+   "esticado": 0.16,
+   "preenchimento": 0.4,
+   "fora_e_dentro": {
+    "eixo_y": 0.0,
+    "corte": -0.1
+   }
+  },
+  "rosto": {
+   "textura": 1.8,
+   "direcoes": [
+    "frente"
+   ],
+   "angulo": 115,
+   "distorcao": 1.5,
+   "esticado": 0.16,
+   "frente_inteira": {
+    "y_max": 0.02,
+    "z_max": 0.83,
+    "queixo_z": 0.625,
+    "separar_atras": true
+   }
+  },
+  "coque": {
+   "par": true
+  },
+  "mecha": {
+   "par": true,
+   "comprida": true,
+   "distorcao": 1.9,
+   "esticado": 0.3
+  },
+  "estrela": {
+   "textura": 1.25,
+   "distorcao": 1.8,
+   "esticado": 0.25,
+   "preenchimento": 0.3
+  },
+  "broche": {
+   "textura": 1.25
+  },
+  "capa": {
+   "angulo": 85
+  },
+  "saia": {
+   "comprida": true
+  },
+  "braco": {
+   "par": true,
+   "comprida": true
+  },
+  "luva": {
+   "par": true,
+   "angulo": 85,
+   "palma_abaixo_de": 0.36,
+   "distorcao": 1.6,
+   "esticado": 0.18,
+   "preenchimento": 0.35
+  },
+  "perna": {
+   "par": true,
+   "comprida": true
+  },
+  "bota": {
+   "par": true,
+   "direcoes": [
+    "baixo",
+    "frente",
+    "costas"
+   ]
+  },
+  "olho": {
+   "par": true,
+   "textura": 2.6
+  },
+  "cilio": {
+   "par": true
+  }
+ },
+ "sementes": {
+  "cabelo": {
+   "alto_frente": [
+    [
+     450,
+     120
+    ]
+   ],
+   "alto_costas": [
+    [
+     450,
+     450
+    ]
+   ]
+  },
+  "rosto": {
+   "alto_frente": [
+    [
+     450,
+     580
+    ],
+    [
+     450,
+     660
+    ]
+   ],
+   "alto_direita": [
+    [
+     360,
+     550
+    ]
+   ]
+  },
+  "coque": {
+   "alto_frente": [
+    [
+     764,
+     150
+    ]
+   ]
+  },
+  "mecha": {
+   "alto_frente": [
+    [
+     836,
+     370
+    ]
+   ]
+  },
+  "estrela": {
+   "alto_frente": [
+    [
+     660,
+     300
+    ]
+   ]
+  },
+  "broche": {
+   "alto_frente": [
+    [
+     450,
+     820
+    ]
+   ]
+  },
+  "capa": {
+   "baixo_frente": [
+    [
+     260,
+     130
+    ],
+    [
+     640,
+     130
+    ]
+   ]
+  },
+  "blusa": {
+   "baixo_frente": [
+    [
+     450,
+     130
+    ]
+   ]
+  },
+  "saia": {
+   "baixo_frente": [
+    [
+     450,
+     360
+    ],
+    [
+     250,
+     380
+    ],
+    [
+     650,
+     380
+    ]
+   ],
+   "baixo_costas": [
+    [
+     450,
+     370
+    ],
+    [
+     300,
+     390
+    ],
+    [
+     600,
+     390
+    ]
+   ],
+   "baixo_direita": [
+    [
+     220,
+     420
+    ],
+    [
+     490,
+     410
+    ]
+   ],
+   "baixo_esquerda": [
+    [
+     420,
+     420
+    ],
+    [
+     630,
+     420
+    ]
+   ]
+  },
+  "braco": {
+   "baixo_frente": [
+    [
+     690,
+     200
+    ]
+   ]
+  },
+  "luva": {
+   "baixo_frente": [
+    [
+     760,
+     285
+    ],
+    [
+     850,
+     365
+    ]
+   ]
+  },
+  "perna": {
+   "baixo_frente": [
+    [
+     550,
+     580
+    ]
+   ]
+  },
+  "bota": {
+   "baixo_frente": [
+    [
+     550,
+     760
+    ]
+   ]
+  },
+  "olho": {
+   "alto_frente": [
+    [
+     580,
+     560
+    ]
+   ]
+  },
+  "cilio": {
+   "olho": [
+    [
+     551,
+     259
+    ],
+    [
+     660,
+     231
+    ],
+    [
+     769,
+     294
+    ],
+    [
+     838,
+     409
+    ]
+   ]
+  }
+ },
+ "vistas": {
+  "olho": [
+   0,
+   0,
+   0.06,
+   0.735,
+   0.13
+  ],
+  "rosto": [
+   0,
+   0,
+   0,
+   0.7,
+   0.3
+  ],
+  "peito": [
+   0,
+   0,
+   0,
+   0.5,
+   0.32
+  ],
+  "lado_d": [
+   250,
+   5,
+   0,
+   0.55,
+   0.95
+  ]
+ }
+}

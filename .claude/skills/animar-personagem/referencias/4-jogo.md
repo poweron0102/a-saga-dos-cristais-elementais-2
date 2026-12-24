@@ -1,0 +1,40 @@
+# Etapa 6: no jogo e no vídeo
+
+## Filmar
+
+`scripts/filmar.sh` copia o código para uma pasta temporária, troca o modelo lá e filma. O projeto não muda. Aceita um ou dois GLBs.
+
+```
+filmar.sh corpo pasta saida.mp4 rudeus.glb assets/modelos/mine.glb
+SO="correr esquiva" filmar.sh corpo pasta saida.mp4 rudeus.glb
+filmar.sh rosto pasta saida.mp4 rudeus.glb
+```
+
+- A primeira vez compila por uns 2 minutos. Os 42 movimentos com dois personagens levam mais uns 2: **rode em segundo plano**, ou escolha poucos com `SO`.
+- Os movimentos vêm do `clipes.json` da pasta. Os dois GLBs precisam ter todos eles.
+- Sai também uma folha `_folha.png`. Olhe a folha antes de mostrar o vídeo. A luz do jogo mostra defeito que o Blender esconde.
+- "`filmar.patch` não serve mais": `mine.rs` mudou. Abra o patch, são poucas trocas (modelo, câmera, legenda), refaça e grave de novo.
+- Fala com boca sincronizada: no roteiro, `mine fala N` toca as 12 falas do prólogo.
+
+## Vitrine
+
+`cargo elenco` abre uma janela com todos os bonecos, movimentos, rostos e falas sobre o mapa de relevo (`src/game/visuals/cast.rs`). O Nathan usa para avaliar. Um `prototipos/tripo/<nome>/<nome>_animado.glb` aparece sozinho na lista; o de `assets/modelos/` vale mais que ele. Nome bonito e grupo de movimento novo: `LABELS` em `cast/roster.rs`. Falas: `lines`, no mesmo arquivo.
+
+## Como o jogo usa
+
+Por enquanto só o laboratório tem personagem 3D animado: `CRISTAIS_MINE=1 cargo run --features lab`. O código está em `src/game/visuals/mine.rs`, e o Rudeus rodou nele só trocando o GLB.
+
+- **Tabela de movimentos:** `mine/clips.rs` é gerado por `prototipos/tripo/mine/ferramentas/tabela_rust.py` a partir do `clipes.json`. Não edite à mão. O código pede pelo nome `parada`, `guarda`, `correr`, `cair` e `pousar`: todo personagem precisa deles.
+- **Correr e atacar ao mesmo tempo:** o grafo separa pernas e resto pelo começo do nome do osso (`raiz, quadril, coxa, canela, pe_, saia, cinto`). Osso novo de perna ou roupa de baixo entra nessa lista.
+- **Rosto:** `mine/face.rs` mistura as formas em expressões, pisca, move o olhar e segue o texto da fala. Procura pelo nome e ignora a forma que faltar.
+- **Material:** `skin.wesl` dá a luz de pele e pano igual à do cenário. O padrão do Bevy destoa. Onde o mapa de metal é alto, ele espelha céu claro e chão escuro; o mapa sozinho não deixava o dourado com cara de metal.
+- **Sumiço na borda da tela:** a caixa do modelo é a da pose parada. Por isso o `NoFrustumCulling`.
+- **Tamanho:** `SIZE` 2,36, porque o modelo tem altura 1.
+- Custo medido na Mine: perto de 1 ms por quadro. Meça com a máquina livre; outra conversa compilando estraga a conta.
+
+## Entregar
+
+1. GLB, `corpo.json`, `clipes_extra.py`, `acessorios_extra.py` e o vídeo em `prototipos/tripo/<nome>/`.
+2. `ficha.md` atualizada, com os comandos para refazer.
+3. O vídeo na resposta, dizendo quais movimentos são da Mine e quais são próprios.
+4. Colocar em `assets/modelos/` e ligar no jogo só depois de ele aprovar. Aí guarde cópia do que sai, rode testes e clippy com `--features lab` e filme de novo com os arquivos já no lugar.

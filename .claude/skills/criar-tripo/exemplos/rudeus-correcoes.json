@@ -1,0 +1,14 @@
+[
+ {"acao": "tirar_cor", "peca": "jaqueta", "de": ["lenco"]},
+ {"acao": "tirar_cor", "peca": "camisa", "z_max": 0.565, "de": ["lenco"]},
+ {"acao": "tirar_cor", "peca": "camisa", "z_min": 0.565, "certa": "rosto", "de": ["camisa", "lenco"]},
+ {"acao": "tirar_cor", "peca": "lenco", "de": ["jaqueta", "camisa", "rosto"]},
+ {"acao": "mancha", "peca": "rosto", "vista": "canto_olho", "px": [478, 655], "raio": 88},
+ {"acao": "mancha", "peca": "rosto", "vista": "canto_olho", "px": [349, 765], "raio": 45},
+ {"acao": "mancha", "peca": "rosto", "vista": "canto_olho", "px": [389, 67], "raio": 40},
+ {"acao": "mancha", "peca": "camisa", "vista": "pescoco", "px": [596, 731], "raio": 16},
+ {"acao": "mancha", "peca": "braco", "vista": "braco_e", "px": [322, 765], "raio": 18},
+ {"acao": "mancha", "peca": "braco", "vista": "braco_e", "px": [308, 797], "raio": 16},
+ {"acao": "apagar_solto", "em": [0.104, -0.148, 0.75]},
+ {"acao": "recolher_bico", "em": [-0.196, -0.103, 0.751]}
+]
