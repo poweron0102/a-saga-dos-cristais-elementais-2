@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oficina jogável</title>
+<style>%%estilo%%</style>
+</head>
+<body>
+<div id="quadro">
+  <section id="oficina">
+    <nav class="topo" id="topoO"></nav>
+    <div id="paletaO"></div>
+    <div id="centroO">
+      <div id="planta" role="application" aria-label="Planta da construção"></div>
+      <div id="andares"></div>
+      <div id="faseO"></div>
+      <button id="virar" title="Virar a planta"><kbd>V</kbd>Virar</button>
+      <div id="tiraO" aria-live="polite"></div>
+    </div>
+    <aside id="leituraO" class="placa">
+      <div id="bancadaO"><small>Ao vivo</small><div class="rotulos" id="rotBancadaO"></div><div id="lancarNela"></div></div>
+      <div id="fichaO"><div id="medidas"></div><div id="passosO"></div><div id="cenarioO"></div></div>
+    </aside>
+    <div id="modelosO" hidden></div>
+    <footer class="rodape">
+      <div class="dicas">
+        <span><kbd>Clique</kbd>Encaixar</span><span><kbd>Arraste</kbd>de bloco em bloco para ligar</span><span><kbd>Clique dir.</kbd>Tirar</span>
+        <span><kbd>R</kbd>Girar</span><span><kbd>WASD Z C</kbd>Mover</span><span><kbd>Espaço</kbd>Encaixar</span><span><kbd>F</kbd>+ mover liga</span>
+      </div>
+      <div class="acoes">
+        <button class="placa" id="bModelosO"><kbd>M</kbd>&ensp;Modelos</button>
+        <button class="placa" id="bDesfazerO"><kbd>U</kbd>&ensp;Desfazer</button>
+        <button class="placa" id="bLimparO">Limpar</button>
+        <button class="placa ir" id="bTestarO"><kbd>T</kbd>&ensp;Testar na sala</button>
+      </div>
+    </footer>
+  </section>
+  %%grimorio%%
+  <section id="sala" hidden>
+    <div id="tela"></div>
+    <div class="rotulos" id="rotSala"></div>
+    <div id="visor" class="placa" hidden></div>
+    <div class="heroi placa" id="cRudeus"></div>
+    <div class="heroi placa" id="cMine"></div>
+    <div id="objetivo"></div>
+    <div id="aviso" role="status"></div>
+    <div id="barra"></div>
+  </section>
+  <img id="arrasto" alt="" hidden>
+</div>
+<script>%%three.min.js%%</script>
+<script>const ARQ = %%arquivos%%;</script>
+<script>%%codigo%%</script>
+</body>
+</html>

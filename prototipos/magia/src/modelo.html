@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grimório jogável</title>
+<style>%%estilo%%</style>
+</head>
+<body>
+<div id="quadro">
+  <section id="grimorio">
+    <nav class="topo" id="topo"></nav>
+    <div id="paleta"></div>
+    <div id="centro">
+      <svg id="circulo" viewBox="-268 -239 536 478" role="application" aria-label="Círculo de magia"></svg>
+      <div id="fase"></div>
+      <div id="tira" aria-live="polite"></div>
+    </div>
+    <aside id="leitura" class="placa">
+      <div id="bancada"><small>Ao vivo</small><div class="rotulos" id="rotBancada"></div></div>
+      <div id="ficha"><div id="mana"></div><div id="passos"></div><div id="cenario"></div></div>
+    </aside>
+    <div id="modelos" hidden></div>
+    <footer class="rodape">
+      <div class="dicas">
+        <span><kbd>Arraste</kbd>ou clique para encaixar</span><span><kbd>Clique dir.</kbd>Tirar</span><span><kbd>1–4</kbd>Magia</span>
+        <span><kbd>WASD</kbd>Mover</span><span><kbd>Q E</kbd>Peça</span><span><kbd>Espaço</kbd>Encaixar</span><span><kbd>X</kbd>Tirar</span>
+      </div>
+      <div class="acoes">
+        <button class="placa" id="bModelos"><kbd>M</kbd>&ensp;Modelos</button>
+        <button class="placa" id="bDesfazer"><kbd>U</kbd>&ensp;Desfazer</button>
+        <button class="placa" id="bLimpar">Limpar</button>
+        <button class="placa ir" id="bTestar"><kbd>T</kbd>&ensp;Testar na sala</button>
+      </div>
+    </footer>
+  </section>
+  <section id="sala" hidden>
+    <div id="tela"></div>
+    <div class="rotulos" id="rotSala"></div>
+    <div class="heroi placa" id="cMine"></div>
+    <div class="heroi placa" id="cRudeus"></div>
+    <div id="objetivo"></div>
+    <div id="aviso" role="status"></div>
+    <div id="barra"></div>
+  </section>
+  <img id="arrasto" alt="" hidden>
+</div>
+<script>%%three.min.js%%</script>
+<script>const ARQ = %%arquivos%%;</script>
+<script>%%codigo%%</script>
+</body>
+</html>

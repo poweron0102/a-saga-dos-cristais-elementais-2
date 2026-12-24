@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arsenal jogável</title>
+<style>%%estilo%%</style>
+</head>
+<body>
+<div id="quadro">
+  <section id="oficina">
+    <nav class="topo" id="topoO"></nav>
+    <div id="paletaO"></div>
+    <div id="centroO">
+      <div id="mesa" role="application" aria-label="Mesa de montagem"></div>
+      <div id="ajustes"></div>
+      <div id="tiraO" aria-live="polite"></div>
+    </div>
+    <aside id="leituraO" class="placa">
+      <div id="bancadaO"><small>Ao vivo</small><div class="rotulos" id="rotBancadaO"></div><div id="lancarNela"></div></div>
+      <div id="fichaO"><div id="medidas"></div><div id="passosO"></div><div id="cenarioO"></div></div>
+    </aside>
+    <div id="modelosO" hidden></div>
+    <footer class="rodape">
+      <div class="dicas">
+        <span><kbd>Clique</kbd>Encaixar na face</span><span><kbd>Clique dir.</kbd>Tirar</span><span><kbd>Arraste</kbd>Girar a câmera</span>
+        <span><kbd>R</kbd>Apontar</span><span><kbd>X</kbd>Espelho</span><span><kbd>Q E</kbd>Peça</span><span><kbd>1 a 4</kbd>Projeto</span>
+      </div>
+      <div class="acoes">
+        <button class="placa" id="bModelosO"><kbd>M</kbd>&ensp;Modelos</button>
+        <button class="placa" id="bDesfazerO"><kbd>U</kbd>&ensp;Desfazer</button>
+        <button class="placa" id="bLimparO">Limpar</button>
+        <button class="placa ir" id="bTestarO"><kbd>T</kbd>&ensp;Levar para a arena</button>
+      </div>
+    </footer>
+  </section>
+  %%grimorio%%
+  <section id="sala" hidden>
+    <div id="tela"></div>
+    <div class="rotulos" id="rotSala"></div>
+    <div id="lento"></div>
+    <div class="heroi placa" id="cRudeus"></div>
+    <div class="heroi placa" id="cMine"></div>
+    <div id="objetivo"></div>
+    <div id="feitos" class="placa"></div>
+    <div id="chamar" class="placa"></div>
+    <div id="aviso" role="status"></div>
+    <div id="barra"></div>
+  </section>
+  <img id="arrasto" alt="" hidden>
+</div>
+<script>%%three.min.js%%</script>
+<script>const ARQ = %%arquivos%%, SONS = %%sons%%;</script>
+<script>%%codigo%%</script>
+</body>
+</html>
