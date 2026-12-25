@@ -2,20 +2,22 @@ pub mod art;
 #[cfg(feature = "lab")]
 pub mod cast;
 pub mod creatures;
-mod dungeon;
+pub mod dungeon;
 mod effects;
 pub mod foes;
 #[cfg(feature = "lab")]
 pub mod gallery;
-mod liquids;
-#[cfg(feature = "lab")]
+pub mod liquids;
+pub mod machines;
 pub mod mine;
 pub mod models;
-mod motion;
+pub mod motion;
+pub mod outline;
 mod props;
 #[cfg(feature = "lab")]
 pub mod relief;
 mod scene;
+pub mod scenery;
 pub mod surfaces;
 mod village;
 
@@ -164,7 +166,7 @@ fn light_actors(
     }
 }
 
-type Skins<'w, 's> = Query<
+pub type Skins<'w, 's> = Query<
     'w,
     's,
     (
@@ -174,7 +176,19 @@ type Skins<'w, 's> = Query<
     ),
 >;
 
-fn apply_looks(art: Option<Res<Art>>, looks: Query<Ref<Look>>, mut skins: Skins) {
+/// O mesmo estado, para os personagens com ossos.
+pub fn wear_looks(looks: Query<&Look>, mut worn: Query<(&mine::Worn, &mut MeshTag)>) {
+    for (rig, mut tag) in &mut worn {
+        if let Ok(look) = looks.get(rig.0) {
+            let value = look.tag();
+            if tag.value != value {
+                tag.value = value;
+            }
+        }
+    }
+}
+
+pub fn apply_looks(art: Option<Res<Art>>, looks: Query<Ref<Look>>, mut skins: Skins) {
     let Some(art) = art else {
         return;
     };

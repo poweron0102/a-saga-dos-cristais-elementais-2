@@ -11,7 +11,7 @@ const grimorio = le(magia + 'src/modelo.html').match(/<section id="grimorio">[\s
 const estilo = le(magia + 'src/estilo.css').replace(/%%(.+?\.woff2)%%/g, (_, f) => uri(f)).replace(/#(paleta|centro|tira|leitura|bancada|ficha|passos|cenario|modelos)\b/g, ':is(#$1, #$1O)');
 const partes = {
   estilo: estilo + le(aqui + 'src/extra.css'), grimorio, 'three.min.js': le(magia + 'assets/three.min.js').replace(/^console\.warn\('.*?'\),/, 'void 0,'), arquivos: JSON.stringify(imagens), sons: JSON.stringify(sons),
-  codigo: [le(magia + 'src/magia.js'), le(magia + 'src/mundo.js'), le(magia + 'src/vista.js'), corta(le(magia + 'src/tela.js'), '// ---------- sala ----------'), ...['maquina', 'batalha', 'encanto', 'pecas3d', 'vista-arena', 'montagem', 'sala'].map(f => le(aqui + `src/${f}.js`))].join('\n'),
+  codigo: [le(magia + 'src/magia.js'), le(magia + 'src/mundo.js'), le(magia + 'src/vista.js'), corta(le(magia + 'src/tela.js'), '// ---------- sala ----------'), ...['maquina', 'batalha', 'encanto', 'rato', 'pecas3d', 'vista-arena', 'montagem', 'sala'].map(f => le(aqui + `src/${f}.js`))].join('\n'),
 };
 fs.writeFileSync(aqui + 'arsenal.html', le(aqui + 'src/modelo.html').replace(/%%(.+?)%%/g, (_, k) => partes[k]));
 console.log('arsenal.html', (fs.statSync(aqui + 'arsenal.html').size / 1e6).toFixed(2), 'MB');

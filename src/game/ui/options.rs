@@ -4,7 +4,7 @@ use crate::game::settings::{Preset, Settings};
 
 /// Pedido para abrir. Usado pelo menu e pela pausa.
 #[derive(Resource, Default)]
-pub(super) struct Open(pub bool);
+pub struct Open(pub bool);
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Open>().add_systems(

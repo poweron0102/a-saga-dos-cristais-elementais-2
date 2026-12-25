@@ -16,7 +16,9 @@ rsync -a --delete "$raiz/src" "$raiz/Cargo.toml" "$raiz/Cargo.lock" "$J/"
 [ -d "$raiz/.cargo" ] && rsync -a "$raiz/.cargo" "$J/"
 mkdir -p "$J/assets/modelos"
 for x in "$raiz"/assets/*; do n=$(basename "$x"); [ "$n" = modelos ] || ln -sfn "$x" "$J/assets/$n"; done
-patch -d "$J" -p1 -s < "$aqui/filmar.patch" || { echo "filmar.patch não serve mais neste mine.rs: refaça as trocas dele à mão"; exit 1; }
+# O jogo lê alguns modelos já na compilação, como o autômato em `modelos/pecas`.
+for x in "$raiz"/assets/modelos/*; do ln -sfn "$x" "$J/assets/modelos/$(basename "$x")"; done
+patch -d "$J" -p1 -s < "$aqui/filmar.patch" || { echo "filmar.patch não serve mais neste mine/demo.rs: refaça as trocas dele à mão"; exit 1; }
 python3 "$raiz/prototipos/tripo/mine/ferramentas/tabela_rust.py" "$clipes" "$J/src/game/visuals/mine/clips.rs"
 # Aproveita as bibliotecas já compiladas do projeto.
 if [ ! -d "$A/debug/build" ] && [ -d "$raiz/target/debug" ]; then

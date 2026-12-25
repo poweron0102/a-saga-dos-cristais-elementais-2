@@ -1,6 +1,6 @@
---- a/src/game/visuals/mine.rs
-+++ b/src/game/visuals/mine.rs
-@@ -289,7 +289,7 @@
+--- a/src/game/visuals/mine/demo.rs
++++ b/src/game/visuals/mine/demo.rs
+@@ -198,7 +198,7 @@
  }
  
  fn load(mut commands: Commands, server: Res<AssetServer>) {
@@ -9,7 +9,7 @@
  }
  
  /// Põe o modelo no ator que o mapa criou.
-@@ -501,7 +501,7 @@
+@@ -355,7 +355,7 @@
      if stage.close {
          // Na conversa ela se vira para a câmera, um pouco de lado.
          let to = camera.translation() - place.translation;
@@ -18,7 +18,7 @@
          let k = 1. - (-9. * dt).exp();
          place.rotation = place.rotation.slerp(goal, k);
      }
-@@ -574,7 +574,7 @@
+@@ -428,7 +428,7 @@
              active.set_weight(w);
              if CLIPS[i].pace > 0. {
                  let stride = CLIPS[i].pace * SIZE * place.scale.x;
@@ -27,7 +27,7 @@
              }
              if w <= 0. && goal == 0. {
                  player.stop(node);
-@@ -654,7 +654,7 @@
+@@ -501,7 +501,7 @@
          ))
          .with_children(|p| {
              p.spawn((
@@ -36,7 +36,7 @@
                  font(17.),
                  TextColor(Color::srgb_u8(0xff, 0x98, 0xc5)),
              ));
-@@ -663,7 +663,7 @@
+@@ -510,7 +510,7 @@
      commands.spawn((
          Caption,
          Text::new(""),
@@ -45,7 +45,7 @@
          TextColor(Color::srgba(1., 1., 1., 0.85)),
          Node {
              position_type: PositionType::Absolute,
-@@ -692,12 +692,11 @@
+@@ -539,12 +539,11 @@
          }
      }
      let doing = stage.gesture.map(|(i, _)| i).or(stage.pose);
@@ -62,7 +62,7 @@
      );
      if caption.0 != text {
          caption.0 = text;
-@@ -737,8 +736,9 @@
+@@ -584,8 +583,9 @@
          return;
      }
      let far = *camera.0;

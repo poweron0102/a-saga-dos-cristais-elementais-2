@@ -174,6 +174,7 @@ pub struct Beat {
     pub at: f32,
     pub mouth: Mouth,
     pub open: f32,
+    #[cfg_attr(not(feature = "lab"), allow(dead_code))]
     pub letter: usize,
 }
 
@@ -315,6 +316,7 @@ impl Face {
     }
 
     /// Quantas letras do balão já apareceram.
+    #[cfg_attr(not(feature = "lab"), allow(dead_code))]
     pub fn letters(&self) -> usize {
         let end = self.beats.last().map_or(0, |b| b.letter);
         self.beats

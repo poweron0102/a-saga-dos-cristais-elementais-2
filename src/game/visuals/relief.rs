@@ -13,7 +13,8 @@ use super::{
     art::{self, Shape::*, *},
     cast, foes, liquids, mine, models,
     motion::{self, Motion},
-    surfaces,
+    outline::{self, Outline},
+    scenery, surfaces,
 };
 use crate::game::{
     camera::{self, MainCamera},
@@ -21,17 +22,13 @@ use crate::game::{
     settings::Settings,
 };
 use bevy::{
-    asset::embedded_asset,
     camera::ScalingMode,
     input::mouse::AccumulatedMouseScroll,
     light::{CascadeShadowConfigBuilder, NotShadowCaster},
     mesh::MeshTag,
     prelude::*,
-    render::render_resource::AsBindGroup,
-    shader::ShaderRef,
 };
 pub(super) use land::Land;
-use paint::Turning;
 
 pub fn requested() -> bool {
     std::env::var("CRISTAIS_MAPA").is_ok()
@@ -70,7 +67,7 @@ impl Default for View {
             ortho: false,
             old_sun: false,
             // A Mine é mostrada com a textura que vale para o jogo.
-            painted: mine::requested() || cast::requested(),
+            painted: mine::demo::requested() || cast::requested(),
             height: 15.5,
             look: None,
             target: None,
@@ -111,27 +108,6 @@ impl View {
     }
 }
 
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-struct Outline {
-    #[uniform(0)]
-    ink: Vec4,
-}
-
-impl Material for Outline {
-    fn vertex_shader() -> ShaderRef {
-        "embedded://a_saga_dos_cristais_elementais_2/game/visuals/outline.wesl".into()
-    }
-    fn fragment_shader() -> ShaderRef {
-        Self::vertex_shader()
-    }
-    fn enable_prepass() -> bool {
-        false
-    }
-    fn enable_shadows() -> bool {
-        false
-    }
-}
-
 #[derive(Component)]
 struct World;
 #[derive(Component, Default)]
@@ -155,8 +131,7 @@ struct Dart;
 pub struct ReliefPlugin;
 impl Plugin for ReliefPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "outline.wesl");
-        app.add_plugins((surfaces::plugin, MaterialPlugin::<Outline>::default()))
+        app.add_plugins((surfaces::plugin, outline::plugin))
             .insert_resource(Settings::load())
             .init_resource::<Lamps>()
             .init_resource::<View>()
@@ -171,15 +146,15 @@ impl Plugin for ReliefPlugin {
                     trace,
                     dart,
                     frame,
-                    (turn, super::dungeon::flicker, blocks::drift_by),
+                    (scenery::turn, super::dungeon::flicker, blocks::drift_by),
                     liquids::animate,
                     motion::animate,
                 )
                     .chain(),
             )
             .add_systems(PostUpdate, (camera::quality, apply_looks));
-        if mine::requested() {
-            app.add_plugins(mine::plugin);
+        if mine::demo::requested() {
+            app.add_plugins(mine::demo::plugin);
         } else if cast::requested() {
             app.add_plugins(cast::plugin);
         }
@@ -188,11 +163,11 @@ impl Plugin for ReliefPlugin {
 
 /// Luz do mapa novo, para o material dos personagens com ossos.
 pub(super) fn mood() -> surfaces::Mood {
-    paint::mood(SUN)
+    scenery::mood(SUN)
 }
 
 fn legend(mut commands: Commands, fonts: Res<AssetServer>) {
-    if mine::requested() || cast::requested() {
+    if mine::demo::requested() || cast::requested() {
         return;
     }
     commands.spawn((
@@ -222,7 +197,7 @@ fn keys(
 ) {
     let mut next = view.clone();
     // Com a Mine, os números lançam magia.
-    let toggles = !mine::requested() && !cast::requested();
+    let toggles = !mine::demo::requested() && !cast::requested();
     next.flat ^= toggles && keys.just_pressed(KeyCode::Digit1);
     next.ortho ^= toggles && keys.just_pressed(KeyCode::Digit2);
     next.old_sun ^= toggles && keys.just_pressed(KeyCode::Digit3);
@@ -265,7 +240,7 @@ fn raise(
         !view.painted,
     );
     let turn = if view.old_sun { 0. } else { SUN };
-    let mood = paint::mood(turn);
+    let mood = scenery::mood(turn);
     let settings = p.settings.clone();
     p.art.tune(&mut materials, Some(mood), &settings);
     let a = mood.abyss;
@@ -308,7 +283,7 @@ fn raise(
         let y = land.top(view.hero);
         let m = actor(&mut p, view.hero, y, Vec2::new(0.35, -1.), 0.86);
         // No protótipo da Mine quem anda é ela, com o modelo novo.
-        let mine = mine::requested();
+        let mine = mine::demo::requested();
         if !mine {
             models::hero(&mut p, m, HeroId::Rudeus);
         }
@@ -362,7 +337,7 @@ fn walk(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     land: Option<Res<Land>>,
-    stage: Option<Res<mine::Stage>>,
+    stage: Option<Res<mine::demo::Stage>>,
     mut scout: Query<(&mut Transform, &mut Scout, &mut Motion)>,
 ) {
     let (Some(land), Ok((mut tr, mut s, mut pose))) = (land, scout.single_mut()) else {
@@ -566,11 +541,5 @@ fn dart(
             let pace = 13. / from.distance(goal).max(1.);
             tr.translation = from.lerp(goal, (time.elapsed_secs() * pace).fract());
         }
-    }
-}
-
-fn turn(time: Res<Time>, mut wheels: Query<(&mut Transform, &Turning)>) {
-    for (mut tr, wheel) in &mut wheels {
-        tr.rotation = wheel.0 * roll(time.elapsed_secs() * wheel.1);
     }
 }

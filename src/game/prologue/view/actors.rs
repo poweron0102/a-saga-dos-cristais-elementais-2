@@ -1,0 +1,1301 @@
+//! Quem anda pela sala: a dupla, os inimigos, as máquinas e o que se acha no chão.
+use super::{Body, Pose, Stage};
+use crate::game::{
+    prologue::{
+        game::{Game, Voice},
+        kit::Good,
+    },
+    rules::{
+        BLOCK, Cue, Foe, Hero, Kind, MINE, Machine, Phase, RUDEUS, Who, angle_of, facing,
+        land::SCALE,
+        parts::{Key, Part, SIDES},
+        spell::{Effect, Form, Rune},
+        turn,
+    },
+    visuals::{
+        Look,
+        art::{Shape::*, *},
+        foes,
+        machines::{self, Whirl},
+        mine::{self, Wardrobe, face, face::Face},
+        motion::{Build, Feat, Motion},
+        outline::{Outline, Veil},
+        scenery,
+        surfaces::Gloss,
+    },
+};
+use bevy::{
+    animation::AnimationTargetId,
+    camera::visibility::NoFrustumCulling,
+    gltf::Gltf,
+    light::NotShadowCaster,
+    mesh::{
+        MeshTag,
+        morph::{MeshMorphWeights, MorphWeights},
+        skinning::SkinnedMesh,
+    },
+    platform::collections::HashMap,
+    prelude::*,
+    world_serialization::WorldInstanceReady,
+};
+use std::f32::consts::{FRAC_PI_2, PI};
+
+/// Altura dos heróis em blocos.
+pub const TALL: f32 = mine::SIZE * 0.86;
+/// O rato do arquivo, no tamanho do inimigo das regras.
+const RAT: f32 = 0.69;
+/// Lado de uma peça de máquina, em blocos.
+pub const SIDE: f32 = BLOCK * SCALE;
+
+/// Modelos com ossos ou partes, abertos já no menu.
+#[derive(Resource)]
+pub struct Models {
+    heroes: [Handle<Gltf>; 2],
+    rat: Handle<Gltf>,
+    pub boiler: Handle<Gltf>,
+}
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<Troupe>()
+        .add_systems(
+            Startup,
+            |mut commands: Commands, server: Res<AssetServer>| {
+                commands.insert_resource(Models {
+                    heroes: ["rudeus", "mine"].map(|n| server.load(format!("modelos/{n}.glb"))),
+                    rat: server.load("modelos/rato_de_corda.glb"),
+                    boiler: server.load("modelos/caldeira.glb"),
+                });
+            },
+        )
+        .add_systems(
+            OnExit(crate::game::GameState::Prologue),
+            |mut t: ResMut<Troupe>| {
+                *t = default();
+            },
+        );
+}
+
+/// Quem já tem boneco na tela.
+#[derive(Resource, Default)]
+pub struct Troupe {
+    heroes: [Option<Entity>; 2],
+    foes: HashMap<u32, Entity>,
+    machines: HashMap<u32, (Entity, u32)>,
+    items: HashMap<u32, Entity>,
+    room: u32,
+}
+
+impl Troupe {
+    pub fn foe(&self, id: u32) -> Option<Entity> {
+        self.foes.get(&id).copied()
+    }
+    pub fn machine(&self, id: u32) -> Option<Entity> {
+        self.machines.get(&id).map(|m| m.0)
+    }
+}
+
+// ---------- mistura de movimentos ----------
+/// Uma metade do corpo, ou o corpo inteiro, passando de um clipe a outro.
+#[derive(Default)]
+pub struct Reel {
+    pub nodes: Vec<AnimationNodeIndex>,
+    now: Option<usize>,
+    fade: f32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Take {
+    pub clip: usize,
+    pub looped: bool,
+    pub speed: f32,
+    /// Segundos da mistura com o clipe anterior.
+    pub fade: f32,
+    /// Recomeça deste instante, mesmo que o clipe já esteja no ar.
+    pub from: Option<f32>,
+    /// Segue um relógio de fora, em vez de andar sozinho.
+    pub at: Option<f32>,
+}
+
+impl Take {
+    pub fn new(clip: usize, looped: bool) -> Self {
+        Self {
+            clip,
+            looped,
+            speed: 1.,
+            fade: 0.18,
+            from: None,
+            at: None,
+        }
+    }
+}
+
+impl Reel {
+    pub fn run(&mut self, player: &mut AnimationPlayer, take: Take, dt: f32) {
+        let first = self.now.is_none();
+        if self.now != Some(take.clip) || take.from.is_some() {
+            self.now = Some(take.clip);
+            self.fade = take.fade.max(0.01);
+            let node = self.nodes[take.clip];
+            // Um laço que ainda está sumindo continua de onde estava.
+            if !take.looped || !player.is_playing_animation(node) {
+                let active = player.start(node);
+                active.set_weight(f32::from(first));
+                if take.looped {
+                    active.repeat();
+                }
+                if let Some(t) = take.from {
+                    active.seek_to(t);
+                }
+            }
+        }
+        for (i, &node) in self.nodes.iter().enumerate() {
+            let Some(active) = player.animation_mut(node) else {
+                continue;
+            };
+            let on = i == take.clip;
+            let rate = dt / self.fade;
+            let w = active.weight() + (f32::from(on) - active.weight()).clamp(-rate, rate);
+            active.set_weight(w);
+            if on {
+                active.set_speed(if take.at.is_some() { 0. } else { take.speed });
+                if let Some(t) = take.at {
+                    active.seek_to(t);
+                }
+            } else if w <= 0. {
+                player.stop(node);
+            }
+        }
+    }
+}
+
+/// Junta os clipes de um arquivo num grafo. `below` diz quais ossos ficam na
+/// primeira metade; o resto fica na segunda.
+pub fn reels(graph: &mut AnimationGraph, gltf: &Gltf, names: &[&str], split: bool) -> [Reel; 2] {
+    let root = graph.root;
+    let masks: [u64; 2] = if split { [2, 1] } else { [0, 0] };
+    masks.map(|mask| {
+        let nodes = names
+            .iter()
+            .map(|n| {
+                let clip = gltf.named_animations[*n].clone();
+                graph.add_clip_with_mask(clip, mask, 1., root)
+            })
+            .collect();
+        Reel { nodes, ..default() }
+    })
+}
+
+// ---------- heróis ----------
+#[derive(Clone, Copy)]
+struct Gesture {
+    clip: usize,
+    t: f32,
+    speed: f32,
+    fresh: bool,
+    whole: bool,
+}
+
+#[derive(Component)]
+pub struct Lead {
+    who: usize,
+    player: Option<Entity>,
+    face: Option<Entity>,
+    reels: [Reel; 2],
+    gesture: Option<Gesture>,
+    /// Velocidade na tela, em blocos por segundo.
+    pace: Vec2,
+    last: Vec3,
+    fall: f32,
+    was: [f32; 4],
+    down: bool,
+    line: u32,
+    /// Ossos à espera do martelo e do escudo.
+    grips: [Option<Entity>; 2],
+}
+
+fn low(name: &str) -> bool {
+    ["raiz", "quadril", "coxa", "canela", "pe_", "saia", "cinto"]
+        .iter()
+        .any(|b| name.starts_with(b))
+}
+
+fn raise(
+    p: &mut Painter,
+    stage: &Stage,
+    i: usize,
+    scene: Handle<bevy::world_serialization::WorldAsset>,
+) -> Entity {
+    let outer = p
+        .commands
+        .spawn((
+            ChildOf(stage.root),
+            Transform::default(),
+            Visibility::default(),
+            Look::default(),
+            Veiled::default(),
+            Lead {
+                who: i,
+                player: None,
+                face: None,
+                reels: default(),
+                gesture: None,
+                pace: Vec2::ZERO,
+                last: Vec3::ZERO,
+                fall: 0.,
+                was: [0.; 4],
+                down: false,
+                line: 0,
+                grips: [None; 2],
+            },
+        ))
+        .id();
+    p.commands
+        .spawn((
+            WorldAssetRoot(scene),
+            Transform::from_scale(Vec3::splat(TALL)),
+            ChildOf(outer),
+        ))
+        .observe(dress_hero);
+    outer
+}
+
+fn dress_hero(
+    scene: On<WorldInstanceReady>,
+    mut wardrobe: Wardrobe,
+    models: Res<Models>,
+    stage: Option<Res<Stage>>,
+    gltfs: Res<Assets<Gltf>>,
+    parents: Query<&ChildOf>,
+    bones: Query<(&Name, Option<&AnimationTargetId>)>,
+    mut leads: Query<&mut Lead>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+) {
+    let (Some(stage), Ok(outer)) = (stage, parents.get(scene.entity).map(|c| c.0)) else {
+        return;
+    };
+    let Ok(mut lead) = leads.get_mut(outer) else {
+        return;
+    };
+    let Some(gltf) = gltfs.get(&models.heroes[lead.who]) else {
+        return;
+    };
+    let mood = {
+        let g = stage.game();
+        super::ground::mood(g.theme, g.world.fleeing)
+    };
+    let lit = Vec4::new(0., 0., 0., 0.08);
+    let (player, face) = wardrobe.dress(scene.entity, Some(outer), mood, lit);
+    let mut graph = AnimationGraph::new();
+    for e in wardrobe.children.iter_descendants(scene.entity) {
+        let Ok((name, target)) = bones.get(e) else {
+            continue;
+        };
+        if let Some(target) = target {
+            graph.add_target_to_mask_group(*target, u32::from(!low(name)));
+        }
+        if lead.who == RUDEUS {
+            match name.as_str() {
+                "pega_D" => lead.grips[0] = Some(e),
+                "antebraco_E" => lead.grips[1] = Some(e),
+                _ => {}
+            }
+        }
+    }
+    let names: Vec<&str> = mine::clips().iter().map(|c| c.name).collect();
+    lead.reels = reels(&mut graph, gltf, &names, true);
+    lead.player = player;
+    lead.face = face;
+    if let Some(player) = player {
+        wardrobe
+            .commands
+            .entity(player)
+            .insert(AnimationGraphHandle(graphs.add(graph)));
+    }
+}
+
+/// O martelo do Rudeus, com o cabo ao longo do osso da mão. Uma unidade é a altura
+/// dele.
+fn hammer(p: &mut Painter, g: At) {
+    p.piece(g, Tube, 0x7a4630, v(0., 0.1, 0.), v(0.036, 0.52, 0.036));
+    p.piece(g, Tube, GOLD, v(0., -0.15, 0.), v(0.05, 0.03, 0.05));
+    p.piece(g, Tube, 0x4a2c3a, v(0., -0.03, 0.), v(0.044, 0.13, 0.044));
+    let head = p.group(g, v(0., 0.37, 0.), Quat::IDENTITY);
+    p.piece(head, Box, 0x8ba6b5, Vec3::ZERO, v(0.13, 0.14, 0.2));
+    for s in [-1., 1.] {
+        p.piece(
+            head,
+            Box,
+            0x55708c,
+            v(0., 0., s * 0.12),
+            v(0.16, 0.17, 0.07),
+        );
+        p.piece(head, Box, GOLD, v(0., 0., s * 0.076), v(0.146, 0.156, 0.02));
+    }
+    p.piece(
+        head,
+        Orb,
+        0x54e6ff | GLOW,
+        v(0.07, 0., 0.),
+        Vec3::splat(0.06),
+    );
+    p.piece(
+        head,
+        Orb,
+        0x54e6ff | GLOW,
+        v(-0.07, 0., 0.),
+        Vec3::splat(0.06),
+    );
+}
+
+/// Escudo redondo no antebraço, para fora do corpo.
+fn buckler(p: &mut Painter, g: At) {
+    let g = p.group(g, v(0., 0.09, 0.), Quat::IDENTITY);
+    let g = p.group(g, v(0.055, 0., 0.02), roll(-FRAC_PI_2));
+    p.piece(g, Tube, 0x55708c, Vec3::ZERO, v(0.27, 0.03, 0.27));
+    p.piece(g, Tube, GOLD, v(0., 0.005, 0.), v(0.3, 0.022, 0.3));
+    p.piece(g, Tube, 0x1b7290, v(0., 0.016, 0.), v(0.22, 0.02, 0.22));
+    p.piece(g, Orb, GOLD, v(0., 0.03, 0.), v(0.09, 0.05, 0.09));
+}
+
+/// Movimento das pernas pela direção em que anda, em relação à frente dele.
+fn gait(pace: Vec2, dir: Vec2) -> &'static str {
+    let along = pace.dot(dir);
+    let side = dir.perp_dot(pace);
+    if along.abs() >= side.abs() * 0.9 {
+        if along >= 0. { "correr" } else { "correr_tras" }
+    } else if side > 0. {
+        "correr_D"
+    } else {
+        "correr_E"
+    }
+}
+
+impl Lead {
+    fn act(&mut self, name: &str, from: f32, speed: f32, whole: bool) {
+        self.gesture = Some(Gesture {
+            clip: mine::clip(name),
+            t: from,
+            speed,
+            fresh: true,
+            whole,
+        });
+    }
+
+    /// Escolhe os gestos pelo que mudou desde o último quadro.
+    fn react(&mut self, g: &Game, h: &Hero) {
+        let was = self.was;
+        self.was = [h.pain, h.swing, h.dash, h.heal_wait];
+        let down = h.down > 0.;
+        if down != self.down {
+            self.down = down;
+            self.act(if down { "abatida" } else { "levantar" }, 0., 1.1, true);
+        }
+        if down {
+            return;
+        }
+        if h.dash > was[2] {
+            self.act("esquiva", 0.02, 1.5, true);
+        } else if h.pain > was[0] {
+            self.act("dano", 0., 1., false);
+        } else if h.swing > was[1] {
+            self.act("onda", 0.2, 1.75, false);
+        } else if h.heal_wait > was[3] {
+            self.act("curar", 0.2, 1.2, false);
+        }
+        if self.who == MINE {
+            for cue in &g.cues {
+                if let Cue::Conjure(..) = cue {
+                    let form = g
+                        .last_cast
+                        .and_then(|i| g.spells[i].first())
+                        .map_or(Form::Dart, |n| n.form);
+                    let name = match form {
+                        _ if h.ride.is_some() => "carona_lancar",
+                        Form::Breath => "sopro",
+                        Form::Wave => "onda",
+                        _ => "dardo",
+                    };
+                    // As regras soltam a magia na hora: o gesto entra já no fim do bote.
+                    let hit = mine::clips()[mine::clip(name)].hit;
+                    self.act(name, (hit - 0.1).max(0.), 1.1, false);
+                }
+            }
+        }
+    }
+
+    /// Fala no ar: gesto de quem fala, se ele não está ocupado.
+    fn talk(&mut self, g: &Game, busy: bool) -> Option<&'static str> {
+        let who = if self.who == RUDEUS {
+            Voice::Rudeus
+        } else {
+            Voice::Mine
+        };
+        let line = g.line.as_ref().filter(|l| l.who == who)?;
+        if line.serial != self.line {
+            self.line = line.serial;
+            let clip = &mine::clips()[mine::clip(line.act)];
+            if !busy && !clip.looped {
+                self.act(line.act, 0., 1., true);
+            }
+        }
+        mine::clips()[mine::clip(line.act)]
+            .looped
+            .then_some(line.act)
+    }
+}
+
+pub fn heroes(
+    time: Res<Time>,
+    stage: Res<Stage>,
+    models: Res<Models>,
+    gltfs: Res<Assets<Gltf>>,
+    mut troupe: ResMut<Troupe>,
+    mut p: Painter,
+    mut leads: Query<(&mut Lead, &mut Transform, &mut Look)>,
+    mut players: Query<&mut AnimationPlayer>,
+    mut faces: Query<(&mut MorphWeights, &mut Face)>,
+) {
+    let g = stage.game();
+    let dt = time.delta_secs().max(1e-4);
+    for i in [RUDEUS, MINE] {
+        let Some(e) = troupe.heroes[i] else {
+            if let Some(scene) = gltfs
+                .get(&models.heroes[i])
+                .and_then(|f| f.default_scene.clone())
+            {
+                troupe.heroes[i] = Some(raise(&mut p, &stage, i, scene));
+            }
+            continue;
+        };
+        let Ok((mut lead, mut place, mut look)) = leads.get_mut(e) else {
+            continue;
+        };
+        if let Some(bone) = lead.grips[0].take() {
+            hammer(&mut p, At::held(bone, e));
+        }
+        if let Some(bone) = lead.grips[1].take() {
+            buckler(&mut p, At::held(bone, e));
+        }
+        let h = &g.world.heroes[i];
+        let now = Pose {
+            at: h.pos(),
+            angle: angle_of(h.dir),
+        };
+        let (mut at, angle) = stage.seen(Body::Hero(i), now);
+        let riding = h.ride.and_then(|id| g.world.machine(id));
+        if let Some(m) = riding {
+            // Sentado: acompanha a máquina entre os passos, e não o herói.
+            let car = Pose {
+                at: m.pos(),
+                angle: m.angle,
+            };
+            let (car_at, car_angle) = stage.seen(Body::Machine(m.id), car);
+            if let Some(b) = m.seat(i) {
+                let local = turn(b.local, car_angle) * SCALE;
+                let y = (b.key[1] as f32 + 0.5) * SIDE;
+                at = car_at + v(local.x, y + SEAT, local.y);
+            }
+        }
+        let moved = (at - lead.last).xz() / dt;
+        let moved = if moved.length() > 40. {
+            Vec2::ZERO
+        } else {
+            moved
+        };
+        lead.last = at;
+        let blend = 1. - (-18. * dt).exp();
+        lead.pace = lead.pace.lerp(moved, blend);
+        lead.react(&g, h);
+        let dir = facing(angle);
+        place.translation = at;
+        place.rotation = yaw(angle + PI);
+        // Quem afunda na água ou no buraco some para baixo.
+        let gone = h.sinking > 0.35;
+        place.scale = Vec3::splat(if gone { 0.001 } else { 1. });
+
+        let speed = lead.pace.length();
+        let running = speed > 0.7 && riding.is_none() && !h.airborne;
+        lead.fall = if h.airborne && h.y > 0.2 {
+            lead.fall + dt
+        } else {
+            0.
+        };
+        let busy = running || riding.is_some() || g.world.fighting();
+        let speech = lead.talk(&g, busy);
+        let base = if h.down > 0. {
+            "abatida_fica"
+        } else if h.sinking > 0. || lead.fall > 0.06 {
+            "cair"
+        } else if riding.is_some() {
+            "carona"
+        } else if h.afloat > 0. {
+            "flutuar"
+        } else if running {
+            gait(lead.pace, dir)
+        } else if h.guard {
+            "guarda"
+        } else if let Some(act) = speech.filter(|_| !g.world.fighting()) {
+            act
+        } else if g.world.fighting() {
+            "guarda"
+        } else {
+            "parada"
+        };
+        let base = mine::clip(base);
+        if let Some(gesture) = &mut lead.gesture {
+            gesture.t += dt * gesture.speed;
+            if gesture.t > mine::clips()[gesture.clip].length - 0.1 {
+                lead.gesture = None;
+            }
+        }
+        let gesture = lead.gesture;
+        let above = gesture.map_or(base, |x| x.clip);
+        // Correndo ou sentado, só o tronco faz o gesto.
+        let fixed = (running || riding.is_some()) && !gesture.is_some_and(|x| x.whole);
+        let below = if fixed { base } else { above };
+        if let Some(mut player) = lead.player.and_then(|p| players.get_mut(p).ok()) {
+            for (half, want) in [below, above].into_iter().enumerate() {
+                let clip = &mine::clips()[want];
+                let mut take = Take::new(want, clip.looped);
+                take.fade = if running { 0.12 } else { 0.18 };
+                if clip.pace > 0. {
+                    take.speed = (speed / (clip.pace * TALL)).clamp(0.6, 1.7);
+                }
+                if let Some(x) = gesture.filter(|x| x.clip == want) {
+                    take.speed = x.speed;
+                    if x.fresh {
+                        (take.from, take.fade) = (Some(x.t), 0.07);
+                    }
+                }
+                lead.reels[half].run(&mut player, take, dt);
+            }
+        }
+        if let Some(x) = &mut lead.gesture {
+            x.fresh = false;
+        }
+        // Rosto e boca.
+        if let Some((mut weights, mut face)) = lead.face.and_then(|f| faces.get_mut(f).ok()) {
+            let line = g.line.as_ref().filter(|l| l.serial == lead.line);
+            let mood = match (line, gesture) {
+                _ if h.down > 0. => "dor",
+                (Some(l), _) => l.mood,
+                (_, Some(x)) => mine::mien(mine::clips()[x.clip].name).unwrap_or("neutra"),
+                _ if h.sinking > 0. => "medo",
+                _ if g.world.fighting() => "confiante",
+                _ => "neutra",
+            };
+            face.mask = face::Mask::Mood(face::mood(mood));
+            let key = line.map(|l| l.serial as usize);
+            if face.line != key {
+                face.line = key;
+                match line {
+                    Some(l) => face.speak(l.text),
+                    None => face.hush(),
+                }
+            }
+            face.step(dt, weights.weights_mut());
+        }
+        let flash = (h.pain / 0.45).powi(2) * 0.55;
+        let next = Look {
+            lit: p.lamps.sample(at + Vec3::Y * 0.9),
+            flash: if p.settings.flashes { flash } else { 0. },
+            ..default()
+        };
+        if *look != next {
+            *look = next;
+        }
+    }
+    p.flush();
+}
+
+/// Quanto o corpo sentado sobe em relação ao meio do banco.
+const SEAT: f32 = -0.42;
+
+// ---------- inimigos ----------
+#[derive(Component)]
+pub struct Extra {
+    inner: Entity,
+    feat: Option<Feat>,
+    t: f32,
+    walk: f32,
+}
+#[derive(Component)]
+pub struct Critter {
+    player: Option<Entity>,
+    reel: Reel,
+    act: f32,
+}
+
+const RAT_CLIPS: [&str; 4] = ["parada", "correr", "Mordida", "dano"];
+
+fn dress_rat(
+    scene: On<WorldInstanceReady>,
+    mut wardrobe: Wardrobe,
+    models: Res<Models>,
+    stage: Option<Res<Stage>>,
+    gltfs: Res<Assets<Gltf>>,
+    parents: Query<&ChildOf>,
+    mut critters: Query<&mut Critter>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut shared: Local<Option<(Handle<AnimationGraph>, Vec<AnimationNodeIndex>)>>,
+) {
+    let (Some(stage), Ok(outer)) = (stage, parents.get(scene.entity).map(|c| c.0)) else {
+        return;
+    };
+    let (Ok(mut rat), Some(gltf)) = (critters.get_mut(outer), gltfs.get(&models.rat)) else {
+        return;
+    };
+    let mood = {
+        let g = stage.game();
+        super::ground::mood(g.theme, g.world.fleeing)
+    };
+    let (player, _) = wardrobe.dress(scene.entity, Some(outer), mood, Vec4::ZERO);
+    let (graph, nodes) = shared
+        .get_or_insert_with(|| {
+            let mut graph = AnimationGraph::new();
+            let [reel, _] = reels(&mut graph, gltf, &RAT_CLIPS, false);
+            (graphs.add(graph), reel.nodes)
+        })
+        .clone();
+    rat.reel.nodes = nodes;
+    rat.player = player;
+    if let Some(player) = player {
+        wardrobe
+            .commands
+            .entity(player)
+            .insert(AnimationGraphHandle(graph));
+    }
+}
+
+/// O boneco de antes que combina com cada inimigo.
+fn figure(kind: Kind) -> Option<crate::game::enemies::Kind> {
+    match kind {
+        Kind::Automaton => Some(crate::game::enemies::Kind::Automaton),
+        Kind::Thrower => Some(crate::game::enemies::Kind::Shooter),
+        _ => None,
+    }
+}
+
+fn tint_of(f: &Foe, now: f32) -> (u32, f32) {
+    if f.frozen > 0. {
+        (1, 0.85)
+    } else if f.burn > 0. || f.melted > 0. {
+        (2, 0.35 + (now * 13.).sin() * 0.12)
+    } else if f.blind > 0. {
+        (3, 0.5)
+    } else if f.rooted > 0. {
+        (4, 0.4)
+    } else if f.kind == Kind::Barrel && f.fuse {
+        (2, 0.5 + (now * 22.).sin() * 0.4)
+    } else {
+        (0, 0.)
+    }
+}
+
+pub fn foes(
+    time: Res<Time>,
+    stage: Res<Stage>,
+    models: Res<Models>,
+    gltfs: Res<Assets<Gltf>>,
+    mut troupe: ResMut<Troupe>,
+    mut p: Painter,
+    mut all: Query<
+        (
+            &mut Transform,
+            &mut Look,
+            Option<&mut Extra>,
+            Option<&mut Critter>,
+        ),
+        Without<Motion>,
+    >,
+    mut inner: Query<(&mut Transform, &mut Motion, &mut Look)>,
+    mut players: Query<&mut AnimationPlayer>,
+) {
+    let g = stage.game();
+    let dt = time.delta_secs();
+    let now = time.elapsed_secs();
+    if troupe.room != g.serial {
+        // Sala nova: ninguém da outra fica.
+        troupe.room = g.serial;
+        let old: Vec<Entity> = troupe.foes.drain().map(|f| f.1).collect();
+        let items: Vec<Entity> = troupe.items.drain().map(|f| f.1).collect();
+        let cars: Vec<Entity> = troupe.machines.drain().map(|f| f.1.0).collect();
+        for e in old.into_iter().chain(items).chain(cars) {
+            p.commands.entity(e).despawn();
+        }
+    }
+    let w = &g.world;
+    troupe.foes.retain(|id, e| {
+        let keep = w.foe(*id).is_some_and(|f| !f.dead);
+        if !keep {
+            p.commands.entity(*e).despawn();
+        }
+        keep
+    });
+    for f in w.foes.iter().filter(|f| !f.dead && f.kind != Kind::Part) {
+        let Some(&e) = troupe.foes.get(&f.id) else {
+            if f.kind == Kind::Rat && gltfs.get(&models.rat).is_none() {
+                continue;
+            }
+            let outer = p.actor(stage.root, Vec3::ZERO, Quat::IDENTITY);
+            match f.kind {
+                Kind::Rat => {
+                    let scene = gltfs.get(&models.rat).unwrap().default_scene.clone();
+                    p.commands.entity(outer.entity).insert(Critter {
+                        player: None,
+                        reel: default(),
+                        act: 0.,
+                    });
+                    p.commands
+                        .spawn((
+                            WorldAssetRoot(scene.unwrap()),
+                            Transform::from_scale(Vec3::splat(RAT)),
+                            ChildOf(outer.entity),
+                        ))
+                        .observe(dress_rat);
+                }
+                Kind::Barrel => {
+                    let size = f.tall * SCALE;
+                    let inside = p.nest(
+                        outer,
+                        Vec3::Y * size / 2.,
+                        Quat::IDENTITY,
+                        Vec3::splat(size),
+                    );
+                    machines::barrel(&mut p, inside);
+                }
+                kind => {
+                    let body = p.node(outer, Vec3::ZERO, yaw(PI));
+                    p.commands.entity(body.entity).insert(Motion::default());
+                    p.commands.entity(outer.entity).insert(Extra {
+                        inner: body.entity,
+                        feat: None,
+                        t: 0.,
+                        walk: 0.,
+                    });
+                    // As articulações procuram o movimento em quem guarda o `Motion`.
+                    let body = At::from(body.entity);
+                    foes::paint(&mut p, body, figure(kind).unwrap(), None, false);
+                    p.commands.entity(body.entity).insert(Look::default());
+                }
+            }
+            p.commands.entity(outer.entity).insert(Veiled::default());
+            troupe.foes.insert(f.id, outer.entity);
+            continue;
+        };
+        let Ok((mut place, mut look, extra, critter)) = all.get_mut(e) else {
+            continue;
+        };
+        let (at, angle) = stage.seen(
+            Body::Foe(f.id),
+            Pose {
+                at: f.pos(),
+                angle: f.angle,
+            },
+        );
+        let grow = 1. - (f.born / 0.55).clamp(0., 1.);
+        place.translation = at;
+        place.rotation = yaw(angle);
+        place.scale = Vec3::splat(grow.max(0.01));
+        if f.tumble != 0. {
+            // Cambalhota em volta do meio do corpo.
+            let middle = Vec3::Y * f.tall * SCALE * 0.45;
+            let spin = pitch(f.tumble);
+            let lifted = middle - place.rotation * spin * middle;
+            place.translation += lifted;
+            place.rotation *= spin;
+        }
+        let (kind, force) = tint_of(f, now);
+        let next = Look {
+            lit: p.lamps.sample(at + Vec3::Y * 0.9),
+            flash: if p.settings.flashes {
+                (f.shake / 0.15).clamp(0., 1.) * 0.7
+            } else {
+                0.
+            },
+            kind,
+            force,
+            fade: 0.,
+        };
+        if *look != next {
+            *look = next.clone();
+        }
+        let speed = f.pace * SCALE;
+        if let Some(mut x) = extra {
+            let still = f.frozen > 0.;
+            let build = Build::of(figure(f.kind).unwrap());
+            let feat = if f.asleep || f.stunned > 0. || f.afloat > 0. {
+                Feat::Stun
+            } else if f.floored > 0. {
+                Feat::Down
+            } else if f.swing > 0. {
+                Feat::Swing
+            } else if f.windup > 0. {
+                Feat::Warn
+            } else if speed > 0.35 {
+                Feat::Walk
+            } else {
+                Feat::Idle
+            };
+            if x.feat != Some(feat) {
+                (x.feat, x.t) = (Some(feat), 0.);
+            }
+            if !still {
+                x.t += dt;
+                x.walk += dt * speed / 3.;
+            }
+            let t = if feat == Feat::Walk { x.walk } else { x.t };
+            if let Ok((mut body, mut motion, mut skin)) = inner.get_mut(x.inner) {
+                let mut pose = motion.perform(feat, t, build);
+                pose.rotation = yaw(PI) * pose.rotation;
+                *body = pose;
+                skin.set_if_neq(next);
+            }
+        }
+        if let Some(mut rat) = critter {
+            rat.act = (rat.act - dt).max(0.);
+            let still = f.frozen > 0. || f.asleep;
+            let clip = if f.windup > 0. || f.swing > 0. {
+                2
+            } else if f.shake > 0. || f.floored > 0. {
+                3
+            } else {
+                usize::from(speed > 0.4)
+            };
+            let rat = &mut *rat;
+            if let Some(mut player) = rat.player.and_then(|e| players.get_mut(e).ok()) {
+                let mut take = Take::new(clip, clip < 2);
+                take.fade = 0.1;
+                take.speed = match clip {
+                    _ if still => 0.,
+                    1 => (speed / 4.2).clamp(0.5, 2.),
+                    2 => 1.4,
+                    _ => 1.,
+                };
+                rat.reel.run(&mut player, take, dt);
+            }
+        }
+    }
+    p.flush();
+}
+
+// ---------- atrás de parede ----------
+/// Cópias da silhueta de quem pode ficar escondido.
+#[derive(Component, Default)]
+pub struct Veiled {
+    copies: Vec<Entity>,
+}
+
+type Skins<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Mesh3d,
+        &'static ChildOf,
+        &'static Transform,
+        Option<&'static SkinnedMesh>,
+        Option<&'static MeshMorphWeights>,
+        Option<&'static MeshMaterial3d<Gloss>>,
+    ),
+    (
+        Without<MeshMaterial3d<Veil>>,
+        Without<MeshMaterial3d<Outline>>,
+    ),
+>;
+
+/// Contorno do alvo na mira: vermelho para bater, dourado para ajudar.
+pub fn trace(
+    mut commands: Commands,
+    stage: Res<Stage>,
+    art: Res<Art>,
+    troupe: Res<Troupe>,
+    mut inks: ResMut<Assets<Outline>>,
+    mut ink: Local<Option<[Handle<Outline>; 2]>>,
+    mut shown: Local<(Option<Entity>, Vec<Entity>)>,
+    children: Query<&Children>,
+    skins: Skins,
+) {
+    let g = stage.game();
+    let who = if g.coop { MINE } else { g.who };
+    let on = g.orders.on[who].filter(|_| !g.scene && !stage.halted);
+    let target = match on {
+        Some(Who::Foe(id)) => troupe.foe(id),
+        Some(Who::Machine(id) | Who::Piece(id, _)) => troupe.machine(id),
+        Some(Who::Hero(i)) => troupe.heroes[i],
+        _ => None,
+    };
+    if shown.0 == target {
+        return;
+    }
+    for e in shown.1.drain(..) {
+        commands.entity(e).try_despawn();
+    }
+    let inks = ink.get_or_insert_with(|| {
+        [0xff4326, 0xffcf6a].map(|c| {
+            let line = color(c).to_linear().to_f32_array_no_alpha();
+            inks.add(Outline {
+                ink: Vec3::from_array(line).extend(0.0034),
+            })
+        })
+    });
+    let ink = &inks[usize::from(!matches!(on, Some(Who::Foe(_))))];
+    let mut found = false;
+    for child in target.iter().flat_map(|e| children.iter_descendants(*e)) {
+        let Ok((mesh, parent, place, bones, weights, coat)) = skins.get(child) else {
+            continue;
+        };
+        if coat.is_some_and(|c| c.0 == art.glass) {
+            continue;
+        }
+        found = true;
+        // Boneco com ossos tem malha mais pesada: quatro lados bastam.
+        let sides: &[u32] = if bones.is_some() {
+            &[1, 3, 5, 7]
+        } else {
+            &[0, 1, 2, 3, 4, 5, 6, 7]
+        };
+        for side in sides {
+            let mut copy = commands.spawn((
+                ChildOf(parent.0),
+                mesh.clone(),
+                MeshMaterial3d(ink.clone()),
+                MeshTag::new(*side),
+                *place,
+                NotShadowCaster,
+            ));
+            if let Some(bones) = bones {
+                copy.insert((bones.clone(), NoFrustumCulling));
+            }
+            if let Some(weights) = weights {
+                copy.insert(weights.clone());
+            }
+            shown.1.push(copy.id());
+        }
+    }
+    // Boneco recém-criado ainda não tem malha: tenta de novo no próximo quadro.
+    shown.0 = target.filter(|_| found);
+}
+
+/// Quem está atrás de morro ou parede aparece como silhueta: azul e rosa a dupla,
+/// vermelho os inimigos.
+pub fn veil(
+    mut commands: Commands,
+    stage: Res<Stage>,
+    canvas: Res<super::canvas::Canvas>,
+    art: Res<Art>,
+    troupe: Res<Troupe>,
+    mut veils: ResMut<Assets<Veil>>,
+    mut inks: Local<Option<[Handle<Veil>; 3]>>,
+    mut all: Query<(&Transform, &mut Veiled)>,
+    children: Query<&Children>,
+    skins: Skins,
+    mut shown: Query<&mut Visibility>,
+) {
+    let g = stage.game();
+    let inks = inks.get_or_insert_with(|| {
+        [0x54e6ff, 0xff98c5, 0xff5a3a].map(|c| veils.add(Veil::new(c, 0.3)))
+    });
+    let (w, h) = (g.world.land.w, g.world.land.h);
+    let blocked = |from: Vec3| {
+        (1..34).any(|i| {
+            let p = from + canvas.toward * (0.55 + i as f32 * 0.35);
+            let (i, j) = (p.x.floor() as i32, p.z.floor() as i32);
+            i >= 0 && j >= 0 && i < w && j < h && g.scape[(j * w + i) as usize].top > p.y
+        })
+    };
+    let heroes = troupe
+        .heroes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| Some(((*e)?, i)));
+    // Quem dorme atrás da parede continua sendo surpresa.
+    let awake = |id: &u32| g.world.foe(*id).is_some_and(|f| !f.asleep && f.born <= 0.);
+    let foes = troupe
+        .foes
+        .iter()
+        .filter(|(id, _)| awake(id))
+        .map(|(_, e)| (*e, 2));
+    for (e, ink) in heroes.chain(foes) {
+        let Ok((at, mut veiled)) = all.get_mut(e) else {
+            continue;
+        };
+        let hidden = blocked(at.translation + Vec3::Y * 1.1);
+        if hidden && veiled.copies.is_empty() {
+            for child in children.iter_descendants(e) {
+                let Ok((mesh, parent, place, bones, weights, coat)) = skins.get(child) else {
+                    continue;
+                };
+                if coat.is_some_and(|c| c.0 == art.glass) {
+                    continue;
+                }
+                let mut copy = commands.spawn((
+                    ChildOf(parent.0),
+                    mesh.clone(),
+                    MeshMaterial3d(inks[ink].clone()),
+                    *place,
+                    Visibility::default(),
+                    NotShadowCaster,
+                ));
+                if let Some(bones) = bones {
+                    copy.insert((bones.clone(), NoFrustumCulling));
+                }
+                if let Some(weights) = weights {
+                    copy.insert(weights.clone());
+                }
+                veiled.copies.push(copy.id());
+            }
+        }
+        for copy in &veiled.copies {
+            if let Ok(mut vis) = shown.get_mut(*copy) {
+                vis.set_if_neq(if hidden {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
+            }
+        }
+    }
+}
+
+// ---------- máquinas ----------
+#[derive(Component, Default)]
+pub struct Rolling(f32);
+
+/// Vira a frente da peça para o lado `face`.
+pub fn aim_of(face: u8) -> Quat {
+    let s = SIDES[face as usize];
+    match face {
+        4 => pitch(FRAC_PI_2),
+        5 => pitch(-FRAC_PI_2),
+        _ => yaw(angle_of(Vec2::new(s[0] as f32, s[2] as f32))),
+    }
+}
+
+/// Peças que giram e as que nunca viram com a face.
+pub fn seat_of(part: Part, face: u8) -> Quat {
+    match part {
+        // Roda gira em torno do eixo da própria face lateral.
+        Part::Wheel => {
+            if face == 1 || face == 3 {
+                Quat::IDENTITY
+            } else {
+                yaw(FRAC_PI_2)
+            }
+        }
+        _ if part.seat() && face >= 4 => Quat::IDENTITY,
+        _ => aim_of(face),
+    }
+}
+
+fn assemble(p: &mut Painter, m: &Machine, root: At) {
+    let keys: Vec<Key> = m.blocks.iter().map(|b| b.key).collect();
+    for b in &m.blocks {
+        let at = v(
+            b.local.x * SCALE,
+            (b.key[1] as f32 + 0.5) * SIDE,
+            b.local.y * SCALE,
+        );
+        // Peça quase caindo pende para fora.
+        let sag = match b.wear {
+            2 => roll(0.16) * pitch(-0.1),
+            1 => roll(-0.05),
+            _ => Quat::IDENTITY,
+        };
+        let g = p.nest(root, at, sag * seat_of(b.part, b.face), Vec3::splat(SIDE));
+        let above = [b.key[0], b.key[1] + 1, b.key[2]];
+        machines::part(p, g, b.part, !keys.contains(&above));
+        if b.wear > 0 {
+            // Amassado: remendos escuros nas quinas.
+            for k in 0..b.wear * 2 {
+                let s = f32::from(k % 2) * 2. - 1.;
+                let y = 0.22 - f32::from(k / 2) * 0.4;
+                p.part(
+                    g,
+                    Box,
+                    0x1c1a26,
+                    v(s * 0.44, y, s * 0.3),
+                    v(0.14, 0.22, 0.3),
+                    roll(0.5),
+                );
+            }
+        }
+    }
+}
+
+pub fn machines(
+    time: Res<Time>,
+    stage: Res<Stage>,
+    mut troupe: ResMut<Troupe>,
+    mut p: Painter,
+    mut all: Query<(&mut Transform, &mut Look, &mut Rolling), Without<Whirl>>,
+    mut whirls: Query<(&mut Transform, &Whirl, &ChildOf)>,
+) {
+    let g = stage.game();
+    let now = time.elapsed_secs();
+    let dt = time.delta_secs();
+    let w = &g.world;
+    troupe.machines.retain(|id, (e, version)| {
+        let keep = w.machine(*id).is_some_and(|m| m.version == *version);
+        if !keep {
+            p.commands.entity(*e).despawn();
+        }
+        keep
+    });
+    for m in &w.machines {
+        let (at, angle) = stage.seen(
+            Body::Machine(m.id),
+            Pose {
+                at: m.pos(),
+                angle: m.angle,
+            },
+        );
+        let place = Transform::from_translation(at).with_rotation(yaw(angle));
+        let Some(&(e, _)) = troupe.machines.get(&m.id) else {
+            let root = p.actor(stage.root, Vec3::ZERO, Quat::IDENTITY);
+            assemble(&mut p, m, root);
+            p.commands
+                .entity(root.entity)
+                .insert((Rolling::default(), place));
+            troupe.machines.insert(m.id, (root.entity, m.version));
+            continue;
+        };
+        let Ok((mut tr, mut look, mut roll)) = all.get_mut(e) else {
+            continue;
+        };
+        let front = facing(m.angle);
+        roll.0 = m.vel.dot(front) * SCALE / (0.58 * SIDE);
+        *tr = place;
+        let hurt = m.blocks.iter().map(|b| b.shake).fold(0., f32::max);
+        if hurt > 0. {
+            let k = hurt.min(0.2) * 0.35;
+            tr.translation += v((now * 71.).sin(), 0., (now * 63.).cos()) * k;
+        }
+        if m.phase == Phase::Building {
+            // As peças se juntam no ar, girando.
+            let k = (m.t / 0.45).clamp(0.05, 1.);
+            tr.scale = Vec3::splat(k);
+            tr.rotation *= yaw((1. - k) * 3.);
+        }
+        let (kind, force) = if m.phase == Phase::Dormant {
+            (3, 0.7)
+        } else if m.panic > 0. {
+            (2, 0.5 + (now * 20.).sin() * 0.4)
+        } else {
+            match m.effect {
+                Some(Effect::Fire | Effect::Magma | Effect::Blast) => (2, 0.3),
+                Some(Effect::Ice | Effect::Water) => (1, 0.32),
+                Some(Effect::Steam | Effect::Air) => (3, 0.18),
+                Some(Effect::Roots) => (4, 0.35),
+                _ => (0, 0.),
+            }
+        };
+        let next = Look {
+            lit: p.lamps.sample(at + Vec3::Y * 0.9),
+            flash: if p.settings.flashes {
+                (hurt / 0.2).min(1.) * 0.4
+            } else {
+                0.
+            },
+            kind,
+            force,
+            fade: 0.,
+        };
+        if *look != next {
+            *look = next;
+        }
+    }
+    for (mut tr, whirl, parent) in &mut whirls {
+        let speed = if whirl.rolls {
+            all.get(parent.0).map_or(0., |m| m.2.0)
+        } else {
+            1.
+        };
+        if speed != 0. {
+            tr.rotation *= Quat::from_axis_angle(whirl.axis, whirl.speed * speed * dt);
+        }
+    }
+    p.flush();
+}
+
+// ---------- itens ----------
+/// Coisa solta que gira no ar, com a altura de repouso.
+#[derive(Component)]
+pub struct Bob(f32);
+
+pub fn rune(p: &mut Painter, g: At, r: Rune) {
+    match r {
+        Rune::Gem(gem) => {
+            p.gem(g, gem.effect().color(), Vec3::ZERO, 0.5);
+        }
+        r => {
+            // Formas, gatilhos e glifos: uma placa de pedra com o brilho da magia.
+            let c = if matches!(r, Rune::Form(_)) {
+                0xff98c5
+            } else {
+                0xffd36a
+            };
+            p.piece(g, Column, 0x4a3a6a, Vec3::ZERO, v(0.62, 0.14, 0.62));
+            p.piece(g, Column, GOLD, v(0., 0.02, 0.), v(0.68, 0.08, 0.68));
+            p.piece(g, Column, c | GLOW, v(0., 0.09, 0.), v(0.34, 0.05, 0.34));
+            p.halo(g, c, Vec3::ZERO, 1.6);
+        }
+    }
+}
+
+pub fn things(
+    time: Res<Time>,
+    stage: Res<Stage>,
+    mut troupe: ResMut<Troupe>,
+    mut p: Painter,
+    mut floats: Query<(&mut Transform, &Bob)>,
+) {
+    let g = stage.game();
+    let w = &g.world;
+    troupe.items.retain(|id, e| {
+        let keep = w.lies(*id);
+        if !keep {
+            p.commands.entity(*e).despawn();
+        }
+        keep
+    });
+    for item in &w.items {
+        if troupe.items.contains_key(&item.id) {
+            continue;
+        }
+        let at = Vec3::new(item.at.x, item.y, item.at.y) * SCALE;
+        let root = if item.chest {
+            let root = p.actor(stage.root, at, yaw(PI));
+            scenery::chest(&mut p, root, Vec3::ZERO);
+            root
+        } else {
+            let root = p.actor(stage.root, at + Vec3::Y * 0.7, Quat::IDENTITY);
+            let good = g
+                .loot
+                .iter()
+                .find(|l| l.item == item.id)
+                .and_then(|l| l.goods.first());
+            match good {
+                Some((Good::Part(part), _)) => {
+                    let inside = p.nest(root, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(0.55));
+                    machines::part(&mut p, inside, *part, false);
+                    p.halo(root, 0xffd36a, Vec3::ZERO, 1.7);
+                }
+                Some((Good::Rune(r), _)) => rune(&mut p, root, *r),
+                None => {}
+            }
+            p.commands.entity(root.entity).insert(Bob(at.y + 0.75));
+            root
+        };
+        let lit = p.lamps.sample(at + Vec3::Y);
+        p.commands
+            .entity(root.entity)
+            .insert(Look { lit, ..default() });
+        troupe.items.insert(item.id, root.entity);
+    }
+    let t = time.elapsed_secs();
+    for (mut tr, bob) in &mut floats {
+        tr.translation.y = bob.0 + (t * 2.1 + tr.translation.x).sin() * 0.12;
+        tr.rotation = yaw(t * 1.1);
+    }
+    p.flush();
+}

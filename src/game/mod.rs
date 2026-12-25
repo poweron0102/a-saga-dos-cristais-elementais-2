@@ -13,10 +13,14 @@ pub mod lab;
 mod magic;
 mod maps;
 mod persistence;
+mod prologue;
+// As regras já conhecem peças e runas dos setores, que o prólogo não entrega.
+#[allow(dead_code)]
+mod rules;
 mod settings;
 mod sound;
 mod tutorial;
-mod ui;
+pub mod ui;
 pub mod visuals;
 
 use bevy::prelude::*;
@@ -26,6 +30,8 @@ pub enum GameState {
     #[default]
     MainMenu,
     Playing,
+    /// O prólogo novo, com regras e tela próprias.
+    Prologue,
 }
 
 #[derive(SubStates, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -80,6 +86,7 @@ impl Plugin for GamePlugin {
             camera::CameraPlugin,
             display::DisplayPlugin,
             visuals::VisualPlugin,
+            prologue::view::PrologueView,
             sound::SoundPlugin,
             ui::InterfacePlugin,
         ));

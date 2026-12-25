@@ -3,6 +3,11 @@ use super::*;
 use crate::game::{
     campaign::{Progress, VILLAGE, stages::stage},
     enemies::Enemy,
+    prologue::{
+        kit::Kit,
+        rooms,
+        view::{Opening, menus::Launch},
+    },
 };
 use bevy::app::AppExit;
 
@@ -25,6 +30,8 @@ struct Lobby {
     saved: bool,
     /// Segundo toque em "Novo jogo" confirma apagar o progresso.
     sure: bool,
+    /// O prólogo que ficou pela metade.
+    kit: Option<Kit>,
     shown: Option<(usize, bool, bool)>,
 }
 
@@ -52,7 +59,8 @@ fn choices(saved: bool) -> Vec<Choice> {
 }
 
 fn title(mut ui: Ui, mut lobby: ResMut<Lobby>, mut focus: ResMut<Focus>, progress: Res<Progress>) {
-    lobby.saved = progress.tutorial || !progress.seen.is_empty() || Progress::exists();
+    lobby.kit = Kit::load().filter(|_| !progress.tutorial);
+    lobby.saved = progress.tutorial || lobby.kit.is_some();
     lobby.sure = false;
     lobby.shown = None;
     let list = choices(lobby.saved);
@@ -86,7 +94,9 @@ fn title(mut ui: Ui, mut lobby: ResMut<Lobby>, mut focus: ResMut<Focus>, progres
                 if progress.tutorial {
                     format!("{crystals} / 4 cristais   ·   {}", clock(progress.seconds))
                 } else {
-                    format!("Prólogo   ·   {}", clock(progress.seconds))
+                    let kit = lobby.kit.as_ref();
+                    let (room, secs) = kit.map_or((0, 0.), |k| (k.room, k.seconds));
+                    format!("{}   ·   {}", rooms::room(room).name, clock(secs as u32))
                 },
             ),
             Choice::New => ("Novo jogo", String::new()),
@@ -118,12 +128,14 @@ fn choose(
     mut lobby: ResMut<Lobby>,
     pads: Query<&Gamepad>,
     mut mode: ResMut<ControlMode>,
-    mut progress: ResMut<Progress>,
+    progress: Res<Progress>,
     mut help: Single<&mut Text, (With<Help>, Without<ModeName>)>,
     mut name: Single<&mut Text, (With<ModeName>, Without<Help>)>,
     mut next: ResMut<NextState<GameState>>,
     mut exit: MessageWriter<AppExit>,
     mut options: ResMut<options::Open>,
+    mut launch: ResMut<Launch>,
+    mut opening: ResMut<Opening>,
 ) {
     if focus.active(1) {
         let list = choices(lobby.saved);
@@ -145,17 +157,23 @@ fn choose(
             _ => false,
         };
         if start && !(lobby.coop && pads.is_empty()) {
-            if choice == Choice::New {
-                *progress = default();
-                progress.save();
-            }
             *mode = if lobby.coop {
                 ControlMode::LocalCoop
             } else {
                 ControlMode::Solo(HeroId::Rudeus)
             };
-            focus.close(1);
-            next.set(GameState::Playing);
+            if choice == Choice::New {
+                // A dificuldade e a abertura vêm antes. O jogo antigo só é apagado lá.
+                launch.0 = Some(lobby.coop);
+            } else if progress.tutorial {
+                focus.close(1);
+                next.set(GameState::Playing);
+            } else {
+                focus.close(1);
+                opening.kit = lobby.kit.take();
+                opening.coop = lobby.coop;
+                next.set(GameState::Prologue);
+            }
         }
         if choice == Choice::Options && press {
             options.0 = true;
@@ -177,9 +195,12 @@ fn choose(
     .into();
     help.0 = match choices(lobby.saved)[focus.at(1).min(choices(lobby.saved).len() - 1)] {
         _ if lobby.coop && pads.is_empty() => "Conecte um controle para jogar em dupla.",
-        Choice::Continue => "Volta para a vila com tudo que vocês já conquistaram.",
+        Choice::Continue if progress.tutorial => {
+            "Volta para a vila com tudo que vocês já conquistaram."
+        }
+        Choice::Continue => "Volta para o começo da sala em que vocês pararam.",
         Choice::New if lobby.sure => "Isso apaga o progresso atual. Confirme de novo.",
-        Choice::New => "Prólogo de quatro salas, depois a vila e os quatro setores.",
+        Choice::New => "O prólogo de seis salas, depois a vila e os quatro setores.",
         Choice::Mode if lobby.coop => "Teclado e controle, ou dois controles.",
         Choice::Mode => "Troque entre Rudeus e Mine a qualquer momento.",
         Choice::Options => "Gráficos, som e conforto visual.",

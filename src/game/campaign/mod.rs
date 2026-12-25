@@ -234,8 +234,11 @@ impl Progress {
         prize
     }
 
-    pub fn exists() -> bool {
-        !settings::sandboxed() && std::fs::exists(FILE).unwrap_or(false)
+    /// Guarda o jogo atual à parte antes de começar outro.
+    pub fn shelve(&self) {
+        if self.tutorial {
+            settings::write("save/progresso.antigo.ron", self);
+        }
     }
     pub fn load() -> Self {
         settings::read::<Self>(FILE)

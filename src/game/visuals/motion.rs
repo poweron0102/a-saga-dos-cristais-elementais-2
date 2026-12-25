@@ -6,7 +6,7 @@ use crate::game::{
 use std::f32::consts::PI;
 
 #[derive(Default, Component)]
-pub(super) struct Motion {
+pub struct Motion {
     previous: Option<Vec3>,
     phase: f32,
     stride: f32,
@@ -32,9 +32,9 @@ struct Pose {
     robot: bool,
 }
 
-#[cfg(feature = "lab")]
 impl Motion {
     /// Pose congelada para a vitrine do laboratório.
+    #[cfg(feature = "lab")]
     pub(super) fn posed(name: &str) -> Self {
         let mut pose = Pose::default();
         match name {
@@ -50,7 +50,7 @@ impl Motion {
 
     /// Um instante de um movimento, para a vitrine: as mesmas contas de `animate`,
     /// sem precisar de luta. Devolve onde o corpo fica em relação ao chão.
-    pub(super) fn perform(&mut self, feat: Feat, t: f32, build: Build) -> Transform {
+    pub fn perform(&mut self, feat: Feat, t: f32, build: Build) -> Transform {
         let Build {
             size, fly, robot, ..
         } = build;
@@ -133,7 +133,8 @@ impl Motion {
     }
 
     /// Passada do herói do protótipo de relevo, de -1 a 1.
-    pub(super) fn stroll(&mut self, step: f32) {
+    #[cfg(feature = "lab")]
+    pub fn stroll(&mut self, step: f32) {
         self.pose.step = step;
     }
 }
@@ -243,9 +244,9 @@ fn blow(t: f32) -> f32 {
 }
 
 /// Movimentos dos bonecos feitos de peças, sem esqueleto.
-#[cfg(feature = "lab")]
+#[cfg_attr(not(feature = "lab"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Feat {
+pub enum Feat {
     Idle,
     Walk,
     Swing,
@@ -262,13 +263,11 @@ pub(super) enum Feat {
 }
 
 /// Tempo que o inimigo leva armando o golpe.
-#[cfg(feature = "lab")]
 const WINDUP: f32 = 0.66;
 
-#[cfg(feature = "lab")]
 impl Feat {
     /// Segundos. Nos que repetem, uma volta completa.
-    pub(super) fn length(self, build: Build) -> f32 {
+    pub fn length(self, build: Build) -> f32 {
         match self {
             Self::Idle => 2.2,
             Self::Walk => std::f32::consts::TAU / build.pace(),
@@ -285,32 +284,32 @@ impl Feat {
         }
     }
 
-    pub(super) fn looped(self) -> bool {
+    #[cfg(feature = "lab")]
+    pub fn looped(self) -> bool {
         matches!(self, Self::Idle | Self::Walk)
     }
 }
 
 /// Medidas de um boneco sem esqueleto.
-#[cfg(feature = "lab")]
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Build {
-    pub(super) size: f32,
-    pub(super) fly: f32,
-    pub(super) robot: bool,
-    pub(super) boss: bool,
+pub struct Build {
+    pub size: f32,
+    pub fly: f32,
+    pub robot: bool,
+    pub boss: bool,
 }
 
-#[cfg(feature = "lab")]
 impl Build {
     /// Heróis e moradores.
-    pub(super) const PERSON: Self = Self {
+    #[cfg(feature = "lab")]
+    pub const PERSON: Self = Self {
         size: 0.86,
         fly: 0.,
         robot: false,
         boss: false,
     };
 
-    pub(super) fn of(kind: Kind) -> Self {
+    pub fn of(kind: Kind) -> Self {
         let (size, fly, robot) = build(kind);
         let boss = matches!(kind, Kind::Boss(_));
         Self {

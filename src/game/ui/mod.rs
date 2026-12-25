@@ -3,7 +3,7 @@
 mod config;
 mod hud;
 mod menu;
-mod options;
+pub mod options;
 mod panels;
 mod story;
 use super::{
@@ -12,16 +12,16 @@ use super::{
 };
 use bevy::{ecs::system::SystemParam, input::InputSystems, prelude::*, ui::ColorStop};
 
-const CREAM: u32 = 0xfff2d8;
-const GOLD: u32 = 0xf7c576;
-const MINT: u32 = 0x78eddb;
-const MUTED: u32 = 0xb9c9dc;
-const NAVY: u32 = 0x101a2b;
-const INK: u32 = 0x070f1e;
-const PINK: u32 = 0xff98c5;
-const LINE: u32 = 0x344358;
-const RED: u32 = 0xff786e;
-const SELECTED: u32 = 0x35303a;
+pub const CREAM: u32 = 0xfff2d8;
+pub const GOLD: u32 = 0xf7c576;
+pub const MINT: u32 = 0x78eddb;
+pub const MUTED: u32 = 0xb9c9dc;
+pub const NAVY: u32 = 0x101a2b;
+pub const INK: u32 = 0x070f1e;
+pub const PINK: u32 = 0xff98c5;
+pub const LINE: u32 = 0x344358;
+pub const RED: u32 = 0xff786e;
+pub const SELECTED: u32 = 0x35303a;
 
 pub struct InterfacePlugin;
 impl Plugin for InterfacePlugin {
@@ -55,13 +55,13 @@ pub(super) fn scale(mut scale: ResMut<UiScale>, window: Single<&Window>) {
 
 /// Comandos de menu deste quadro, já unificados entre teclado e controles.
 #[derive(Resource, Default, Clone, Copy, PartialEq)]
-struct Nav {
-    up: bool,
-    down: bool,
-    left: bool,
-    right: bool,
-    ok: bool,
-    back: bool,
+pub struct Nav {
+    pub up: bool,
+    pub down: bool,
+    pub left: bool,
+    pub right: bool,
+    pub ok: bool,
+    pub back: bool,
 }
 
 /// Verdadeiro quando o último comando veio de um controle.
@@ -70,14 +70,14 @@ pub struct Device(pub bool);
 
 /// Item em foco em cada tela aberta. Só a de cima recebe comandos.
 #[derive(Resource, Default)]
-struct Focus {
+pub struct Focus {
     levels: Vec<(usize, usize)>,
-    click: bool,
+    pub click: bool,
 }
 
 impl Focus {
     /// Abre uma tela na profundidade dada, com `count` itens.
-    fn open(&mut self, depth: usize, count: usize, at: usize) {
+    pub fn open(&mut self, depth: usize, count: usize, at: usize) {
         self.levels.truncate(depth - 1);
         while self.levels.len() < depth - 1 {
             self.levels.push((0, 1));
@@ -85,21 +85,21 @@ impl Focus {
         self.levels.push((at.min(count.max(1) - 1), count.max(1)));
         self.click = false;
     }
-    fn close(&mut self, depth: usize) {
+    pub fn close(&mut self, depth: usize) {
         self.levels.truncate(depth - 1);
         self.click = false;
     }
-    fn at(&self, depth: usize) -> usize {
+    pub fn at(&self, depth: usize) -> usize {
         self.levels.get(depth - 1).map_or(0, |l| l.0)
     }
-    fn active(&self, depth: usize) -> bool {
+    pub fn active(&self, depth: usize) -> bool {
         self.levels.len() == depth
     }
 }
 
 /// Linha selecionável: profundidade da tela e índice.
 #[derive(Component, Clone, Copy, PartialEq)]
-struct Item(usize, usize);
+pub struct Item(pub usize, pub usize);
 
 fn navigate(
     keys: Res<ButtonInput<KeyCode>>,
@@ -169,7 +169,7 @@ fn clicks(
     *last = now;
 }
 
-fn rect(x: f32, y: f32, w: f32, h: f32) -> Node {
+pub fn rect(x: f32, y: f32, w: f32, h: f32) -> Node {
     Node {
         position_type: PositionType::Absolute,
         left: px(x),
@@ -181,13 +181,13 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Node {
 }
 
 #[derive(SystemParam)]
-struct Ui<'w, 's> {
-    cmd: Commands<'w, 's>,
-    assets: Res<'w, AssetServer>,
+pub struct Ui<'w, 's> {
+    pub cmd: Commands<'w, 's>,
+    pub assets: Res<'w, AssetServer>,
 }
 
 impl Ui<'_, '_> {
-    fn frame(&mut self, scope: impl Bundle, z: i32) -> Entity {
+    pub fn frame(&mut self, scope: impl Bundle, z: i32) -> Entity {
         let root = self
             .cmd
             .spawn((
@@ -217,11 +217,11 @@ impl Ui<'_, '_> {
     }
 
     /// Escurece a janela inteira, também fora da área de 16:9.
-    fn veil(&mut self, parent: Entity, alpha: f32) {
+    pub fn veil(&mut self, parent: Entity, alpha: f32) {
         self.panel(parent, rect(-1280., -720., 3840., 2160.), INK, alpha);
     }
 
-    fn panel(&mut self, parent: Entity, node: Node, c: u32, alpha: f32) -> Entity {
+    pub fn panel(&mut self, parent: Entity, node: Node, c: u32, alpha: f32) -> Entity {
         self.cmd
             .spawn((
                 ChildOf(parent),
@@ -231,7 +231,7 @@ impl Ui<'_, '_> {
             .id()
     }
 
-    fn font(&self, size: f32) -> TextFont {
+    pub fn font(&self, size: f32) -> TextFont {
         let font = if size >= 30. {
             "fonts/Gelasio-Bold.ttf"
         } else if size >= 16. {
@@ -246,7 +246,7 @@ impl Ui<'_, '_> {
         }
     }
 
-    fn label(
+    pub fn label(
         &mut self,
         parent: Entity,
         x: f32,
@@ -274,7 +274,7 @@ impl Ui<'_, '_> {
     }
 
     /// Texto que quebra linha dentro da largura dada.
-    fn block(
+    pub fn block(
         &mut self,
         parent: Entity,
         (x, y, w): (f32, f32, f32),
@@ -296,7 +296,7 @@ impl Ui<'_, '_> {
         e
     }
 
-    fn center(
+    pub fn center(
         &mut self,
         parent: Entity,
         y: f32,
@@ -325,7 +325,7 @@ impl Ui<'_, '_> {
         e
     }
 
-    fn diamond(&mut self, parent: Entity, x: f32, y: f32, size: f32, c: u32) -> Entity {
+    pub fn diamond(&mut self, parent: Entity, x: f32, y: f32, size: f32, c: u32) -> Entity {
         let e = self.panel(parent, rect(x, y, size, size), c, 1.);
         self.cmd
             .entity(e)
@@ -334,7 +334,7 @@ impl Ui<'_, '_> {
     }
 
     /// Botão que participa do foco. O clique vale como confirmar.
-    fn item(&mut self, parent: Entity, node: Node, depth: usize, index: usize) -> Entity {
+    pub fn item(&mut self, parent: Entity, node: Node, depth: usize, index: usize) -> Entity {
         let e = self.plate(parent, node, NAVY, LINE);
         self.cmd
             .entity(e)
@@ -354,7 +354,7 @@ impl Ui<'_, '_> {
     }
 
     /// Dicas de teclas no rodapé, conforme o último aparelho usado.
-    fn hints(&mut self, parent: Entity, x: f32, y: f32, list: &[(&str, &str)]) {
+    pub fn hints(&mut self, parent: Entity, x: f32, y: f32, list: &[(&str, &str)]) {
         let mut x = x;
         for (key, action) in list {
             let w = 18. + key.chars().count() as f32 * 9.;
@@ -369,7 +369,7 @@ impl Ui<'_, '_> {
 // A partir de `Mortar`, os desenhos vêm de assets/ui/simbolos.png.
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[allow(dead_code)]
-enum Icon {
+pub enum Icon {
     Rudeus,
     Mine,
     Potion = 3,
@@ -418,7 +418,7 @@ enum Icon {
 }
 
 impl Icon {
-    fn image(self, assets: &AssetServer) -> ImageNode {
+    pub fn image(self, assets: &AssetServer) -> ImageNode {
         let (cell, columns, path) = match self as usize {
             i @ 100.. => (i - 100, 4, "ui/simbolos.png"),
             i => (i, 8, "ui/icons.png"),
@@ -470,7 +470,7 @@ impl Icon {
 }
 
 impl Ui<'_, '_> {
-    fn icon(&mut self, parent: Entity, x: f32, y: f32, size: f32, icon: Icon) -> Entity {
+    pub fn icon(&mut self, parent: Entity, x: f32, y: f32, size: f32, icon: Icon) -> Entity {
         let image = icon.image(&self.assets);
         self.cmd
             .spawn((
@@ -483,7 +483,7 @@ impl Ui<'_, '_> {
     }
 
     /// Retrato da folha 4 × 4 de personagens.
-    fn portrait(&mut self, parent: Entity, x: f32, y: f32, size: f32, index: usize) -> Entity {
+    pub fn portrait(&mut self, parent: Entity, x: f32, y: f32, size: f32, index: usize) -> Entity {
         let e = self
             .cmd
             .spawn((
@@ -500,7 +500,7 @@ impl Ui<'_, '_> {
         e
     }
 
-    fn plate(&mut self, parent: Entity, mut node: Node, fill: u32, edge: u32) -> Entity {
+    pub fn plate(&mut self, parent: Entity, mut node: Node, fill: u32, edge: u32) -> Entity {
         node.border = UiRect::all(px(1));
         node.border_radius = BorderRadius::px(12., 4., 12., 4.);
         let panel = self.panel(parent, node, fill, 0.96);
@@ -508,7 +508,7 @@ impl Ui<'_, '_> {
         panel
     }
 
-    fn shade(&mut self, parent: Entity, node: Node, alpha: f32) -> Entity {
+    pub fn shade(&mut self, parent: Entity, node: Node, alpha: f32) -> Entity {
         // Textura de 64 × 1 em vez de degradê: metade do custo do passe de interface.
         self.cmd
             .spawn((
@@ -524,13 +524,13 @@ impl Ui<'_, '_> {
             .id()
     }
 
-    fn key(&mut self, parent: Entity, x: f32, y: f32, w: f32, key: &str) -> Entity {
+    pub fn key(&mut self, parent: Entity, x: f32, y: f32, w: f32, key: &str) -> Entity {
         let cap = self.plate(parent, rect(x, y, w, 24.), 0x283950, 0x4e6178);
         self.center(cap, 2., key, 14., CREAM)
     }
 
     /// Barra com moldura. Devolve a entidade que encolhe.
-    fn bar(&mut self, parent: Entity, node: Node, fill: u32) -> Entity {
+    pub fn bar(&mut self, parent: Entity, node: Node, fill: u32) -> Entity {
         let frame = self.panel(parent, node, 0x344059, 1.);
         self.panel(
             frame,
@@ -551,13 +551,13 @@ fn portrait_rect(index: usize) -> Rect {
 }
 
 /// Troca o texto só quando muda, para não refazer o layout à toa.
-fn write(text: &mut Mut<Text>, value: String) {
+pub fn write(text: &mut Mut<Text>, value: String) {
     if text.0 != value {
         text.0 = value;
     }
 }
 
-fn clock(seconds: u32) -> String {
+pub fn clock(seconds: u32) -> String {
     if seconds >= 3600 {
         format!("{} h {:02} min", seconds / 3600, seconds / 60 % 60)
     } else {

@@ -15,7 +15,7 @@ fn main() {
     app.insert_resource(ClearColor(Color::srgb(0.05, 0.06, 0.11)));
     #[cfg(feature = "lab")]
     let relief = game::visuals::relief::requested()
-        || game::visuals::mine::requested()
+        || game::visuals::mine::demo::requested()
         || game::visuals::cast::requested();
     #[cfg(feature = "lab")]
     if game::visuals::cast::requested() {

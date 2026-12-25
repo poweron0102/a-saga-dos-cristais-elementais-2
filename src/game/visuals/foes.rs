@@ -21,14 +21,15 @@ pub fn accent(rune: Option<Rune>) -> u32 {
 
 pub fn paint(p: &mut Painter, m: At, kind: Kind, rune: Option<Rune>, elite: bool) {
     let c = accent(rune);
+    let mut crown = m;
     match kind {
-        Kind::Automaton => models::automaton(p, m, false, plate(rune), c),
+        Kind::Automaton => crown = p.automaton(m, rune.map(|_| (plate(rune), c))),
         Kind::Shooter => shooter(p, m, plate(rune), c),
         Kind::Golem => golem(p, m, plate(rune), c),
         Kind::Wasp => wasp(p, m, plate(rune), c),
         Kind::Sentry => sentry(p, m, plate(rune), 0x7dffc0),
         Kind::Dummy => dummy(p, m),
-        Kind::Boss(BossKind::Caldeira) => models::automaton(p, m, true, 0xc4522f, 0xff3d16),
+        Kind::Boss(BossKind::Caldeira) => models::caldeira(p, m),
         Kind::Boss(BossKind::Bragao) => bragao(p, m),
         Kind::Boss(BossKind::Aurelia) => aurelia(p, m),
         Kind::Boss(BossKind::Ignara) => creature(p, m, "ignara"),
@@ -37,12 +38,16 @@ pub fn paint(p: &mut Painter, m: At, kind: Kind, rune: Option<Rune>, elite: bool
     }
     if elite {
         // Coroa de latão: lê-se de longe como "este aqui é mais forte".
-        let y = if kind == Kind::Golem { 2.5 } else { 1.95 };
-        p.piece(m, Tube, GOLD, v(0., y, 0.), v(0.62, 0.14, 0.62));
+        let y = match kind {
+            Kind::Golem => 2.5,
+            Kind::Automaton => 1.79,
+            _ => 1.95,
+        };
+        p.piece(crown, Tube, GOLD, v(0., y, 0.), v(0.62, 0.14, 0.62));
         for i in 0..5 {
             let a = i as f32 * TAU / 5.;
             p.piece(
-                m,
+                crown,
                 Point,
                 GOLD,
                 v(a.sin() * 0.27, y + 0.2, a.cos() * 0.27),

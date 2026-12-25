@@ -450,8 +450,9 @@ pub fn face(p: &mut Painter, head: impl Into<At>, skin: u32, eye: u32, mouth: u3
     p.piece(head, Box, mouth, v(0., 1.41, 0.525), v(0.1, 0.024, 0.03));
 }
 
-/// Autômato de forja. `boss` acrescenta chaminés e a caldeira que se abre.
-pub fn automaton(p: &mut Painter, m: At, boss: bool, plate: u32, eye: u32) {
+/// Chefe do prólogo, com duas chaminés e a caldeira que se abre.
+pub fn caldeira(p: &mut Painter, m: At) {
+    let (plate, eye) = (0xc4522f, 0xff3d16);
     for s in [-1., 1.] {
         let foot = p.pivot(m, v(s * 0.27, 0.46, 0.), Joint::Leg(s));
         p.piece(foot, Tube, STEEL, v(s * 0.27, 0.38, 0.), v(0.2, 0.3, 0.2));
@@ -478,19 +479,17 @@ pub fn automaton(p: &mut Painter, m: At, boss: bool, plate: u32, eye: u32) {
                 v(0.09, 0.16, 0.16),
             );
         }
-        if boss {
-            let pipe = p.group(m, v(s * 0.5, 1.49, -0.25), roll(-s * 0.24));
-            p.piece(pipe, Tube, DARK, Vec3::ZERO, v(0.34, 1.1, 0.34));
-            p.piece(
-                pipe,
-                Tube,
-                GLOW | ORANGE,
-                v(0., 0.55, 0.),
-                v(0.3, 0.08, 0.3),
-            );
-            p.piece(pipe, Tube, GOLD, v(0., 0.45, 0.), v(0.42, 0.14, 0.42));
-            p.halo(pipe, ORANGE, v(0., 0.62, 0.), 0.8);
-        }
+        let pipe = p.group(m, v(s * 0.5, 1.49, -0.25), roll(-s * 0.24));
+        p.piece(pipe, Tube, DARK, Vec3::ZERO, v(0.34, 1.1, 0.34));
+        p.piece(
+            pipe,
+            Tube,
+            GLOW | ORANGE,
+            v(0., 0.55, 0.),
+            v(0.3, 0.08, 0.3),
+        );
+        p.piece(pipe, Tube, GOLD, v(0., 0.45, 0.), v(0.42, 0.14, 0.42));
+        p.halo(pipe, ORANGE, v(0., 0.62, 0.), 0.8);
     }
     p.piece(m, Tube, plate, v(0., 0.88, 0.), v(1.05, 0.84, 1.));
     for h in [0.5, 1.24] {

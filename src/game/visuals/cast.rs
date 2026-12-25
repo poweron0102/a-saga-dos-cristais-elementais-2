@@ -13,7 +13,7 @@ use super::{
         face::{self, Face, Mask},
     },
     motion::{self, Feat, Motion},
-    relief::{FOV, Land, START, Scout},
+    relief::{FOV, Land, START, Scout, mood},
 };
 use crate::game::camera::{self, MainCamera};
 use bevy::{
@@ -376,7 +376,7 @@ fn ready(
         return;
     };
     // Luz da câmera no rosto, como na conversa do protótipo da Mine.
-    let (player, face) = wardrobe.dress(scene.entity, Vec4::new(0., 0., 0., 0.4));
+    let (player, face) = wardrobe.dress(scene.entity, None, mood(), Vec4::new(0., 0., 0., 0.4));
     let Some(player) = player else {
         error!("{} veio sem movimentos", cast.entry().name);
         return;

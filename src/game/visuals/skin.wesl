@@ -3,6 +3,7 @@
 import bevy_pbr::{
     render::{
         forward_io::VertexOutput,
+        mesh_functions,
         mesh_view_bindings as view_bindings,
         shadows::fetch_directional_shadow,
     },
@@ -24,14 +25,27 @@ struct Mood {
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var glow: texture_2d<f32>;
 // rgb: luz das lâmpadas por perto. a: luz que vem da câmera, para o rosto na conversa.
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var<uniform> lit: vec4<f32>;
+// rgb: cor lisa, para modelo sem textura. a: metal.
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var<uniform> base: vec4<f32>;
+// rgb: luz própria. a: aspereza.
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var<uniform> ember: vec4<f32>;
+
+fn rgb565(v: u32) -> vec3<f32> {
+    return vec3<f32>(f32((v >> 27u) & 31u) / 31.0, f32((v >> 21u) & 63u) / 63.0, f32((v >> 16u) & 31u) / 31.0);
+}
 
 const TO_SUN: vec3<f32> = vec3<f32>(-0.48666, 0.81111, -0.32444);
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let albedo = textureSample(paint, paint_sampler, in.uv).rgb;
-    let surface = textureSample(finish, paint_sampler, in.uv);
-    let shine = textureSample(glow, paint_sampler, in.uv).rgb;
+    var albedo = base.rgb;
+    var surface = vec4<f32>(0.0, ember.a, base.a, 1.0);
+    var shine = ember.rgb;
+@if(VERTEX_UVS_A) {
+    albedo *= textureSample(paint, paint_sampler, in.uv).rgb;
+    surface *= textureSample(finish, paint_sampler, in.uv);
+    shine *= textureSample(glow, paint_sampler, in.uv).rgb;
+}
     let normal = normalize(select(-in.world_normal, in.world_normal, front));
     let turn = vec2<f32>(cos(mood.sun.a), sin(mood.sun.a));
     let to_sun = vec3<f32>(
@@ -41,7 +55,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     );
     let to_eye = normalize(view_bindings::view.world_position.xyz - in.world_position.xyz);
     let up = normal.y * 0.5 + 0.5;
-    var light = mix(mood.earth.rgb, mood.sky.rgb, up) + lit.rgb;
+    var state = 0u;
+@if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    state = mesh_functions::get_tag(in.instance_index);
+    var light = mix(mood.earth.rgb, mood.sky.rgb, up) + lit.rgb + rgb565(state) * 1.6;
     // Passagem curta entre luz e sombra: lê como desenho, e o nariz não marca o rosto.
     let facing = smoothstep(-0.12, 0.62, dot(normal, to_sun));
     var shade = 1.0;
@@ -75,6 +92,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
         + mood.sun.rgb * glint * 0.9;
     rgb = mix(rgb, albedo * (light * 0.40 + mirror), surface.b * 0.85);
     rgb += shine * 1.35;
+    // Os mesmos estados do `gloss.wesl`: gelo, calor, vapor, vida e clarão.
+    let flash = f32((state >> 4u) & 15u) / 15.0;
+    let kind = (state >> 8u) & 15u;
+    let force = f32((state >> 12u) & 15u) / 15.0;
+    let grey = dot(rgb, vec3<f32>(0.3, 0.5, 0.2));
+    if kind == 1u {
+        rgb = mix(rgb, vec3<f32>(0.25, 0.72, 1.0) * (0.35 + grey * 1.5), force);
+    } else if kind == 2u {
+        rgb += vec3<f32>(1.3, 0.32, 0.05) * force;
+    } else if kind == 3u {
+        rgb = mix(rgb, vec3<f32>(0.9, 0.95, 1.0) * grey, force);
+    } else if kind == 4u {
+        rgb += vec3<f32>(0.05, 0.6, 0.2) * force;
+    }
+    rgb = mix(rgb * (1.0 + flash), vec3<f32>(2.4), flash * flash * 0.95);
     var color = vec4<f32>(rgb, 1.0);
 @if(TONEMAP_IN_SHADER)
     color = tone_mapping(color, view_bindings::view.color_grading);

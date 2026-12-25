@@ -15,7 +15,7 @@ pagina = troca(pagina, '<div id="barra"></div>', '<div id="barra"></div>\n' + le
 const partes = {
   estilo: estilo + le(arsenal + 'src/extra.css') + le(aqui + 'src/hud.css'), grimorio, 'three.min.js': le(magia + 'assets/three.min.js').replace(/^console\.warn\('.*?'\),/, 'void 0,'),
   arquivos: JSON.stringify({ ...webps(magia + 'assets/'), ...webps(aqui + 'assets/') }), sons: JSON.stringify(sons),
-  codigo: [le(magia + 'src/magia.js'), le(magia + 'src/mundo.js'), le(magia + 'src/vista.js'), corta(le(magia + 'src/tela.js'), '// ---------- sala ----------'), ...['maquina', 'batalha', 'encanto', 'pecas3d', 'vista-arena', 'montagem'].map(f => le(arsenal + `src/${f}.js`)), corta(le(arsenal + 'src/sala.js'), 'comecar();'), le(aqui + 'src/hud.js'), le(aqui + 'src/laboratorio.js'), "location.hash ||= 'sala'; comecar();"].join('\n'),
+  codigo: [le(magia + 'src/magia.js'), le(magia + 'src/mundo.js'), le(magia + 'src/vista.js'), corta(le(magia + 'src/tela.js'), '// ---------- sala ----------'), ...['maquina', 'batalha', 'encanto', 'rato', 'pecas3d', 'vista-arena', 'montagem'].map(f => le(arsenal + `src/${f}.js`)), corta(le(arsenal + 'src/sala.js'), 'comecar();'), le(aqui + 'src/hud.js'), le(aqui + 'src/laboratorio.js'), "location.hash ||= 'sala'; comecar();"].join('\n'),
 };
 fs.writeFileSync(aqui + 'hud.html', pagina.replace(/%%(.+?)%%/g, (_, k) => partes[k]));
 console.log('hud.html', (fs.statSync(aqui + 'hud.html').size / 1e6).toFixed(2), 'MB');

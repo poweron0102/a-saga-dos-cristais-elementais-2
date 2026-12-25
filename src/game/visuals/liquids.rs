@@ -12,7 +12,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 const PULL: f32 = 4.3;
 
 #[derive(Component)]
-pub(super) struct Drip {
+pub struct Drip {
     at: Vec3,
     life: f32,
     phase: f32,
@@ -120,7 +120,7 @@ pub(super) fn splash(p: &mut Painter, root: At, terrain: &Terrain, at: Vec3, wid
     }
 }
 
-pub(super) fn spray(p: &mut Painter, root: At, at: Vec3, width: f32) {
+pub fn spray(p: &mut Painter, root: At, at: Vec3, width: f32) {
     let drops = 9 * p.settings.particles / 100;
     for i in 0..drops {
         let k = i as f32 / drops as f32;
@@ -316,7 +316,7 @@ pub(super) fn ebb(
     }
 }
 
-pub(super) fn animate(time: Res<Time>, mut drips: Query<(&Drip, &mut Transform)>) {
+pub fn animate(time: Res<Time>, mut drips: Query<(&Drip, &mut Transform)>) {
     let now = time.elapsed_secs();
     for (d, mut tr) in &mut drips {
         let turn = now / d.life + d.phase;

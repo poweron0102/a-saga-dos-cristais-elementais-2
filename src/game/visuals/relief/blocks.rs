@@ -1,8 +1,9 @@
 //! O mesmo mapa com a tira de blocos 16 × 16. Aqui a textura é presa à face, e
 //! não projetada no mundo: a grama escorre sempre do alto do bloco.
-use super::{land::*, paint::toned, tiles::*};
+use super::{land::*, tiles::*};
 use crate::game::visuals::{
     art::{Shape::*, *},
+    scenery::toned,
     surfaces::*,
 };
 use bevy::prelude::*;

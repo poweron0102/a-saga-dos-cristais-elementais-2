@@ -361,7 +361,7 @@ const RUDEUS: [(&str, &str, &str); 8] = [
 
 pub fn lines(key: &str) -> &'static [(&'static str, &'static str, &'static str)] {
     match key {
-        "mine" => &mine::LINES,
+        "mine" => &mine::demo::LINES,
         "rudeus" => &RUDEUS,
         _ => &[],
     }

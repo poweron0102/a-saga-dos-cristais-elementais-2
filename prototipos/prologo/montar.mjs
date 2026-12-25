@@ -48,7 +48,7 @@ const estilo = le(magia + 'src/estilo.css').replace(/%%(.+?\.woff2)%%/g, (_, f) 
 let pagina = le(arsenal + 'src/modelo.html').replace('<title>Arsenal jogável</title>', '<title>Prólogo jogável</title>').replace('<div id="barra"></div>', () => '<div id="barra"></div>\n' + le(hud + 'src/hud.html') + le(aqui + 'src/prologo.html'));
 const da = (pasta, onde, fim) => { const t = remenda(onde, le(pasta + `src/${onde}.js`)); return fim ? corta(onde, t, fim) : t; };
 const codigo = [
-  da(magia, 'magia'), da(magia, 'mundo'), da(magia, 'vista'), da(magia, 'tela', '// ---------- sala ----------'), da(arsenal, 'maquina'), da(arsenal, 'batalha'), da(arsenal, 'encanto'), da(arsenal, 'pecas3d'), da(arsenal, 'vista-arena'), da(arsenal, 'montagem'), da(arsenal, 'sala', 'comecar();'),
+  da(magia, 'magia'), da(magia, 'mundo'), da(magia, 'vista'), da(magia, 'tela', '// ---------- sala ----------'), da(arsenal, 'maquina'), da(arsenal, 'batalha'), da(arsenal, 'encanto'), da(arsenal, 'rato'), da(arsenal, 'pecas3d'), da(arsenal, 'vista-arena'), da(arsenal, 'montagem'), da(arsenal, 'sala', 'comecar();'),
   ...['pecas', 'batalha-prologo', 'caldeira', 'vista-prologo', 'diretor'].map(f => le(aqui + `src/${f}.js`)), da(hud, 'hud', '// ---------- encaixe na arena do arsenal ----------'), ...['salas', 'fuga', 'jogo'].map(f => le(aqui + `src/${f}.js`)), 'comecar();',
 ].join('\n').replace(/(localStorage\.\w+Item\(')/g, '$1prologo-');
 const partes = {

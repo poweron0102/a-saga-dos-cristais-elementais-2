@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 #[derive(Component)]
-pub(super) struct Flame(f32);
+pub struct Flame(f32);
 /// Pás de moinho: orientação de repouso e ritmo próprio.
 #[derive(Component)]
 pub(super) struct Sail(Quat, f32);
@@ -51,7 +51,7 @@ pub(super) fn guide(
     }
 }
 
-pub(super) fn flicker(time: Res<Time>, mut flames: Query<(&mut Transform, &Flame)>) {
+pub fn flicker(time: Res<Time>, mut flames: Query<(&mut Transform, &Flame)>) {
     let t = time.elapsed_secs();
     for (mut tr, f) in &mut flames {
         let fire = (t * 9. + f.0).sin() * 0.12 + (t * 16.3 + f.0 * 2.).sin() * 0.08;

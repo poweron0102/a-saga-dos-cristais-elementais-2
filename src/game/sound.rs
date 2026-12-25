@@ -22,7 +22,8 @@ pub struct SoundPlugin;
 
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, preload)
+        app.init_resource::<Score>()
+            .add_systems(Startup, preload)
             .add_systems(Update, (score, fade))
             .add_systems(
                 Update,
@@ -109,6 +110,10 @@ impl Speaker<'_, '_> {
     }
 }
 
+/// Música pedida por quem tem roteiro próprio. `Some(None)` é silêncio.
+#[derive(Resource, Default, PartialEq)]
+pub struct Score(pub Option<Option<&'static str>>);
+
 /// Faixa em execução. As que saem de cena somem aos poucos.
 #[derive(Component)]
 struct Track {
@@ -124,6 +129,7 @@ fn score(
     run: Res<Run>,
     enemies: Query<&Enemy>,
     time: Res<Time<Real>>,
+    asked: Res<Score>,
     mut calm: Local<f32>,
     mut tracks: Query<&mut Track>,
 ) {
@@ -134,6 +140,7 @@ fn score(
         (*calm - time.delta_secs()).max(0.)
     };
     let wanted = match game.get() {
+        _ if let Some(asked) = asked.0 => asked.unwrap_or_default(),
         GameState::MainMenu => "vila",
         _ if run.room == VILLAGE => "vila",
         _ if boss => "chefe",
@@ -149,7 +156,7 @@ fn score(
             t.leaving = leaving;
         }
     }
-    if !found {
+    if !found && !wanted.is_empty() {
         commands.spawn((
             Track {
                 name: wanted,

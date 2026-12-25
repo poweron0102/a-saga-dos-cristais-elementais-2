@@ -66,10 +66,23 @@ class VistaArena extends Vista {
     const M = this.m, vivos = new Set(M.mobs); for (const [b, o] of this.gMob) if (!vivos.has(b) || b.morto) { this.grupo.remove(o.g); o.corpo.material.dispose(); this.gMob.delete(b); }
     for (const b of M.mobs) {
       if (b.morto) continue; const T0 = MOBS[b.mob]; let o = this.gMob.get(b);
-      if (!o) { const f = formaMob(b.mob), g = new T.Group(), d = new T.Group(); g.add(d); const c = new T.Mesh(f.tudo, matCor.clone()); c.castShadow = true; d.add(c); o = { g, d, corpo: c, passo: Math.random() * 6 }; if (f.escudo) { o.escudo = new T.Mesh(f.escudo, matCor); o.escudo.position.set(-.05, .58, -.46); o.escudo.castShadow = true; d.add(o.escudo); } if (f.asas) { o.asas = new T.Mesh(f.asas, new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .7 })); o.asas.position.y = .32; d.add(o.asas); } this.grupo.add(g); this.gMob.set(b, o); }
+      if (!o) { const f = formaMob(b.mob), g = new T.Group(), d = new T.Group(); g.add(d); const c = new T.Mesh(f.chassi || f.tudo, (f.material || matCor).clone()); c.castShadow = true; d.add(c); o = { g, d, corpo: c, passo: Math.random() * 6 };
+        if (f.chave) {
+          o.chave = new T.Mesh(f.chave, c.material);
+          o.chave.position.copy(f.pivo);
+          o.chave.castShadow = true;
+          c.add(o.chave);
+        }
+        if (f.escudo) { o.escudo = new T.Mesh(f.escudo, matCor); o.escudo.position.set(-.05, .58, -.46); o.escudo.castShadow = true; d.add(o.escudo); } if (f.asas) { o.asas = new T.Mesh(f.asas, new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .7 })); o.asas.position.y = .32; d.add(o.asas); } this.grupo.add(g); this.gMob.set(b, o); }
       const { g, d, corpo } = o, jt = b.tremor > 0 ? (Math.random() - .5) * .12 : 0, k = b.nasce > 0 ? 1 - b.nasce / .55 : 1; g.position.set(b.x + jt, b.y, b.z); g.scale.setScalar(Math.max(.05, k)); let a = difAng(b.ang, g.rotation.y); g.rotation.y += a * Math.min(1, dt * 12);
       const deitado = b.caido > 0 || b.y > .1 && !T0.voa || b.voo > 1.2 && b.caido > 0; o.passo += dt * (b.anda ? 7 + b.anda * 2 : 0); const h = b.alt * .5;
       if (deitado) { d.position.y = h * .6; d.rotation.set(b.rot, 0, b.rot * .3); corpo.position.y = -h; if (o.escudo) o.escudo.position.y = .58 - h; } else { d.position.y = Math.abs(Math.sin(o.passo)) * (b.anda ? .07 : 0) * (b.mob === 'golem' ? .7 : 1); corpo.position.y = 0; if (o.escudo) o.escudo.position.y = .58; const pr = b.prep > 0 ? 1 - b.prep / T0.prep : 0; d.rotation.set(pr * .4 - (b.golpe > 0 ? .55 : 0), b.tonto > 0 ? Math.sin(this.t * 14) * .3 : 0, b.anda ? Math.sin(o.passo) * .09 : 0); d.position.z = b.golpe > 0 ? -.18 : pr * .1; }
+      if (o.chave && !deitado) {
+        // As rodas ficam no chão. A corda desenrola com o deslocamento.
+        d.position.y = 0;
+        d.rotation.z = 0;
+        if (b.anda) o.chave.rotation.y -= dt * b.anda * 2.8;
+      }
       if (b.mob === 'bomba') { this.p(b.x, b.y + 1.25, b.z, Math.random() < .5 ? 0xffe07a : 0xff5626, { v: .5, vy: 1.4, vida: .3, s: .08 }); if (b.prep > 0) { this.brilho(b.x, 1, b.z, 0xff4a2a, 14); if (Math.random() < .25) this.anel(b.x, b.z, 2, 0xff4a2a, .2, .7); g.scale.setScalar(1 + (1 - b.prep / T0.prep) * .25); } }
       if (o.escudo) o.escudo.visible = b.escudo > 0; if (o.asas) o.asas.rotation.z = Math.sin(this.t * 60) * .5;
       const e = b.prep > 0 && Math.sin(this.t * 30) > 0 ? 0x7a1408 : b.congelado > 0 ? 0x1b6f8f : b.queima > 0 ? 0x5a1e00 : b.derretido > 0 ? 0x6a1000 : 0; corpo.material.emissive.set(b.tremor > .08 ? 0x8a6a4a : e); corpo.material.color.set(b.congelado > 0 ? 0x9af2ff : b.molhado > 0 ? 0x9ab8ff : b.preso > 0 ? 0xa8e8a0 : 0xffffff);
@@ -184,5 +197,5 @@ const estudio = {
     this.r.setSize(tam, tam, false); const g = monta(); this.cena.add(g); g.updateMatrixWorld(true); const box = new T.Box3().setFromObject(g), c = box.getCenter(new T.Vector3()), dir = new T.Vector3(Math.sin(giro) * .85, .5, Math.cos(giro) * .85).normalize(); this.cam.position.copy(c).addScaledVector(dir, 20); this.cam.lookAt(c); this.cam.updateMatrixWorld(); const v = new T.Vector3(), M = new T.Matrix4(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     g.traverse(o => { if (!o.isMesh || !o.visible) return; M.multiplyMatrices(this.cam.matrixWorldInverse, o.matrixWorld); const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i += 2) { v.fromBufferAttribute(a, i).applyMatrix4(M); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); } }); const r = Math.max(x1 - x0, y1 - y0) / 2 * 1.06, mx = (x0 + x1) / 2, my = (y0 + y1) / 2; Object.assign(this.cam, { left: mx - r, right: mx + r, top: my + r, bottom: my - r }); this.cam.updateProjectionMatrix(); this.r.render(this.cena, this.cam); this.cena.remove(g); return this.r.domElement.toDataURL();
   },
-  peca(t) { return this.foto(() => montarPeca(t, 0, { sombra: false }), 128, 2.45); }, maquina(p, tam = 160) { return this.foto(() => montarMaquina(p, { sombra: false }).raiz, tam, 2.5); }, mob(t) { return this.foto(() => { const f = formaMob(t), g = new T.Group(); g.add(new T.Mesh(f.tudo, matCor)); if (f.escudo) { const e = new T.Mesh(f.escudo, matCor); e.position.set(-.05, .58, -.46); g.add(e); } if (f.asas) { const e = new T.Mesh(f.asas, matCor); e.position.y = .32; g.add(e); } return g; }, 96, 2.6); },
+  peca(t) { return this.foto(() => montarPeca(t, 0, { sombra: false }), 128, 2.45); }, maquina(p, tam = 160) { return this.foto(() => montarMaquina(p, { sombra: false }).raiz, tam, 2.5); }, mob(t) { return this.foto(() => { const f = formaMob(t), g = new T.Group(); g.add(new T.Mesh(f.tudo, f.material || matCor)); if (f.escudo) { const e = new T.Mesh(f.escudo, matCor); e.position.set(-.05, .58, -.46); g.add(e); } if (f.asas) { const e = new T.Mesh(f.asas, matCor); e.position.y = .32; g.add(e); } return g; }, 96, 2.6); },
 };

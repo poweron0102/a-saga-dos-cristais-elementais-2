@@ -77,12 +77,50 @@ const olho = (x, y, z, cor = 0xffd25a) => [G.caixa(.12, .08, .04), cor, x, y, z]
 const FEITIO_MOB = {
   automato: () => ({ baixo: [[G.caixa(.16, .24, .2), K.tinta, -.13, .12, 0], [G.caixa(.16, .24, .2), K.tinta, .13, .12, 0], [G.caixa(.5, .18, .4), 0x8e3f30, 0, .31, 0], [G.caixa(.54, .08, .44), K.latao2, 0, .26, 0]], cima: [[G.caixa(.5, .3, .4), 0xb4543f, 0, .52, 0], [G.cil(.12, .12, .05, 8), K.latao, 0, .5, -.21, RETO], [G.cil(.08, .08, .06, 8), K.brasa, 0, .5, -.215, RETO], [G.caixa(.42, .32, .38), K.ferro, 0, .84, 0], olho(-.1, .86, -.2), olho(.1, .86, -.2), [G.cil(.05, .07, .16, 6), K.escuro, .1, 1.08, .05], [G.caixa(.13, .38, .15), 0x8e3f30, -.34, .48, -.06, .5], [G.caixa(.13, .38, .15), 0x8e3f30, .34, .48, -.06, .5], [G.ico(.12), K.ferro, -.34, .3, -.18], [G.ico(.12), K.ferro, .34, .3, -.18]] }),
   bomba: () => ({ baixo: [[G.caixa(.16, .24, .2), K.tinta, -.13, .12, 0], [G.caixa(.16, .24, .2), K.tinta, .13, .12, 0], [G.caixa(.44, .16, .36), 0x5a2a22, 0, .31, 0]], cima: [[G.cil(.3, .3, .62, 10), K.verm, 0, .7, 0], ...[.44, .7, .96].map(y => [G.tor(.31, .035, 5, 12), K.tinta, 0, y, 0, RETO]), [G.caixa(.34, .13, .06), K.tinta, 0, .82, -.29], olho(-.08, .82, -.32, 0xffe07a), olho(.08, .82, -.32, 0xffe07a), [G.caixa(.2, .2, .04), K.latao, 0, .57, -.3, 0, 0, Math.PI / 4], [G.cil(.035, .035, .24, 5), K.madeira, .04, 1.1, 0, .3], [G.ico(.09, 0), K.brasa, .04, 1.24, -.04], [G.caixa(.1, .34, .12), 0x5a2a22, -.36, .62, -.1, 1.1], [G.caixa(.1, .34, .12), 0x5a2a22, .36, .62, -.1, 1.1]] }),
-  rato: () => ({ baixo: [[G.ico(.2, 1), 0x9a8fb0, 0, .17, .02, 0, 0, 0, [.85, .75, 1.3]], ...[-1, 1].flatMap(s => [[G.cil(.07, .07, .05, 8), K.tinta, s * .15, .07, -.08, 0, 0, RETO], [G.cil(.07, .07, .05, 8), K.tinta, s * .15, .07, .13, 0, 0, RETO]])], cima: [[G.cone(.14, .28, 6), 0xb3a8c8, 0, .2, -.3, -RETO], [G.ico(.035), K.verm, 0, .2, -.44], [G.ico(.08, 0), 0xe59aa8, -.11, .34, -.14, 0, 0, 0, [1, 1, .4]], [G.ico(.08, 0), 0xe59aa8, .11, .34, -.14, 0, 0, 0, [1, 1, .4]], olho(-.06, .25, -.33, 0xff5a4a), olho(.06, .25, -.33, 0xff5a4a), [G.caixa(.04, .16, .04), K.latao, 0, .4, .06], [G.tor(.07, .025, 4, 8), K.latao, -.06, .5, .06, 0, RETO], [G.tor(.07, .025, 4, 8), K.latao, .06, .5, .06, 0, RETO], [G.cil(.015, .03, .34, 4), 0xe59aa8, 0, .22, .36, 1.2]] }),
   escudeiro: () => ({ baixo: [[G.caixa(.2, .26, .24), K.tinta, -.15, .13, 0], [G.caixa(.2, .26, .24), K.tinta, .15, .13, 0], [G.caixa(.58, .2, .46), 0x2d5a86, 0, .35, 0], [G.caixa(.62, .08, .5), K.latao, 0, .28, 0]], cima: [[G.caixa(.6, .34, .46), 0x3f78ad, 0, .6, 0], [G.cil(.25, .28, .3, 8), K.aco, 0, .94, 0], [G.cone(.27, .2, 8), K.ferro, 0, 1.18, 0], [G.caixa(.34, .07, .06), K.tinta, 0, .95, -.25], olho(0, .95, -.27, 0xff8a4a), [G.cone(.06, .26, 5), K.verm, 0, 1.34, .04, .3], [G.ico(.15), K.latao, -.37, .7, 0], [G.ico(.15), K.latao, .37, .7, 0], [G.cil(.03, .03, .8, 5), K.madeira2, .42, .62, -.1, .5], [G.cone(.08, .24, 4), K.aco, .42, .98, -.3, .5 - Math.PI / 2 * .6]], escudo: [[G.caixa(.78, .86, .09), 0x2d5a86, 0, 0, 0], [G.caixa(.86, .1, .12), K.latao, 0, .42, 0], [G.caixa(.86, .1, .12), K.latao, 0, -.42, 0], [G.caixa(.1, .86, .12), K.latao, .4, 0, 0], [G.caixa(.1, .86, .12), K.latao, -.4, 0, 0], [G.oct(.18), K.verm, 0, 0, -.06, 0, 0, 0, [1, 1.3, .5]]] }),
   lancador: () => ({ baixo: [[G.cil(.1, .32, .5, 7), 0x5b3a86, 0, .25, 0], [G.cil(.33, .34, .07, 7), K.latao, 0, .05, 0]], cima: [[G.cil(.2, .15, .34, 7), 0x7a52b4, 0, .62, 0], [G.ico(.2, 1), K.ferro, 0, .94, 0], [G.cone(.27, .42, 7), 0x5b3a86, 0, 1.16, .05, .25], olho(-.07, .94, -.19, 0x9ff6ff), olho(.07, .94, -.19, 0x9ff6ff), [G.cil(.12, .15, .62, 8), K.cobre, .3, .7, -.18, RETO + .15], [G.tor(.13, .035, 5, 10), K.latao, .3, .74, -.48], [G.cil(.09, .09, .02, 8), 0xb060ff, .3, .75, -.5, RETO + .15], [G.ico(.1), K.ferro, -.24, .6, -.12]] }),
   vespa: () => ({ baixo: [[G.ico(.18, 1), K.latao, 0, .16, .18, 0, 0, 0, [.8, .8, 1.5]], [G.tor(.13, .035, 5, 10), K.tinta, 0, .16, .12], [G.tor(.11, .035, 5, 10), K.tinta, 0, .15, .26], [G.cone(.05, .26, 5), K.aco, 0, .12, .5, RETO]], cima: [[G.ico(.15, 1), K.cobre, 0, .22, -.08], [G.ico(.14, 1), K.ferro, 0, .24, -.28], [G.ico(.07, 0), K.verm, -.09, .28, -.35], [G.ico(.07, 0), K.verm, .09, .28, -.35], [G.cil(.015, .015, .2, 4), K.tinta, -.06, .4, -.36, -.6], [G.cil(.015, .015, .2, 4), K.tinta, .06, .4, -.36, -.6]], asas: [[G.ico(.2, 0), 0xdff6ff, -.3, 0, 0, 0, 0, 0, [1.5, .1, .7]], [G.ico(.2, 0), 0xdff6ff, .3, 0, 0, 0, 0, 0, [1.5, .1, .7]]] }),
   golem: () => ({ baixo: [[G.caixa(.38, .46, .44), 0x5d6388, -.3, .23, 0, 0, .1], [G.caixa(.38, .46, .44), 0x5d6388, .3, .23, 0, 0, -.1], [G.ico(.5, 1), 0x767c9e, 0, .66, 0, .4, 0, 0, [1.1, .6, .9]]], cima: [[G.ico(.62, 1), 0x868cae, 0, 1.12, 0, .3, .4, 0, [1.12, .85, .9]], [G.ico(.27, 1), 0x9aa0c0, 0, 1.66, -.14], [G.caixa(.34, .07, .06), K.tinta, 0, 1.66, -.39], olho(-.08, 1.66, -.41, 0xff8a2a), olho(.08, 1.66, -.41, 0xff8a2a), [G.ico(.3, 0), 0x767c9e, -.72, 1.34, 0], [G.ico(.3, 0), 0x767c9e, .72, 1.34, 0], [G.cil(.14, .2, .6, 6), 0x868cae, -.78, .95, -.1, .3], [G.cil(.14, .2, .6, 6), 0x868cae, .78, .95, -.1, .3], [G.ico(.28, 0), 0x9aa0c0, -.8, .56, -.22], [G.ico(.28, 0), 0x9aa0c0, .8, .56, -.22], [G.oct(.17), K.brasa, 0, 1.16, -.55, 0, 0, 0, [1, 1.3, .5]], [G.oct(.12), K.ciano, -.3, 1.62, .16, .4], [G.oct(.1), K.ciano, .34, 1.58, .1, 0, 0, .4]] }),
   barril: () => ({ baixo: FEITIO.barril().fixo.map(([g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0]) => [g, c, x * .8, y * .8 + .4, z * .8, rx, ry, rz, .8]), cima: [] }),
 };
+// A montagem inclui a malha do Blender no próprio HTML, inclusive para abrir offline.
+// Decodifica uma vez. Cada rato vivo desenha o chassi e a chave separadamente.
+function formaRato() {
+  const cores = RATO.cores.map(hex), partes = {}, escala = .46;
+  const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  for (const [nome, [pontos, faces]] of Object.entries(RATO.pecas)) {
+    const v = new DataView(bytes(pontos).buffer), f = new DataView(bytes(faces).buffer);
+    const pos = [], nor = [], cor = [];
+    for (let i = 0; i < f.byteLength; i += 2) {
+      // Cada vértice ocupa 10 bytes. XYZ em mm, normal e índice da cor.
+      const p = f.getUint16(i, true) * 10;
+      for (let j = 0; j < 3; j++) {
+        pos.push(v.getInt16(p + 2 * j, true) * escala / 1000);
+        nor.push(v.getInt8(p + 6 + j) / 127);
+      }
+      cores[v.getUint8(p + 9)].toArray(cor, cor.length);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(cor, 3));
+    partes[nome] = g;
+  }
+  const { Suspensão, Focinho, Dianteiro, Traseiro, Corda, Rabo } = partes;
+  const identidade = new T.Matrix4(), juntar = (...lista) => juntarGeo(lista.map(g => [g, identidade]));
+  const baixo = juntar(Suspensão, Dianteiro, Traseiro, Rabo), cima = juntar(Focinho, Corda);
+  const chassi = juntar(baixo, Focinho), tudo = juntar(baixo, cima);
+  const cacos = Object.values(partes).map(g => {
+    g.computeBoundingBox();
+    const c = g.boundingBox.getCenter(new T.Vector3());
+    return [g.translate(-c.x, -c.y, -c.z), c];
+  });
+  const [chave, pivo] = cacos.find(([g]) => g === Corda);
+  const material = new T.MeshPhongMaterial({ vertexColors: true, shininess: 32, specular: 0x454545 });
+  return { tudo, baixo, cima, cacos, chassi, chave, pivo, material };
+}
+
 const FORMA_MOB = {};
-function formaMob(t) { if (FORMA_MOB[t]) return FORMA_MOB[t]; const f = FEITIO_MOB[t](), o = { tudo: fundeGeo([...f.baixo, ...f.cima]), baixo: fundeGeo(f.baixo) }; if (f.cima.length) o.cima = fundeGeo(f.cima); for (const k of ['escudo', 'asas']) if (f[k]) o[k] = fundeGeo(f[k]); const L = [...f.baixo, ...f.cima], n = Math.min(7, Math.ceil(L.length / 3)); o.cacos = Array.from({ length: n }, (_, i) => { const g = fundeGeo(L.filter((_, j) => Math.floor(j / 3) === i)); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new T.Vector3()); g.translate(-c.x, -c.y, -c.z); return [g, c]; }).filter(([g]) => g.attributes.position.count); return (FORMA_MOB[t] = o); }
+function formaMob(t) { if (FORMA_MOB[t]) return FORMA_MOB[t];
+  if (t === 'rato') return (FORMA_MOB[t] = formaRato());
+  const f = FEITIO_MOB[t](), o = { tudo: fundeGeo([...f.baixo, ...f.cima]), baixo: fundeGeo(f.baixo) }; if (f.cima.length) o.cima = fundeGeo(f.cima); for (const k of ['escudo', 'asas']) if (f[k]) o[k] = fundeGeo(f[k]); const L = [...f.baixo, ...f.cima], n = Math.min(7, Math.ceil(L.length / 3)); o.cacos = Array.from({ length: n }, (_, i) => { const g = fundeGeo(L.filter((_, j) => Math.floor(j / 3) === i)); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new T.Vector3()); g.translate(-c.x, -c.y, -c.z); return [g, c]; }).filter(([g]) => g.attributes.position.count); return (FORMA_MOB[t] = o); }

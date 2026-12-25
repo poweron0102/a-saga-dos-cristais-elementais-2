@@ -13,7 +13,7 @@ filmar.sh rosto pasta saida.mp4 rudeus.glb
 - A primeira vez compila por uns 2 minutos. Os 42 movimentos com dois personagens levam mais uns 2: **rode em segundo plano**, ou escolha poucos com `SO`.
 - Os movimentos vêm do `clipes.json` da pasta. Os dois GLBs precisam ter todos eles.
 - Sai também uma folha `_folha.png`. Olhe a folha antes de mostrar o vídeo. A luz do jogo mostra defeito que o Blender esconde.
-- "`filmar.patch` não serve mais": `mine.rs` mudou. Abra o patch, são poucas trocas (modelo, câmera, legenda), refaça e grave de novo.
+- "`filmar.patch` não serve mais": `mine/demo.rs` mudou. Abra o patch, são poucas trocas (modelo, câmera, legenda), refaça e grave de novo.
 - Fala com boca sincronizada: no roteiro, `mine fala N` toca as 12 falas do prólogo.
 
 ## Vitrine
@@ -22,7 +22,10 @@ filmar.sh rosto pasta saida.mp4 rudeus.glb
 
 ## Como o jogo usa
 
-Por enquanto só o laboratório tem personagem 3D animado: `CRISTAIS_MINE=1 cargo run --features lab`. O código está em `src/game/visuals/mine.rs`, e o Rudeus rodou nele só trocando o GLB.
+O prólogo usa os modelos animados de `assets/modelos/`: a dupla e os ratos em `src/game/prologue/view/actors.rs`, a Caldeira em `view/boss.rs`. O laboratório continua: `CRISTAIS_MINE=1 cargo run --features lab`. O que os dois usam em comum está em `src/game/visuals/mine.rs`.
+
+- **Trocar um modelo do prólogo:** basta trocar o GLB em `assets/modelos/`, com os mesmos nomes de movimento e de osso. O martelo prende em `pega_D` e o escudo em `antebraco_E`.
+- **Filmar a Caldeira de perto:** `prologo 6 normal robo; ritmo 12; wait 400; filma solo; filma perto caldeira 11; filma frente; filma fogo; filme 95 pasta` em `CRISTAIS_LAB`. Vale também `beber`, `vapor`, `soco`, `mao` e `gelo`.
 
 - **Tabela de movimentos:** `mine/clips.rs` é gerado por `prototipos/tripo/mine/ferramentas/tabela_rust.py` a partir do `clipes.json`. Não edite à mão. O código pede pelo nome `parada`, `guarda`, `correr`, `cair` e `pousar`: todo personagem precisa deles.
 - **Correr e atacar ao mesmo tempo:** o grafo separa pernas e resto pelo começo do nome do osso (`raiz, quadril, coxa, canela, pe_, saia, cinto`). Osso novo de perna ou roupa de baixo entra nessa lista.

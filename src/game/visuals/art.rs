@@ -1,6 +1,8 @@
 //! O "Painter" compõe modelos com primitivos, mas não cria uma entidade por
 //! peça: acumula a geometria e a funde numa malha por articulação ou por bloco
 //! do mapa. Só o que precisa se mover sozinho vira entidade (`solo`, `pivot`).
+mod automaton;
+
 use super::surfaces::{self, Gloss, Mood};
 use crate::game::settings::Settings;
 use bevy::{
@@ -284,6 +286,16 @@ impl From<Entity> for At {
     }
 }
 
+impl At {
+    /// Objeto preso num osso, com o estado visual de quem o segura.
+    pub fn held(bone: Entity, rig: Entity) -> Self {
+        Self {
+            rig,
+            ..Self::from(bone)
+        }
+    }
+}
+
 #[derive(Default)]
 struct Builder {
     pos: Vec<[f32; 3]>,
@@ -350,14 +362,19 @@ impl Lamp {
 
 #[derive(Resource)]
 pub struct Art {
+    automaton: automaton::Cache,
     shapes: [Geometry; SHAPES],
     solos: HashMap<(Shape, u32), Handle<Mesh>>,
     pub opaque: Handle<Gloss>,
     pub faded: Handle<Gloss>,
     pub glass: Handle<Gloss>,
     pub cutout: Handle<Gloss>,
+    /// Material das fotos da interface, que não segue a luz da sala.
+    pub still: Option<Handle<Gloss>>,
     /// Liga a tira de blocos: toda textura passa a cobrir uma unidade.
     pub pixel: bool,
+    /// Giro da câmera para quem se pinta agora: os brilhos olham para ela.
+    pub eye: f32,
 }
 
 pub const DAY: Mood = Mood {
@@ -416,6 +433,7 @@ pub fn setup(
         lights: settings.lights > 0,
     };
     commands.insert_resource(Art {
+        automaton: default(),
         shapes: geometry(),
         solos: default(),
         faded: materials.add(Gloss {
@@ -430,7 +448,9 @@ pub fn setup(
             cutout: true,
             ..base.clone()
         }),
+        still: None,
         pixel: false,
+        eye: crate::game::camera::ANGLE,
         opaque: materials.add(base),
     });
     commands.spawn((
@@ -897,7 +917,7 @@ impl Painter<'_, '_> {
             (c & 0xffffff) | GLASS | GLOW,
             p,
             Vec3::splat(d),
-            billboard(),
+            yaw(self.art.eye) * pitch(-crate::game::camera::TILT),
         );
     }
 
@@ -964,6 +984,11 @@ impl Painter<'_, '_> {
         self.lamps.0.push(lamp);
     }
 
+    /// Assa na próxima malha as lâmpadas que a sala já tem.
+    pub fn relight(&mut self) {
+        self.batch.lamps.clone_from(&self.lamps.0);
+    }
+
     pub fn shade(&mut self, f: impl Fn(Vec3, Vec3) -> f32 + Send + Sync + 'static) {
         self.batch.shade = Some(std::boxed::Box::new(f));
     }
@@ -983,6 +1008,7 @@ impl Painter<'_, '_> {
             let (mesh, aabb) = b.mesh();
             let glass = coat == Coat::Glass;
             let material = match coat {
+                Coat::Solid if preview => self.art.still.as_ref().unwrap_or(&self.art.opaque),
                 Coat::Solid => &self.art.opaque,
                 Coat::Glass => &self.art.glass,
                 #[cfg(feature = "lab")]

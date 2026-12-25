@@ -1,0 +1,474 @@
+//! O prólogo na tela. As regras andam em passos de 1/60 de segundo; aqui a imagem
+//! caminha entre dois passos, e tudo o que se vê sai de [`Stage`].
+mod actors;
+mod boss;
+mod camera;
+mod canvas;
+mod cues;
+mod desk;
+mod fx;
+mod ground;
+mod hud;
+mod input;
+pub mod menus;
+mod pics;
+mod rings;
+mod widgets;
+
+use super::{
+    game::{Game, Session, Shared},
+    kit::Kit,
+};
+use crate::game::{
+    GameState,
+    rules::{TICK, World, gap, land::SCALE},
+    sound::Score,
+    visuals::{
+        self,
+        art::{self, Art, Painter, yaw},
+        dungeon, liquids, mine, outline, scenery,
+        surfaces::{Gloss, Mood},
+    },
+};
+use avian3d::prelude::{Physics, PhysicsTime};
+use bevy::{
+    camera::visibility::RenderLayers,
+    light::{CascadeShadowConfig, CascadeShadowConfigBuilder},
+    platform::collections::HashMap,
+    prelude::*,
+};
+use canvas::Canvas;
+use fx::Swarm;
+#[cfg(feature = "lab")]
+use std::f32::consts::PI;
+use std::sync::{Mutex, MutexGuard};
+
+pub struct PrologueView;
+impl Plugin for PrologueView {
+    fn build(&self, app: &mut App) {
+        app.add_plugins((outline::plugin, mine::skins))
+            .init_resource::<Opening>()
+            .init_resource::<cues::Air>()
+            .add_systems(
+                OnEnter(GameState::Prologue),
+                (begin, pics::build, desk::build, hud::build).chain(),
+            )
+            .add_systems(
+                OnExit(GameState::Prologue),
+                (end, hud::close, desk::close, pics::close),
+            )
+            .add_systems(
+                Update,
+                (
+                    (desk::listen, desk::work, desk::run, desk::draw).chain(),
+                    input::read,
+                    advance,
+                    scenery_room,
+                    scenery_layer,
+                    (
+                        actors::heroes,
+                        actors::foes,
+                        actors::machines,
+                        actors::things,
+                        actors::veil,
+                        actors::trace,
+                    )
+                        .chain(),
+                    boss::stand,
+                    cues::hear,
+                    cues::linger,
+                    camera::follow,
+                    cues::paint,
+                    pics::shoot,
+                    hud::refresh,
+                    (scenery::turn, dungeon::flicker, liquids::animate, music),
+                )
+                    .chain()
+                    .run_if(resource_exists::<Stage>),
+            )
+            .add_systems(
+                PostUpdate,
+                (
+                    visuals::wear_looks,
+                    boss::reach
+                        .after(bevy::app::AnimationSystems)
+                        .before(TransformSystems::Propagate),
+                )
+                    .run_if(resource_exists::<Stage>),
+            );
+        desk::plugin(app);
+        menus::plugin(app);
+        actors::plugin(app);
+        boss::plugin(app);
+    }
+}
+
+/// Com o que a partida começa. Quem abre o prólogo escolhe antes.
+#[derive(Resource, Default)]
+pub struct Opening {
+    pub kit: Option<Kit>,
+    pub coop: bool,
+    /// O robô de teste joga no lugar de quem joga.
+    #[cfg(feature = "lab")]
+    pub robot: bool,
+}
+
+/// Um corpo que a imagem acompanha entre dois passos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Body {
+    Hero(usize),
+    Foe(u32),
+    Machine(u32),
+    Cast(u32),
+    Boss,
+}
+
+/// Lugar em passos, com a altura, e para onde olha.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub at: Vec3,
+    pub angle: f32,
+}
+
+#[derive(Resource)]
+pub struct Stage {
+    session: Mutex<Session>,
+    shared: Shared,
+    clock: f32,
+    alpha: f32,
+    past: HashMap<Body, Pose>,
+    /// Raiz de tudo o que some ao sair do prólogo.
+    pub root: Entity,
+    room: Option<(u32, Entity)>,
+    layer: Option<(u32, Entity)>,
+    /// Menu, pausa ou Oficina abertos: o mundo espera.
+    pub halted: bool,
+    /// Segurando Q: mostra comandos e números.
+    pub see: bool,
+    /// Giro da câmera, que decide para onde é "cima" no direcional.
+    pub turn: f32,
+    #[cfg(feature = "lab")]
+    robot: Option<super::bot::Bot>,
+    /// Câmera de perto, para filmar: altura do quadro e se olha a Caldeira.
+    #[cfg(feature = "lab")]
+    close: Option<(f32, bool)>,
+}
+
+impl Stage {
+    pub fn game(&self) -> MutexGuard<'_, Game> {
+        self.shared.lock().unwrap()
+    }
+
+    /// Ordens do laboratório para filmar de perto.
+    #[cfg(feature = "lab")]
+    pub fn film(&mut self, order: &str) {
+        let words: Vec<&str> = order.split_whitespace().collect();
+        match words.as_slice() {
+            // Os dois param e ninguém se machuca.
+            ["solo"] => {
+                self.robot = None;
+                let mut g = self.game();
+                g.world.immortal = true;
+                g.coop = true;
+                g.hush();
+                g.orders = default();
+            }
+            ["perto", who, tall] => {
+                self.close = tall.parse().ok().map(|h| (h, *who == "caldeira"));
+            }
+            ["longe"] => self.close = None,
+            ["dupla", x, z] => {
+                let (Ok(x), Ok(z)) = (x.parse::<f32>(), z.parse::<f32>()) else {
+                    return;
+                };
+                let mut g = self.game();
+                for i in 0..2 {
+                    let at = Vec2::new(x + i as f32 * 1.1, z);
+                    let y = g.world.ground(at, 0.).y;
+                    g.world.heroes[i].place(at, y);
+                }
+            }
+            // A dupla vai para o lado da câmera, e ela vira a barriga para a tela.
+            // Com um número, a dupla fica a essa distância e ela vem andando.
+            ["frente", far @ ..] => {
+                let far = far.first().and_then(|n| n.parse().ok()).unwrap_or(4.4);
+                let mut g = self.game();
+                let Some(at) = g.world.boiler.as_ref().map(|b| b.at) else {
+                    return;
+                };
+                let down = Vec2::from_angle(PI / 2. - crate::game::camera::ANGLE);
+                for i in 0..2 {
+                    let side = Vec2::new(down.y, -down.x) * (i as f32 * 2.4 - 1.2);
+                    let at = at + down * far + side;
+                    let y = g.world.ground(at, 0.).y;
+                    g.world.heroes[i].place(at, y);
+                }
+            }
+            [act] => {
+                let mut g = self.game();
+                if let Some(mut b) = g.world.boiler.take() {
+                    b.force(&mut g.world, act);
+                    g.world.boiler = Some(b);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// O robô está no comando?
+    fn driven(&self) -> bool {
+        #[cfg(feature = "lab")]
+        let on = self.robot.is_some();
+        #[cfg(not(feature = "lab"))]
+        let on = false;
+        on
+    }
+
+    /// Onde o corpo aparece neste quadro, em blocos, entre o passo passado e este.
+    pub fn seen(&self, who: Body, now: Pose) -> (Vec3, f32) {
+        let old = self.past.get(&who).copied().unwrap_or(now);
+        // Salto grande é troca de lugar, e não movimento.
+        let old = if old.at.distance_squared(now.at) > 4. {
+            now
+        } else {
+            old
+        };
+        let at = old.at.lerp(now.at, self.alpha);
+        let angle = old.angle + gap(now.angle, old.angle) * self.alpha;
+        (at * SCALE, angle)
+    }
+}
+
+fn poses(w: &World) -> HashMap<Body, Pose> {
+    let mut all = HashMap::default();
+    let mut add = |who, at, angle| {
+        all.insert(who, Pose { at, angle });
+    };
+    for h in &w.heroes {
+        add(
+            Body::Hero(h.who),
+            h.pos(),
+            crate::game::rules::angle_of(h.dir),
+        );
+    }
+    for f in &w.foes {
+        add(Body::Foe(f.id), f.pos(), f.angle);
+    }
+    for m in &w.machines {
+        add(Body::Machine(m.id), m.pos(), m.angle);
+    }
+    for c in &w.casts {
+        add(Body::Cast(c.id), c.pos(), 0.);
+    }
+    if let Some(b) = &w.boiler {
+        add(Body::Boss, b.pos(), b.angle);
+    }
+    all
+}
+
+fn begin(
+    mut commands: Commands,
+    mut opening: ResMut<Opening>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<Gloss>>,
+    mut art: ResMut<Art>,
+    mut physics: ResMut<Time<Physics>>,
+) {
+    // As regras daqui têm o próprio chão. Os colisores do jogo antigo descansam.
+    physics.pause();
+    // Fotos e bancada têm luz de dia, seja qual for a sala.
+    let bright = Mood {
+        sky: art::DAY.sky * 1.5,
+        earth: art::DAY.earth * 1.5,
+        sun: (art::DAY.sun.truncate() * 1.25).extend(0.),
+        ..art::DAY
+    };
+    let day = materials.get(&art.opaque).cloned();
+    art.still = day.map(|m| materials.add(Gloss { mood: bright, ..m }));
+    let kit = opening
+        .kit
+        .take()
+        .or_else(Kit::load)
+        .unwrap_or_else(|| Kit::arriving(0, default()));
+    let session = Session::new(kit, opening.coop);
+    let root = commands
+        .spawn((Transform::default(), Visibility::default()))
+        .id();
+    let canvas = Canvas::new(&mut commands, &mut meshes, &art, root);
+    commands.insert_resource(canvas);
+    commands.insert_resource(Swarm::default());
+    commands.insert_resource(Stage {
+        shared: session.game.clone(),
+        session: Mutex::new(session),
+        clock: 0.,
+        alpha: 0.,
+        past: default(),
+        root,
+        room: None,
+        layer: None,
+        halted: false,
+        see: false,
+        turn: crate::game::camera::ANGLE,
+        #[cfg(feature = "lab")]
+        robot: opening.robot.then(default),
+        #[cfg(feature = "lab")]
+        close: None,
+    });
+}
+
+fn music(stage: Res<Stage>, mut score: ResMut<Score>) {
+    score.set_if_neq(Score(Some(stage.game().music)));
+}
+
+/// Devolve a tela como o resto do jogo espera.
+fn end(
+    mut commands: Commands,
+    stage: Option<Res<Stage>>,
+    mut art: ResMut<Art>,
+    mut materials: ResMut<Assets<Gloss>>,
+    settings: Res<crate::game::settings::Settings>,
+    camera: Single<Entity, With<crate::game::camera::MainCamera>>,
+    mut lamps: ResMut<art::Lamps>,
+    mut physics: ResMut<Time<Physics>>,
+    mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
+) {
+    physics.unpause();
+    if let Some(stage) = stage {
+        if !stage.game().ended {
+            stage.game().save();
+        }
+        commands.entity(stage.root).despawn();
+    }
+    commands.remove_resource::<Stage>();
+    commands.remove_resource::<Canvas>();
+    commands.remove_resource::<Swarm>();
+    commands.insert_resource(Score::default());
+    // A Oficina manda a câmera olhar para uma camada vazia.
+    commands.entity(*camera).insert(RenderLayers::layer(0));
+    lamps.clear();
+    art.eye = crate::game::camera::ANGLE;
+    art.still = None;
+    art.tune(&mut materials, Some(art::DAY), &settings);
+    *sun.0 = Transform::from_xyz(-6., 10., -4.).looking_at(Vec3::ZERO, Vec3::Y);
+    *sun.1 = CascadeShadowConfigBuilder {
+        num_cascades: 1,
+        maximum_distance: 46.,
+        ..default()
+    }
+    .build();
+}
+
+/// Anda as regras o quanto o relógio pede.
+fn advance(time: Res<Time>, mut stage: ResMut<Stage>) {
+    let stage = &mut *stage;
+    if stage.halted {
+        return;
+    }
+    let dt = time.delta_secs();
+    let pace = {
+        let mut g = stage.shared.lock().unwrap();
+        // O fantasma da máquina segue o mouse mesmo em câmera lenta.
+        g.handle_ghost();
+        if g.freeze > 0. {
+            g.freeze -= dt;
+            0.08
+        } else if g.ghost.is_some() {
+            0.16
+        } else {
+            1.
+        }
+    };
+    stage.clock = (stage.clock + dt * pace).min(TICK * 5.);
+    while stage.clock >= TICK {
+        stage.clock -= TICK;
+        #[cfg(feature = "lab")]
+        if let Some(robot) = &mut stage.robot {
+            robot.play(&mut stage.shared.lock().unwrap());
+        }
+        stage.past = poses(&stage.shared.lock().unwrap().world);
+        stage.session.get_mut().unwrap().tick();
+    }
+    stage.alpha = stage.clock / TICK;
+}
+
+/// Refaz a sala inteira: terreno, enfeites, luz e sol.
+fn scenery_room(
+    mut p: Painter,
+    mut stage: ResMut<Stage>,
+    mut materials: ResMut<Assets<Gloss>>,
+    mut skins: ResMut<Assets<mine::Skin>>,
+    mut clear: ResMut<ClearColor>,
+    mut swarm: ResMut<Swarm>,
+    mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
+) {
+    let stage = &mut *stage;
+    let g = stage.shared.lock().unwrap();
+    if stage.room.is_some_and(|r| r.0 == g.serial) {
+        return;
+    }
+    if let Some((_, old)) = stage.room {
+        p.commands.entity(old).despawn();
+    }
+    if let Some((_, old)) = stage.layer.take() {
+        p.commands.entity(old).despawn();
+    }
+    let chase = g.world.fleeing;
+    stage.turn = camera::turn(chase);
+    p.art.eye = stage.turn;
+    let mood = ground::mood(g.theme, chase);
+    let settings = p.settings.clone();
+    p.art.tune(&mut materials, Some(mood), &settings);
+    let a = mood.abyss;
+    clear.0 = Color::linear_rgb(a.x * 0.5, a.y * 0.5, a.z * 0.5);
+    *sun.0 = Transform::from_translation(yaw(mood.sun.w) * Vec3::new(-6., 10., -4.))
+        .looking_at(Vec3::ZERO, Vec3::Y);
+    *sun.1 = CascadeShadowConfigBuilder {
+        num_cascades: 1,
+        minimum_distance: 12.,
+        maximum_distance: camera::shadows(chase),
+        ..default()
+    }
+    .build();
+    // Os personagens com ossos têm material próprio, com a mesma luz.
+    for (_, skin) in skins.iter_mut() {
+        skin.mood = mood;
+    }
+    p.lamps.clear();
+    swarm.clear();
+    let room = p
+        .commands
+        .spawn((
+            ChildOf(stage.root),
+            Transform::default(),
+            Visibility::default(),
+        ))
+        .id();
+    ground::paint(&mut p, room, &g);
+    p.flush();
+    stage.room = Some((g.serial, room));
+}
+
+/// Raízes, rachaduras, portões e travessias, que mudam durante a luta.
+fn scenery_layer(mut p: Painter, mut stage: ResMut<Stage>) {
+    let stage = &mut *stage;
+    let g = stage.shared.lock().unwrap();
+    let version = g.world.land.version;
+    if stage.layer.is_some_and(|l| l.0 == version) {
+        return;
+    }
+    if let Some((_, old)) = stage.layer {
+        p.commands.entity(old).despawn();
+    }
+    let layer = p
+        .commands
+        .spawn((
+            ChildOf(stage.root),
+            Transform::default(),
+            Visibility::default(),
+        ))
+        .id();
+    p.relight();
+    ground::layer(&mut p, layer, &g);
+    p.flush();
+    stage.layer = Some((version, layer));
+}

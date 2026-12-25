@@ -2,7 +2,9 @@
 
 Jogo de ação e construção para uma ou duas pessoas. Rudeus, o artífice loiro, monta estruturas em blocos e protege a dupla. Mine, a tecelã de cabelo rosa, combina runas e energiza o que ele constrói. O jogo usa Rust, Bevy 0.20, Avian 3D e Leafwing Input Manager.
 
-A campanha vai do prólogo ao epílogo: quatro salas de tutorial, uma vila com oito moradores, quatro setores elementais com três fases e um chefe cada, e o Reator com a chefe final.
+A campanha vai do prólogo ao epílogo: seis salas com fuga e chefe, uma vila com oito moradores, quatro setores elementais com três fases e um chefe cada, e o Reator com a chefe final.
+
+**O jogo está no meio de um redesenho.** O prólogo já usa as regras novas: mapa com altura, máquinas montadas peça a peça, magias em círculo e a HUD que some sozinha. A vila e os setores ainda são os antigos. O que falta está no [plano](docs/PLANO_REDESENHO.md).
 
 ## Rodar
 
@@ -16,7 +18,32 @@ cargo run --release
 
 Execute o comando na raiz do projeto. A primeira compilação pode levar mais de 15 minutos num notebook. **Para jogar, prefira `--release`.** Para programar, use `cargo run --features dev`, que compila mais rápido.
 
-## Jogar
+## Jogar o prólogo
+
+**Novo jogo** pede a dificuldade (Leve, Normal ou Difícil, que dá para trocar na pausa) e conta a abertura. Segurar **Q** mostra todos os comandos e números na tela.
+
+| Ação | Teclado e mouse | Controle |
+|---|---|---|
+| Andar e mirar | WASD e mouse | Analógicos |
+| Rudeus: martelo / escudo | Clique esquerdo / direito | RT / LT |
+| Rudeus pede uma magia à Mine | Z, X, C, V. Com Shift, ela vai na própria máquina | RB + direcional |
+| Rudeus chama uma máquina | Segurar 1 a 4, mirar e soltar | Direcional |
+| Girar / desistir, com a máquina na mira | R / clique direito | RB / LT |
+| Mine: as quatro magias | Clique esquerdo, clique direito, E, R | RT, LT, B, Y |
+| Esquiva | Espaço | A |
+| Subir e descer da máquina | E com Rudeus, C com Mine | R3 |
+| Recolher máquina | G | B |
+| Curar-se. Segurar cura o outro | H | L3 |
+| Trocar de herói (solo) | F | LB |
+| Oficina e Grimório, até no meio da luta | Tab | Select |
+| Passar a fala | Enter | X |
+| Pausa | Esc | Start |
+
+- **Oficina.** Escolha a peça na esquerda e clique numa face da máquina. Clique direito tira, R aponta, X liga o espelho, arrastar gira a vista. As peças são contadas: o que está numa máquina não está na outra.
+- **Grimório.** A Mine fica no meio. A forma encosta nela, e os cristais encostam na forma. Dois cristais diferentes viram um terceiro elemento.
+- **Save.** Fica em `save/prologo.ron` e volta para o começo da sala. Começar um jogo novo guarda o anterior em `save/progresso.antigo.ron`, se ele já tinha chegado à vila.
+
+## Jogar da vila em diante
 
 - **Solo.** Alterne entre os heróis com F ou L3. A IA assume o parceiro: ela desvia, responde aos chefes, segura placas e se levanta sozinha depois de 12 s.
 - **Cooperação local.** Com um controle conectado, Rudeus usa teclado e mouse e Mine usa o controle. Com dois controles, cada pessoa usa um.
@@ -47,7 +74,7 @@ Nos menus, use W/S, setas, direcional ou mouse. Confirme com Enter, Espaço ou A
 
 | Lugar | Fases | Chefe |
 |---|---|---|
-| Antecâmara da Forja, o prólogo | quatro salas de tutorial | Autômato Caldeira |
+| Antecâmara da Forja, o prólogo | seis salas, com uma fuga de carro | Autômato Caldeira |
 | Fornalha Abissal, Fogo | Escadaria das Brasas, Câmara das Válvulas, Ponte dos Foles | Ignara, a Salamandra-Rainha |
 | Aquedutos Submersos, Água | Cais Afogado, Salão das Comportas, Canal Invertido | Maré-Funda, o Leviatã |
 | Catacumbas de Basalto, Terra | Galeria Rachada, Mina dos Ecos, Ossuário de Pedra | Bragão, o Colosso de Basalto |
@@ -59,7 +86,7 @@ Nos menus, use W/S, setas, direcional ou mouse. Confirme com Enter, Espaço ou A
 - **Vila.** Compre melhorias de Vida, Dano, Mana e Carga com Fragmentos, teste projetos nos bonecos e releia as Memórias encontradas nas fases.
 - **Derrota.** A dupla volta ao último objetivo concluído. Fragmentos nunca se perdem.
 
-## Oficina e Grimório
+## Oficina e Grimório da campanha
 
 Tab abre a tela fora de combate. No solo, cada lado ocupa a tela inteira e G troca de aba. Em dupla, os dois aparecem juntos.
 
@@ -85,7 +112,7 @@ Com o **Ajuste automático** ligado, a resolução do 3D baixa por conta própri
 
 ## Arquivos salvos
 
-Ficam em `save/`, relativo à pasta de execução e fora do Git: `progresso.ron` (campanha), `loadout.ron` (projetos e Grimório) e `ajustes.ron` (opções). Apague um arquivo para voltar ao padrão dele.
+Ficam em `save/`, relativo à pasta de execução e fora do Git: `prologo.ron` (prólogo em andamento), `progresso.ron` (campanha), `loadout.ron` (projetos e Grimório) e `ajustes.ron` (opções). Apague um arquivo para voltar ao padrão dele.
 
 ## Desenvolvimento
 
@@ -97,10 +124,12 @@ cargo build --release
 ```
 
 - **Testes.** Rodam sem janela. Os de campanha jogam cada fase do início ao fim. `cargo test --features dev -- --ignored --nocapture equilibrio` imprime a duração de ondas e chefes com os dois heróis no piloto automático.
-- **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Ele nunca lê nem grava `save/`.
+- **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Com `CRISTAIS_LAB_LIVRE=1`, os quadros não esperam a placa de vídeo, e o `bench` mede como no jogo aberto. Ele nunca lê nem grava `save/`.
+- **Prólogo no laboratório.** `prologo <sala 1 a 6> [leve|normal|dificil] [robo] [dupla]` abre direto numa sala, com o robô jogando se quiser. `filma perto caldeira 11` e `filma fogo|beber|vapor|mao` servem para filmar a Caldeira de perto.
+- **Robô do prólogo.** `cargo test --features dev bot::tests` joga as seis salas do começo ao fim nas três dificuldades.
 - **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
 - **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
 
-A lógica em [src/game](src/game) roda em passos de 60 Hz e não conhece modelos, telas nem sons. Veja o [GDD](docs/GDD.md), a [campanha](docs/CAMPANHA.md) e a [arquitetura](docs/MVP_ARCHITECTURE.md). As fontes Gelasio e Space Grotesk acompanham a [licença SIL OFL](assets/fonts/OFL.txt).
+A lógica em [src/game](src/game) roda em passos de 60 Hz e não conhece modelos, telas nem sons. As regras novas ficam em [src/game/rules](src/game/rules), o roteiro e as salas do prólogo em [src/game/prologue](src/game/prologue), e a tela dele em [src/game/prologue/view](src/game/prologue/view). Veja o [GDD](docs/GDD.md), a [campanha](docs/CAMPANHA.md) e a [arquitetura](docs/MVP_ARCHITECTURE.md). As fontes Gelasio e Space Grotesk acompanham a [licença SIL OFL](assets/fonts/OFL.txt).
 
 Ficam para depois: multijogador online e a grade 5×5×5.

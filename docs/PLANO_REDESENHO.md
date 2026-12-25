@@ -1,10 +1,25 @@
 # Plano: levar o redesenho para o jogo
 
-Junta o que foi decidido nas conversas de magia, construções, HUD, fases e relevo com os protótipos de cada uma, e diz em que ordem isso entra no código em Rust. Escrito em 23/12/2026. **Atualizado em 24/12/2026** com o relevo dos mapas, a mira em 3D e as travessias de magia no rio. **Nada daqui está no jogo ainda.**
+Junta o que foi decidido nas conversas de magia, construções, HUD, fases e relevo com os protótipos de cada uma, e diz em que ordem isso entra no código em Rust. Escrito em 23/12/2026. **Atualizado em 24/12/2026** com o relevo dos mapas, a mira em 3D e as travessias de magia no rio. **Em 25/12/2026 o prólogo inteiro (etapas 0 a 5) entrou no jogo**, no ramo `redesenho-prologo`, e espera você jogar e aprovar.
 
 Quando este plano e um documento antigo discordarem, vale este plano. [GDD.md](GDD.md), [CAMPANHA.md](CAMPANHA.md) e [MVP_ARCHITECTURE.md](MVP_ARCHITECTURE.md) descrevem o jogo de hoje.
 
 Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
+
+## Situação em 25/12/2026
+
+| Etapa | Situação |
+|---|---|
+| 0 a 5, até o fim do prólogo | No jogo. Regras em `src/game/rules/`, salas e roteiro em `src/game/prologue/`, tela em `src/game/prologue/view/`. O robô joga as seis salas nas três dificuldades |
+| 6 a 9 | Não começaram. A vila e os setores ainda usam as regras, a HUD e os modelos antigos |
+
+**Diferente do que o plano previa:**
+- O código novo ficou em pastas próprias, e não por cima dos arquivos da tabela da seção 5. Assim o jogo antigo continua inteiro da vila em diante até a troca.
+- As perguntas 1, 2, 3 e 8 da seção 8 seguiram a sugestão: o Grimório abre na luta e pausa, a cura fica em `H`, a dica da primeira vez é ícone com tecla, e no canal do prólogo só gelo frágil e raízes atravessam. Dá para mudar.
+- Na Oficina e no Grimório, o painel "Ao vivo" dos protótipos, com a simulação rodando, não entrou. No lugar há um cartão com a peça ou a runa escolhida.
+- A Caldeira segue o que você pediu depois do protótipo: sem pernas, anda com os braços, cospe fogo de perto pela barriga, bebe com a mão em forma de canudo, solta vapor bem mais longe e, com uma mão, anda devagar aos pulinhos. Fogo, água e vapor usam as partículas e a água do jogo.
+
+**Falta para a prova da etapa 5:** você jogar e aprovar. Jogo a dois e controle físico só foram testados pelo laboratório.
 
 ## 1. De onde vem cada parte
 

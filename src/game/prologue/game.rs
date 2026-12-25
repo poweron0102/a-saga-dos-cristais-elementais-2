@@ -1,0 +1,1352 @@
+//! Uma partida do prólogo: o mundo das regras, o que a dupla tem, a conversa, as
+//! lutas marcadas pelo roteiro e a troca de salas. A tela só lê daqui.
+use super::{
+    companion::Mind,
+    kit::{Good, Kit},
+    rooms::{self, Prop, Room},
+    sculpt::MARGIN,
+};
+use crate::game::rules::{
+    Arrival, Cue, Kind, MINE, Phase, RUDEUS, TICK, Who, World, angle_of,
+    land::CELL,
+    machine::Command,
+    parts::{Part, Plan},
+    spell::{Circle, Spell},
+};
+use bevy::prelude::*;
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Mutex},
+    task::{Context, Poll, Waker},
+};
+
+pub type Shared = Arc<Mutex<Game>>;
+pub type Task = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// O que um quadro de comandos pede, já no plano do chão.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Orders {
+    pub walk: [Vec2; 2],
+    /// Ponto mirado, em passos, e o corpo embaixo do cursor.
+    pub aim: [Option<Vec3>; 2],
+    pub on: [Option<Who>; 2],
+    pub hammer: bool,
+    pub guard: bool,
+    pub dodge: [bool; 2],
+    pub mount: [bool; 2],
+    /// Segurar uma magia repete.
+    pub cast: [bool; 4],
+    /// O Rudeus pede uma magia à Mine.
+    pub ask: [bool; 4],
+    /// Manda a magia pedida para a própria máquina.
+    pub own: bool,
+    pub hold: Option<usize>,
+    pub release: bool,
+    pub cancel: bool,
+    pub spin: bool,
+    pub recall: bool,
+    pub swap: bool,
+    pub heal: [bool; 2],
+    pub heal_ally: [bool; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Voice {
+    Rudeus,
+    Mine,
+}
+
+#[derive(Clone, Debug)]
+pub struct Line {
+    pub who: Voice,
+    /// Expressão e gesto do rosto de quem fala.
+    pub mood: &'static str,
+    pub act: &'static str,
+    pub text: &'static str,
+    /// Letras já ditas.
+    pub shown: f32,
+    left: f32,
+    /// Muda a cada fala, para a tela saber que é outra.
+    pub serial: u32,
+}
+
+/// Dica da primeira vez: ícone com a tecla. Some com o uso ou com o tempo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Hint {
+    Walk,
+    Melee,
+    Ask,
+    Cast,
+    Bench,
+    Book,
+    Guard,
+    Drive,
+    Flee,
+}
+
+impl Hint {
+    fn lasts(self) -> f32 {
+        match self {
+            Self::Bench | Self::Book => 60.,
+            Self::Guard | Self::Melee => 6.,
+            _ => 7.,
+        }
+    }
+    fn times(self) -> u32 {
+        match self {
+            Self::Walk | Self::Melee => 1,
+            Self::Guard | Self::Drive => 2,
+            Self::Ask | Self::Cast => 3,
+            _ => 9,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Loot {
+    pub item: u32,
+    pub goods: Vec<(Good, u32)>,
+    pub secret: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// Vai para a sala.
+    Enter(usize),
+    /// Recomeça a luta de onde a dupla caiu.
+    Respawn,
+    /// Volta ao último ponto da fuga.
+    Rewind,
+    /// Recomeça a sala com o que a dupla tinha ao entrar nela.
+    Restart,
+    End,
+}
+
+/// Cortina preta que esconde a troca.
+#[derive(Clone, Copy, Debug)]
+pub struct Curtain {
+    pub turn: Turn,
+    secs: f32,
+    t: f32,
+    done: bool,
+}
+
+impl Curtain {
+    pub fn alpha(&self) -> f32 {
+        if self.done {
+            1. - (self.t / self.secs).min(1.)
+        } else {
+            (self.t / self.secs).min(1.)
+        }
+    }
+}
+
+/// Inimigos de guarda, que voltam se a dupla cair.
+#[derive(Clone, Debug)]
+pub struct Guard {
+    pub squad: char,
+    pub groups: Vec<(Kind, usize)>,
+    pub posts: Vec<Vec2>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Fight {
+    pub waves: Vec<Vec<(Kind, usize)>>,
+    pub posts: Vec<Vec2>,
+    pub at: usize,
+}
+
+/// O fantasma da máquina, enquanto o número está apertado.
+#[derive(Clone, Copy, Debug)]
+pub struct Ghost {
+    pub slot: usize,
+    pub at: Vec2,
+    pub y: f32,
+    pub angle: f32,
+    pub fits: bool,
+}
+
+pub struct Game {
+    pub world: World,
+    pub kit: Kit,
+    /// O que a dupla tinha ao entrar na sala.
+    entry: Kit,
+    pub room: usize,
+    pub theme: rooms::Theme,
+    pub scape: Vec<super::sculpt::Scape>,
+    pub props: Vec<Prop>,
+    pub zoom: f32,
+    /// Muda a cada sala nova, para a tela refazer o cenário.
+    pub serial: u32,
+    pub spells: [Arc<Spell>; 4],
+    /// Os círculos já lidos em `spells`.
+    known: [Circle; 4],
+    /// Quem o jogador controla. No jogo a dois não vale.
+    pub who: usize,
+    pub coop: bool,
+    pub orders: Orders,
+    pub mind: Mind,
+    pub waits: [f32; 4],
+    pub wait_max: [f32; 4],
+    /// Espera entre duas magias da Mine.
+    pub cast_wait: f32,
+    pub cast_max: f32,
+    pub last_cast: Option<usize>,
+    pub ghost: Option<Ghost>,
+    ghost_turn: f32,
+    pub time: f32,
+    // Conversa
+    pub line: Option<Line>,
+    lines: std::collections::VecDeque<Line>,
+    serials: u32,
+    // Roteiro
+    fresh: Vec<Task>,
+    pub mark: Option<(Vec2, f32)>,
+    /// Barras pretas e comandos parados.
+    pub scene: bool,
+    pub focus: Option<Vec2>,
+    pub title: Option<(String, String, bool)>,
+    pub titles: u32,
+    pub hint: Option<(Hint, f32)>,
+    hinted: std::collections::HashMap<Hint, u32>,
+    pub found: Vec<(Good, u32, f32)>,
+    pub loot: Vec<Loot>,
+    pub notice: Option<(String, f32)>,
+    pub sounds: Vec<(&'static str, f32)>,
+    pub music: Option<&'static str>,
+    pub guards: Vec<Guard>,
+    pub fight: Option<Fight>,
+    pub last_wave: bool,
+    /// Onde a dupla volta se cair.
+    pub back: Option<Vec2>,
+    start: Vec2,
+    pub door_open: bool,
+    /// Sem isto, sai quem chegar à porta. Com isto, só com os dois no carro.
+    pub together: bool,
+    pub curtain: Option<Curtain>,
+    lost: f32,
+    /// A tela deve ensinar a chamar máquina.
+    pub teach_summon: bool,
+    pub fresh_part: bool,
+    pub fresh_rune: bool,
+    /// Os dois já podem sair: a sala é a última.
+    pub last_room: bool,
+    pub ended: bool,
+    pub rewind: bool,
+    /// O que aconteceu desde o último quadro, para tela e som.
+    pub cues: Vec<Cue>,
+    pub shake: f32,
+    /// Congela por um instante num golpe forte.
+    pub freeze: f32,
+}
+
+impl Game {
+    pub fn new(kit: Kit, coop: bool) -> Self {
+        let room = kit.room;
+        let spells = kit.spells();
+        let r = rooms::room(room);
+        let world = World::new(r.land.clone(), kit.level.rigor());
+        let mut g = Self {
+            world,
+            known: kit.circles.clone(),
+            entry: kit.clone(),
+            kit,
+            room,
+            theme: r.theme,
+            scape: vec![],
+            props: vec![],
+            zoom: r.zoom,
+            serial: 0,
+            spells,
+            who: RUDEUS,
+            coop,
+            orders: Orders::default(),
+            mind: Mind::default(),
+            waits: [0.; 4],
+            wait_max: [1.; 4],
+            cast_wait: 0.,
+            cast_max: 1.,
+            last_cast: None,
+            ghost: None,
+            ghost_turn: 0.,
+            time: 0.,
+            line: None,
+            lines: default(),
+            serials: 0,
+            fresh: vec![],
+            mark: None,
+            scene: false,
+            focus: None,
+            title: None,
+            titles: 0,
+            hint: None,
+            hinted: default(),
+            found: vec![],
+            loot: vec![],
+            notice: None,
+            sounds: vec![],
+            music: None,
+            guards: vec![],
+            fight: None,
+            last_wave: false,
+            back: None,
+            start: Vec2::ZERO,
+            door_open: false,
+            together: false,
+            curtain: None,
+            lost: 0.,
+            teach_summon: false,
+            fresh_part: false,
+            fresh_rune: false,
+            last_room: false,
+            ended: false,
+            rewind: false,
+            cues: vec![],
+            shake: 0.,
+            freeze: 0.,
+        };
+        g.furnish(r);
+        g
+    }
+
+    fn furnish(&mut self, r: Room) {
+        self.theme = r.theme;
+        self.scape = r.scape;
+        self.props = r.props;
+        self.zoom = r.zoom;
+        self.world.fleeing = r.chase;
+        self.start = (self.world.heroes[0].at + self.world.heroes[1].at) / 2.;
+        self.serial += 1;
+        if !r.chase {
+            self.show_title(r.over, r.name, false);
+        }
+    }
+
+    pub fn enter(&mut self, n: usize) {
+        let r = rooms::room(n);
+        let hp = [0, 1].map(|i| self.world.heroes[i].max);
+        self.world = World::new(r.land.clone(), self.kit.level.rigor());
+        for (h, hp) in self.world.heroes.iter_mut().zip(hp) {
+            (h.max, h.hp) = (hp, hp);
+        }
+        self.room = n;
+        self.kit.room = n;
+        self.fresh.clear();
+        self.lines.clear();
+        self.guards.clear();
+        self.loot.clear();
+        self.found.clear();
+        self.line = None;
+        self.mark = None;
+        self.scene = false;
+        self.focus = None;
+        self.hint = None;
+        self.fight = None;
+        self.last_wave = false;
+        self.back = None;
+        self.door_open = false;
+        self.together = false;
+        self.teach_summon = false;
+        self.last_room = false;
+        self.rewind = false;
+        self.ghost = None;
+        self.waits = [0.; 4];
+        self.cast_wait = 0.;
+        self.mind = Mind::default();
+        if r.chase {
+            self.who = RUDEUS;
+        }
+        self.furnish(r);
+        self.entry = self.kit.clone();
+        self.save();
+    }
+
+    /// O que vale guardar no meio da sala: ela recomeça do início, então o que se
+    /// achou nela fica para trás. Projetos e magias ficam, se as peças de antes dão.
+    pub fn memory(&self) -> Kit {
+        let old = &self.entry;
+        let mut now = Kit {
+            plans: self.kit.plans.clone(),
+            circles: self.kit.circles.clone(),
+            level: self.kit.level,
+            seconds: self.kit.seconds,
+            falls: self.kit.falls,
+            ..old.clone()
+        };
+        if !now.sound() {
+            now.plans = old.plans.clone();
+            now.circles = old.circles.clone();
+        }
+        now
+    }
+    pub fn save(&self) {
+        self.memory().save();
+    }
+    fn restart(&mut self) {
+        self.kit = self.memory();
+        self.spells = self.kit.spells();
+        self.known = self.kit.circles.clone();
+        for h in &mut self.world.heroes {
+            h.hp = h.max;
+        }
+        self.enter(self.room);
+    }
+    pub fn set_level(&mut self, level: super::kit::Level) {
+        self.kit.level = level;
+        self.world.rigor = level.rigor();
+    }
+
+    /// Relê magias e recolhe máquinas cujo projeto mudou. Vale ao fechar os menus.
+    pub fn reread(&mut self) {
+        let fresh = self.kit.spells();
+        let changed = self.known != self.kit.circles;
+        self.known = self.kit.circles.clone();
+        self.spells = fresh;
+        if changed {
+            // Magia mexida no meio da luta leva três segundos para voltar.
+            let wait = if self.world.fighting() { 3. } else { 0.3 };
+            self.cast_wait = self.cast_wait.max(wait);
+            self.cast_max = self.cast_wait.max(0.34);
+        }
+        let stale: Vec<u32> = self
+            .world
+            .machines
+            .iter()
+            .filter(|m| m.phase == Phase::Live)
+            .filter(|m| {
+                m.slot
+                    .is_some_and(|s| !m.blueprint.same(&self.kit.plans[s]))
+            })
+            .map(|m| m.id)
+            .collect();
+        for id in stale {
+            self.world.recall(id, false);
+        }
+        self.save();
+    }
+
+    // ---------- conversa ----------
+    /// Cada conversa tem um nome e só acontece uma vez. As linhas são
+    /// `R alegre: texto` ou `M ironica/conversa: texto`.
+    pub fn say(&mut self, id: &str, lines: &[&'static str]) {
+        if !self.kit.said.insert(id.into()) {
+            return;
+        }
+        for l in lines {
+            let (head, text) = l.split_once(": ").expect("fala com dois pontos");
+            let (who, tone) = head.split_once(' ').unwrap_or((head, "neutra"));
+            let (mood, act) = tone.split_once('/').unwrap_or((tone, "conversa"));
+            self.serials += 1;
+            self.lines.push_back(Line {
+                who: if who == "R" {
+                    Voice::Rudeus
+                } else {
+                    Voice::Mine
+                },
+                mood,
+                act,
+                text,
+                shown: 0.,
+                left: (0.7 + text.split(' ').count() as f32 * 0.3).max(1.5),
+                serial: self.serials,
+            });
+        }
+    }
+    /// Fala urgente: corta a conversa que estiver no ar.
+    pub fn shout(&mut self, id: &str, lines: &[&'static str]) {
+        if self.kit.said.contains(id) {
+            return;
+        }
+        self.hush();
+        self.say(id, lines);
+    }
+    pub fn hush(&mut self) {
+        self.lines.clear();
+        self.line = None;
+    }
+    pub fn quiet(&self) -> bool {
+        self.line.is_none() && self.lines.is_empty()
+    }
+    /// Passa a fala: primeiro completa a frase, depois vai para a próxima.
+    pub fn skip(&mut self) -> bool {
+        let Some(l) = &mut self.line else {
+            return false;
+        };
+        let whole = l.text.chars().count() as f32;
+        if l.shown < whole {
+            l.shown = whole;
+        } else {
+            self.line = None;
+        }
+        true
+    }
+    fn talk(&mut self, dt: f32) {
+        const PACE: f32 = 46.;
+        if self.line.is_none() {
+            self.line = self.lines.pop_front();
+        }
+        let more = !self.lines.is_empty();
+        let Some(l) = &mut self.line else { return };
+        let whole = l.text.chars().count() as f32;
+        let before = l.shown;
+        l.shown = (l.shown + dt * PACE).min(whole);
+        if (l.shown / 5.).floor() != (before / 5.).floor() && l.shown < whole {
+            self.sounds.push(("fala", 0.12));
+        }
+        if l.shown >= whole {
+            l.left -= dt * if more { 1.15 } else { 1. };
+            if l.left <= 0. {
+                self.line = None;
+            }
+        }
+    }
+
+    // ---------- tela ----------
+    pub fn show_title(&mut self, over: &str, name: &str, bad: bool) {
+        self.title = Some((over.into(), name.into(), bad));
+        self.titles += 1;
+    }
+    pub fn hint(&mut self, h: Hint) {
+        let seen = self.hinted.entry(h).or_default();
+        if *seen < h.times() {
+            *seen += 1;
+            self.hint = Some((h, h.lasts()));
+        }
+    }
+    /// Com quem o jogador está muda a dica.
+    pub fn hint_for(&mut self, rudeus: Hint, mine: Hint) {
+        let h = if self.who == MINE && !self.coop {
+            mine
+        } else {
+            rudeus
+        };
+        self.hint(h);
+    }
+    pub fn drop_hint(&mut self, h: Hint) {
+        if self.hint.is_some_and(|x| x.0 == h) {
+            self.hint = None;
+        }
+    }
+    pub fn tell(&mut self, text: impl Into<String>) {
+        self.notice = Some((text.into(), 2.2));
+    }
+    pub fn sound(&mut self, name: &'static str, volume: f32) {
+        self.sounds.push((name, volume));
+    }
+    pub fn spawn(&mut self, f: impl Future<Output = ()> + Send + 'static) {
+        self.fresh.push(Box::pin(f));
+    }
+
+    // ---------- itens ----------
+    /// Coisa solta no chão ou baú. Devolve o item, para o roteiro esperar por ele.
+    pub fn place(
+        &mut self,
+        at: Vec2,
+        chest: bool,
+        goods: &[(Good, u32)],
+        secret: Option<&'static str>,
+    ) -> u32 {
+        let locked = chest && goods.is_empty();
+        let item = self.world.put(at, chest, locked);
+        self.loot.push(Loot {
+            item,
+            goods: goods.to_vec(),
+            secret,
+        });
+        item
+    }
+    fn take(&mut self, item: u32) {
+        let Some(k) = self.loot.iter().position(|l| l.item == item) else {
+            return;
+        };
+        let loot = self.loot.remove(k);
+        for (g, n) in loot.goods {
+            self.kit.gain(g, n);
+            self.found.push((g, n, 3.6));
+            match g {
+                Good::Part(_) => self.fresh_part = true,
+                Good::Rune(_) => self.fresh_rune = true,
+            }
+        }
+        self.sound("fragmento", 0.5);
+        self.sound("confirmar", 0.4);
+        if let Some(s) = loot.secret {
+            self.kit.secrets.insert(s.into());
+            self.sound("janela", 0.45);
+        }
+    }
+
+    // ---------- luta ----------
+    pub fn call(&mut self, wave: &[(Kind, usize)], posts: &[Vec2]) {
+        let mut n = 0;
+        for (kind, q) in wave {
+            let q = (*q as f32 * self.world.rigor.crowd).round() as usize;
+            for _ in 0..q {
+                self.world.arrivals.push(Arrival {
+                    t: n as f32 * 0.06,
+                    kind: *kind,
+                    at: posts[n % posts.len()],
+                });
+                n += 1;
+            }
+        }
+    }
+    /// Quem já está na sala, dormindo.
+    pub fn post(&mut self, g: &Guard, asleep: bool) {
+        let mut n = 0;
+        for (kind, q) in &g.groups {
+            let extra = *kind != Kind::Thrower;
+            let q = if extra {
+                (*q as f32 * self.world.rigor.crowd).round() as usize
+            } else {
+                *q
+            };
+            for _ in 0..q {
+                let r = if n < g.posts.len() { 0. } else { 0.9 };
+                let at = g.posts[n % g.posts.len()] + Vec2::from_angle(n as f32 * 2.4) * r;
+                let id = self.world.spawn(*kind, at);
+                let f = self.world.foe_mut(id).unwrap();
+                f.born = 0.;
+                f.asleep = asleep;
+                f.squad = Some(g.squad);
+                f.angle = std::f32::consts::PI;
+                n += 1;
+            }
+        }
+    }
+    pub fn squad(&self, c: char) -> usize {
+        self.world
+            .foes
+            .iter()
+            .filter(|f| f.squad == Some(c) && !f.dead)
+            .count()
+    }
+    pub fn awake(&self, c: char) -> bool {
+        self.world
+            .foes
+            .iter()
+            .any(|f| f.squad == Some(c) && !f.asleep)
+    }
+    pub fn won(&mut self) {
+        for h in &mut self.world.heroes {
+            h.hp = (h.hp + 35.).min(h.max);
+        }
+    }
+
+    fn fell(&mut self) {
+        if self.curtain.is_some() {
+            return;
+        }
+        self.kit.falls += 1;
+        if self.world.fleeing {
+            self.draw(Turn::Rewind, 0.25);
+        } else {
+            self.draw(Turn::Respawn, 0.4);
+        }
+    }
+
+    /// Fecha a cortina e faz a troca atrás dela.
+    pub fn draw(&mut self, turn: Turn, secs: f32) {
+        if self.curtain.is_none() {
+            self.curtain = Some(Curtain {
+                turn,
+                secs,
+                t: 0.,
+                done: false,
+            });
+        }
+    }
+
+    fn respawn(&mut self) {
+        let w = &mut self.world;
+        w.foes
+            .retain(|f| f.limb.is_some() || f.kind == Kind::Barrel);
+        w.arrivals.clear();
+        w.stones.clear();
+        w.notices.clear();
+        w.casts.clear();
+        let out: Vec<u32> = w
+            .machines
+            .iter()
+            .filter(|m| m.phase != Phase::Dormant)
+            .map(|m| m.id)
+            .collect();
+        for id in out {
+            w.recall(id, false);
+        }
+        w.restore(self.back.unwrap_or(self.start));
+        w.cues.clear();
+        self.waits = [0.; 4];
+        for g in self.guards.clone() {
+            self.world.foes.retain(|f| f.squad != Some(g.squad));
+            self.post(&g, false);
+        }
+        if let Some(f) = &mut self.fight {
+            f.at = 0;
+            self.last_wave = f.waves.len() == 1;
+            let (wave, posts) = (f.waves[0].clone(), f.posts.clone());
+            self.call(&wave, &posts);
+        }
+        if let Some(mut b) = self.world.boiler.take() {
+            if !b.over {
+                let at = self.world.land.mark('C');
+                b.reset(&mut self.world, at);
+            }
+            self.world.boiler = Some(b);
+        }
+    }
+
+    /// Avança a luta marcada. Devolve `true` quando ela acaba.
+    pub fn fought(&mut self) -> bool {
+        let Some(mut f) = self.fight.take() else {
+            return true;
+        };
+        let n = self.world.living() + self.world.arrivals.len();
+        if f.at + 1 < f.waves.len() {
+            if n <= 2 {
+                f.at += 1;
+                self.last_wave = f.at + 1 == f.waves.len();
+                self.call(&f.waves[f.at].clone(), &f.posts);
+            }
+            self.fight = Some(f);
+            return false;
+        }
+        if n > 0 {
+            self.fight = Some(f);
+            return false;
+        }
+        self.last_wave = false;
+        self.won();
+        true
+    }
+
+    // ---------- a dupla ----------
+    /// Com a Mine na carona, os cliques de quem dirige são dela.
+    pub fn rider_casts(&self) -> bool {
+        let ride = self.world.heroes[RUDEUS].ride;
+        ride.is_some() && self.world.heroes[MINE].ride == ride
+    }
+    pub fn cast(&mut self, i: usize, aim: Vec3, on: Option<Who>, alone: bool) -> bool {
+        let spell = self.spells[i].clone();
+        let h = &self.world.heroes[MINE];
+        if !spell.valid() || spell.roots.is_empty() || !h.able() || self.cast_wait > 0. {
+            return false;
+        }
+        if self.world.mana < spell.mana as f32 {
+            if !alone {
+                self.tell("Mine está sem mana");
+            }
+            return false;
+        }
+        self.world.mana -= spell.mana as f32;
+        self.cast_wait = 0.34;
+        self.cast_max = 0.34;
+        self.last_cast = Some(i);
+        self.world.conjure(&spell, aim, on, alone);
+        true
+    }
+
+    /// Máquina ao alcance da mão ou da mira.
+    pub fn car_near(&self, i: usize, far: f32) -> Option<u32> {
+        let h = &self.world.heroes[i];
+        let aim = self.orders.aim[i].map(|a| a.xz()).unwrap_or(h.at);
+        self.world
+            .machines
+            .iter()
+            .filter(|m| m.phase == Phase::Live && (m.ground - h.feet()).abs() < 1.2)
+            .map(|m| {
+                let hand = m.at.distance(h.at) - m.radius;
+                let mouse = m.at.distance(aim) - m.radius + 0.6;
+                (hand.min(mouse), m.id)
+            })
+            .filter(|m| m.0 < far)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|m| m.1)
+    }
+
+    fn ride(&mut self, i: usize) {
+        if self.world.fleeing {
+            return;
+        }
+        if self.world.heroes[i].ride.is_some() {
+            return self.world.dismount(i);
+        }
+        let near = self.car_near(i, 1.6).filter(|&id| {
+            let m = self.world.machine(id).unwrap();
+            m.at.distance(self.world.heroes[i].at) - m.radius <= 1.8
+        });
+        match near {
+            None => self.tell("Nenhuma máquina por perto"),
+            Some(id) if self.world.mount(i, id) => self.sound("metal", 0.3),
+            Some(_) => self.tell("Essa máquina não tem o seu banco"),
+        }
+    }
+
+    pub fn swap(&mut self) {
+        if self.world.fleeing || self.coop {
+            return;
+        }
+        let old = self.who;
+        self.world.heroes[old].walk = Vec2::ZERO;
+        self.world.heroes[old].guard = false;
+        self.who = 1 - old;
+        // Quem deixa de dirigir solta o volante, e o carro volta a caçar sozinho.
+        if let Some(id) = self.world.heroes[RUDEUS].ride
+            && let Some(m) = self.world.machine_mut(id)
+        {
+            m.command = (self.who == RUDEUS).then(Command::default);
+        }
+        self.mind.request = None;
+        self.ghost = None;
+        self.sound("runa", 0.25);
+    }
+
+    fn aim_ghost(&mut self, slot: usize, i: usize) {
+        let h = &self.world.heroes[i];
+        let aim = self.orders.aim[i].map_or(h.at + h.dir * 3., |a| a.xz());
+        let to = (aim - h.at).clamp_length_max(9.);
+        let angle = angle_of(if to.length() > 0.1 { to } else { h.dir }) + self.ghost_turn;
+        let (at, feet) = (h.at + to, h.feet());
+        let room = self.world.find_room(&self.kit.plans[slot], at, angle, feet);
+        let y = self.world.ground(at, 0.).y;
+        self.ghost = Some(Ghost {
+            slot,
+            at: room.map_or(at, |r| r.0),
+            y: room.map_or(y, |r| r.1),
+            angle,
+            fits: room.is_some(),
+        });
+    }
+
+    /// Trata só o que a mão faz com o fantasma. Roda a cada quadro, para ele seguir
+    /// a mira mesmo com o mundo em câmera lenta.
+    pub fn handle_ghost(&mut self) {
+        let o = self.orders;
+        if self.ghost.is_none() && o.hold.is_none() || self.curtain.is_some() {
+            return;
+        }
+        self.summon(&o);
+        let o = &mut self.orders;
+        o.hold = None;
+        o.release = false;
+        o.cancel = false;
+        o.spin = false;
+    }
+
+    fn summon(&mut self, o: &Orders) {
+        // Quem chama é o Rudeus, mesmo com o jogador na Mine.
+        let by = if self.coop { RUDEUS } else { self.who };
+        let ready = self.kit.bench
+            && !self.scene
+            && !self.world.fleeing
+            && self.world.heroes[RUDEUS].able()
+            && self.world.heroes[RUDEUS].ride.is_none();
+        if !ready {
+            self.ghost = None;
+            return;
+        }
+        if let Some(slot) = o.hold {
+            if !self.kit.plans[slot].ready() {
+                return;
+            }
+            if self.waits[slot] > 0. {
+                let name = self.kit.plans[slot].name();
+                let left = self.waits[slot].ceil();
+                return self.tell(format!("{name} volta em {left} s"));
+            }
+            self.ghost_turn = 0.;
+            self.aim_ghost(slot, by);
+        }
+        let Some(ghost) = self.ghost else { return };
+        if o.spin {
+            self.ghost_turn += std::f32::consts::FRAC_PI_4;
+        }
+        if o.cancel {
+            self.ghost = None;
+            return;
+        }
+        self.aim_ghost(ghost.slot, by);
+        if !o.release {
+            return;
+        }
+        let g = self.ghost.take().unwrap();
+        let feet = self.world.heroes[by].feet();
+        let plan = self.kit.plans[g.slot].clone();
+        match self.world.summon(&plan, g.at, g.angle, Some(g.slot), feet) {
+            Ok(_) => {
+                self.rest(g.slot, 4.);
+                self.waits[g.slot] = 4.;
+            }
+            Err(e) => self.tell(e),
+        }
+    }
+
+    /// Quanto mais quebrada, mais tempo de oficina.
+    fn rest(&mut self, slot: usize, secs: f32) {
+        self.waits[slot] = self.waits[slot].max(secs);
+        self.wait_max[slot] = self.waits[slot].max(1.);
+    }
+
+    fn act(&mut self, dt: f32) {
+        let o = self.orders;
+        self.cast_wait = (self.cast_wait - dt).max(0.);
+        for w in &mut self.waits {
+            *w = (*w - dt).max(0.);
+        }
+        if self.scene {
+            for h in &mut self.world.heroes {
+                h.walk = Vec2::ZERO;
+                h.guard = false;
+            }
+            self.drive(Vec2::ZERO);
+            return;
+        }
+        if o.swap {
+            self.swap();
+        }
+        let mine_too = self.coop || self.world.fleeing || self.rider_casts();
+        let (coop, who) = (self.coop, self.who);
+        let held = move |i: usize| coop || who == i;
+        for i in 0..2 {
+            let h = &mut self.world.heroes[i];
+            if held(i) {
+                h.walk = if h.able() && h.ride.is_none() {
+                    o.walk[i]
+                } else {
+                    Vec2::ZERO
+                };
+            }
+            if let Some(a) = o.aim[i].filter(|_| held(i) || i == MINE && mine_too) {
+                let to = a.xz() - h.at;
+                if to.length() > 0.3 && !(i == RUDEUS && h.ride.is_some()) {
+                    h.dir = to.normalize();
+                }
+            }
+            if held(i) && o.dodge[i] {
+                self.world.dodge(i);
+            }
+            if held(i) && o.mount[i] {
+                self.ride(i);
+            }
+            if held(i) && (o.heal[i] || o.heal_ally[i]) {
+                self.world.heal(i, o.heal_ally[i]);
+            }
+        }
+        if held(RUDEUS) {
+            let h = &mut self.world.heroes[RUDEUS];
+            h.guard =
+                o.guard && self.ghost.is_none() && h.dash <= 0. && h.able() && h.ride.is_none();
+            if o.hammer && !o.guard && self.ghost.is_none() {
+                self.world.hammer(RUDEUS);
+            }
+            let way = if self.world.fleeing {
+                // Na fuga o carro sempre avança. Só se escolhe a faixa.
+                Vec2::new(o.walk[RUDEUS].x.clamp(-1., 1.) * 0.95, -1.)
+            } else {
+                o.walk[RUDEUS]
+            };
+            self.drive(way);
+        }
+        let ahead = |world: &World, i: usize| {
+            let h = &world.heroes[i];
+            let far = h.at + h.dir * 5.;
+            Vec3::new(far.x, h.feet(), far.y)
+        };
+        if held(MINE) || mine_too {
+            let i = if held(MINE) { MINE } else { RUDEUS };
+            let (aim, on) = (o.aim[i].unwrap_or_else(|| ahead(&self.world, i)), o.on[i]);
+            if let Some(slot) = (0..4).find(|&k| o.cast[k]) {
+                self.cast(slot, aim, on, false);
+            }
+        }
+        if held(RUDEUS)
+            && !self.coop
+            && let Some(slot) = (0..4).find(|&k| o.ask[k])
+        {
+            let aim = o.aim[RUDEUS].unwrap_or_else(|| ahead(&self.world, RUDEUS));
+            if self.world.heroes[MINE].ride.is_some() {
+                self.cast(slot, aim, o.on[RUDEUS], false);
+            } else {
+                self.ask(slot, aim, o.on[RUDEUS], o.own);
+            }
+        }
+        self.summon(&o);
+        if o.recall && self.kit.bench && !self.world.fleeing {
+            let by = if self.coop { RUDEUS } else { self.who };
+            let own = self.world.heroes[by].ride.or_else(|| self.car_near(by, 3.));
+            if let Some(id) = own
+                && self.world.machine(id).is_some_and(|m| m.panic <= 0.)
+            {
+                self.world.recall(id, false);
+            }
+        }
+    }
+
+    fn drive(&mut self, dir: Vec2) {
+        let aim = self.orders.aim[RUDEUS].map(|a| a.xz());
+        if let Some(id) = self.world.heroes[RUDEUS].ride
+            && let Some(m) = self.world.machine_mut(id)
+            && let Some(c) = &mut m.command
+        {
+            *c = Command {
+                dir,
+                fire: false,
+                aim,
+            };
+        }
+    }
+
+    // ---------- passo ----------
+    /// Um passo de 1/60 de segundo.
+    pub fn tick(&mut self) {
+        let dt = TICK;
+        self.time += dt;
+        self.kit.seconds += dt;
+        self.shake = (self.shake - dt * 2.4).max(0.);
+        if self.curtain(dt) {
+            return;
+        }
+        self.act(dt);
+        self.think(dt);
+        self.world.step(dt);
+        self.talk(dt);
+        self.listen();
+        self.watch(dt);
+        // Botão que se aperta vale por um passo só. O que se segura continua.
+        let o = &mut self.orders;
+        o.dodge = [false; 2];
+        o.mount = [false; 2];
+        o.ask = [false; 4];
+        o.heal = [false; 2];
+        o.heal_ally = [false; 2];
+        o.hold = None;
+        o.release = false;
+        o.cancel = false;
+        o.spin = false;
+        o.recall = false;
+        o.swap = false;
+        for f in &mut self.found {
+            f.2 -= dt;
+        }
+        self.found.retain(|f| f.2 > 0.);
+        if let Some(h) = &mut self.hint {
+            h.1 -= dt;
+            if h.1 <= 0. {
+                self.hint = None;
+            }
+        }
+        if let Some(n) = &mut self.notice {
+            n.1 -= dt;
+            if n.1 <= 0. {
+                self.notice = None;
+            }
+        }
+    }
+
+    /// Passo da cortina. Devolve `true` enquanto o mundo fica parado.
+    fn curtain(&mut self, dt: f32) -> bool {
+        let Some(c) = &mut self.curtain else {
+            return false;
+        };
+        c.t += dt;
+        if c.t < c.secs {
+            return !c.done;
+        }
+        if c.done {
+            self.curtain = None;
+            return false;
+        }
+        (c.done, c.t) = (true, 0.);
+        match c.turn {
+            Turn::Enter(n) => self.enter(n),
+            Turn::Respawn => self.respawn(),
+            Turn::Rewind => self.rewind = true,
+            Turn::Restart => self.restart(),
+            Turn::End => self.ended = true,
+        }
+        true
+    }
+
+    /// Lê o que aconteceu no mundo e que muda o jogo, não só a tela.
+    fn listen(&mut self) {
+        for cue in std::mem::take(&mut self.world.cues) {
+            match &cue {
+                Cue::Recall {
+                    slot: Some(s),
+                    swap: false,
+                    health,
+                    ..
+                } => self.rest(*s, 1.2 + 9. * (1. - health)),
+                Cue::MachineLost { slot, name, fell } => {
+                    if let Some(s) = slot.filter(|_| !self.world.fleeing) {
+                        self.rest(s, 10.);
+                    }
+                    let how = if *fell {
+                        "O buraco levou"
+                    } else {
+                        "Você perdeu"
+                    };
+                    self.tell(format!("{how} {name}. Refazer leva 10 s"));
+                }
+                Cue::Picked(item, _) => self.take(*item),
+                Cue::Boom { r, .. } => self.shake = self.shake.max((r * 0.22).min(0.8)),
+                Cue::Stomp(_, r) => self.shake = self.shake.max((r * 0.3).min(0.7)),
+                Cue::HeroHurt(..) => self.shake = self.shake.max(0.35),
+                Cue::BossDown(_) => self.shake = 1.,
+                Cue::PartLost(..) => {
+                    self.shake = 0.8;
+                    self.freeze = 0.09;
+                }
+                Cue::Shatter(_) => self.freeze = self.freeze.max(0.03),
+                _ => {}
+            }
+            self.cues.push(cue);
+        }
+    }
+
+    /// Porta, queda da dupla e música da luta.
+    fn watch(&mut self, dt: f32) {
+        let down = self.world.heroes.iter().all(|h| h.down > 0.);
+        self.lost = if down { self.lost + dt } else { 0. };
+        if self.lost > 1.4 {
+            self.lost = 0.;
+            self.show_title("", "A dupla caiu", true);
+            self.fell();
+        }
+        if self
+            .world
+            .boiler
+            .as_ref()
+            .is_some_and(|b| b.chase.is_some_and(|c| c.caught))
+        {
+            self.fell();
+        }
+        if self.curtain.is_none() && !self.world.fleeing && self.at_door() {
+            let next = if self.last_room {
+                Turn::End
+            } else {
+                Turn::Enter(self.room + 1)
+            };
+            self.draw(next, if self.last_room { 0.8 } else { 0.45 });
+        }
+        if self.world.boiler.is_none() && !self.world.fleeing {
+            self.music = Some(if self.world.fighting() {
+                "combate"
+            } else {
+                "aventura"
+            });
+        }
+    }
+
+    /// Meio do arco de saída, em passos.
+    pub fn door(&self) -> Vec2 {
+        let x = self.props.iter().find_map(|p| match p {
+            Prop::Arch(x, _) => Some(*x),
+            _ => None,
+        });
+        (Vec2::new(x.unwrap_or(0.), 1.) + MARGIN as f32) * CELL
+    }
+
+    fn at_door(&self) -> bool {
+        let i = if self.coop { RUDEUS } else { self.who };
+        let h = &self.world.heroes[i];
+        let ride = h.ride.and_then(|id| self.world.machine(id));
+        let (at, r) = ride.map_or((h.at, 0.), |m| (m.at, m.radius * 0.7));
+        let door = self.door();
+        let there = at.y < door.y + CELL + r && (at.x - door.x).abs() < 4. * CELL + r;
+        let both = self.rider_casts();
+        there && h.sinking <= 0. && (!self.together || both)
+    }
+
+    /// Projeto que tem os dois bancos e rodas, para a fuga.
+    pub fn duo_plan(&self) -> (usize, Plan) {
+        let slot = self
+            .kit
+            .plans
+            .iter()
+            .position(|p| p.count(Part::Driver) > 0 && p.count(Part::Rider) > 0 && p.wheels() > 1)
+            .unwrap_or(0);
+        (slot, self.kit.plans[slot].clone())
+    }
+}
+
+/// Uma partida com o roteiro rodando junto.
+pub struct Session {
+    pub game: Shared,
+    tasks: Vec<Task>,
+    serial: u32,
+}
+
+impl Session {
+    pub fn new(kit: Kit, coop: bool) -> Self {
+        Self {
+            game: Arc::new(Mutex::new(Game::new(kit, coop))),
+            tasks: vec![],
+            serial: 0,
+        }
+    }
+
+    pub fn tick(&mut self) {
+        let start = {
+            let mut g = self.game.lock().unwrap();
+            if self.serial != g.serial {
+                self.serial = g.serial;
+                self.tasks.clear();
+                Some(g.room)
+            } else {
+                g.tick();
+                None
+            }
+        };
+        if let Some(room) = start {
+            let cx = Cx(self.game.clone());
+            self.tasks.push(super::script::room(cx, room));
+        }
+        // Atrás da cortina o roteiro espera.
+        let closed = {
+            let g = self.game.lock().unwrap();
+            g.curtain.is_some_and(|c| !c.done)
+        };
+        if closed {
+            return;
+        }
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut live = std::mem::take(&mut self.tasks);
+        live.retain_mut(|t| t.as_mut().poll(&mut cx).is_pending());
+        live.append(&mut self.game.lock().unwrap().fresh);
+        self.tasks = live;
+    }
+}
+
+/// O que o roteiro usa para mexer na partida e esperar por ela.
+#[derive(Clone)]
+pub struct Cx(pub Shared);
+
+impl Cx {
+    pub fn with<R>(&self, f: impl FnOnce(&mut Game) -> R) -> R {
+        f(&mut self.0.lock().unwrap())
+    }
+    /// Espera a condição valer. Olha uma vez por passo.
+    pub fn until<F: FnMut(&mut Game) -> bool + Send + Unpin>(&self, f: F) -> Until<F> {
+        Until {
+            game: self.0.clone(),
+            f,
+            fresh: true,
+        }
+    }
+    pub async fn secs(&self, s: f32) {
+        let from = self.with(|g| g.time);
+        self.until(move |g| g.time - from >= s).await;
+    }
+    pub async fn frame(&self) {
+        self.until(|_| true).await;
+    }
+    /// Roda junto com o resto.
+    pub fn along<F>(&self, f: impl FnOnce(Self) -> F)
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let task = f(self.clone());
+        self.with(|g| g.spawn(task));
+    }
+    pub fn say(&self, id: &str, lines: &[&'static str]) {
+        self.with(|g| g.say(id, lines));
+    }
+    pub fn shout(&self, id: &str, lines: &[&'static str]) {
+        self.with(|g| g.shout(id, lines));
+    }
+    pub fn mark(&self, c: char) -> Vec2 {
+        self.with(|g| g.world.land.mark(c))
+    }
+
+    /// Conversa que vai ficando mais clara se a dupla demora. Só conta o tempo em
+    /// silêncio e sem luta, e para assim que `done` valer.
+    pub async fn clue(
+        &self,
+        id: &str,
+        done: impl Fn(&mut Game) -> bool + Send + Sync + Copy + Unpin,
+        steps: &[(f32, &[&'static str])],
+    ) {
+        for (k, (secs, lines)) in steps.iter().enumerate() {
+            let (secs, mut t) = (*secs, 0.);
+            self.until(move |g| {
+                if g.quiet() && g.world.living() == 0 {
+                    t += TICK;
+                }
+                done(g) || t >= secs
+            })
+            .await;
+            if self.with(done) {
+                return;
+            }
+            self.say(&format!("{id}-{k}"), lines);
+        }
+    }
+
+    /// Luta em levas. A próxima entra quando sobram dois.
+    pub async fn fight(&self, waves: &[&[(Kind, usize)]], marks: &str) {
+        self.with(|g| {
+            let posts: Vec<Vec2> = marks
+                .chars()
+                .flat_map(|c| g.world.land.all(c).to_vec())
+                .collect();
+            let waves: Vec<Vec<_>> = waves.iter().map(|w| w.to_vec()).collect();
+            g.last_wave = waves.len() == 1;
+            g.call(&waves[0].clone(), &posts);
+            g.fight = Some(Fight {
+                waves,
+                posts,
+                at: 0,
+            });
+        });
+        self.until(|g| g.fought()).await;
+    }
+
+    /// Turma que já está na sala, dormindo.
+    pub fn guard(&self, squad: char, groups: &[(Kind, usize)], marks: &str) {
+        let guard = self.with(|g| {
+            let posts = marks
+                .chars()
+                .flat_map(|c| g.world.land.all(c).to_vec())
+                .collect();
+            let guard = Guard {
+                squad,
+                groups: groups.to_vec(),
+                posts,
+            };
+            g.post(&guard, true);
+            g.guards.push(guard.clone());
+            guard
+        });
+        self.along(|cx| async move {
+            let c = guard.squad;
+            cx.until(move |g| g.squad(c) == 0 && g.curtain.is_none())
+                .await;
+            cx.with(|g| g.guards.retain(|x| x.squad != c));
+        });
+    }
+
+    pub async fn taken(&self, item: u32) {
+        self.until(move |g| !g.world.lies(item)).await;
+    }
+}
+
+pub struct Until<F> {
+    game: Shared,
+    f: F,
+    fresh: bool,
+}
+
+impl<F: FnMut(&mut Game) -> bool + Unpin> Future for Until<F> {
+    type Output = ();
+    fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> {
+        // Toda espera dura pelo menos um passo, como no protótipo.
+        if std::mem::take(&mut self.fresh) {
+            return Poll::Pending;
+        }
+        let me = &mut *self;
+        let done = (me.f)(&mut me.game.lock().unwrap());
+        if done { Poll::Ready(()) } else { Poll::Pending }
+    }
+}

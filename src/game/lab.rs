@@ -108,7 +108,11 @@ impl Plugin for LabPlugin {
             .add_systems(PreStartup, window)
             // Depois de `quality`, que troca as câmeras em PostUpdate.
             .add_systems(Last, (retarget, advance).chain());
-        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+        // Com `CRISTAIS_LAB_LIVRE=1` os quadros não esperam a placa de vídeo, como
+        // no jogo aberto numa janela: é a medida certa para o `bench`.
+        if std::env::var_os("CRISTAIS_LAB_LIVRE").is_none()
+            && let Some(render) = app.get_sub_app_mut(RenderApp)
+        {
             render.add_systems(
                 Render,
                 (|device: Res<RenderDevice>| {
@@ -208,6 +212,13 @@ fn advance(world: &mut World) {
                     1. / 30.,
                 )));
             }
+            // ritmo <n>: cada quadro vale 1/n de segundo. Sem número, volta ao normal.
+            "ritmo" => {
+                world.insert_resource(match arg.parse::<f64>() {
+                    Ok(n) => TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1. / n)),
+                    Err(_) => TimeUpdateStrategy::Automatic,
+                });
+            }
             // comporta <quadros>: seca o canal depois dessa espera, para cair no
             // meio de um filme.
             "comporta" => script.sluice = Some(arg.parse().unwrap_or(0)),
@@ -220,9 +231,9 @@ fn advance(world: &mut World) {
                 script.wait = 8;
             }
             // mine <ordem>: dirige o protótipo da Mine (CRISTAIS_MINE=1). As ordens
-            // estão em `visuals::mine::Stage::order`.
+            // estão em `visuals::mine::demo::Stage::order`.
             "mine" => world
-                .resource_mut::<super::visuals::mine::Stage>()
+                .resource_mut::<super::visuals::mine::demo::Stage>()
                 .order(arg),
             // elenco <ordem>: dirige a vitrine dos bonecos (CRISTAIS_ELENCO=1). As
             // ordens estão em `visuals::cast::Cast::order`.
@@ -293,6 +304,31 @@ fn advance(world: &mut World) {
                 script.wait = 5;
                 script.steps.push_front(format!("room {arg}"));
             }
+            // prologo <sala 1..6> [leve|normal|dificil] [robo]: abre o prólogo ali,
+            // com o que a dupla teria. O robô joga no lugar de quem joga.
+            "prologo" => {
+                use super::prologue::{
+                    kit::{Kit, Level},
+                    view::Opening,
+                };
+                let mut words = arg.split_whitespace();
+                let room: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1);
+                let words: Vec<&str> = words.collect();
+                let level = match () {
+                    () if words.contains(&"leve") => Level::Easy,
+                    () if words.contains(&"dificil") => Level::Hard,
+                    () => Level::Normal,
+                };
+                world.insert_resource(Opening {
+                    kit: Some(Kit::arriving(room.saturating_sub(1), level)),
+                    coop: words.contains(&"dupla"),
+                    robot: words.contains(&"robo"),
+                });
+                world
+                    .resource_mut::<NextState<GameState>>()
+                    .set(GameState::Prologue);
+                script.wait = 5;
+            }
             // cristais <n>: quantos setores já foram vencidos.
             "cristais" => {
                 let n: usize = arg.parse().unwrap_or(0);
@@ -329,6 +365,13 @@ fn advance(world: &mut World) {
                 world
                     .resource_mut::<super::heroes::companion_ai::Autopilot>()
                     .0 = true;
+            }
+            // filma <ordem>: no prólogo, para a câmera de perto e os atos da Caldeira.
+            // As ordens estão em `prologue::view::Stage::film`.
+            "filma" => {
+                if let Some(mut stage) = world.get_resource_mut::<super::prologue::view::Stage>() {
+                    stage.film(arg);
+                }
             }
             // tecla <nome>: um toque curto, como o de quem joga.
             "tecla" => {
@@ -406,6 +449,14 @@ fn hold(world: &mut World, script: &mut Script, name: &str) {
         "k" => KeyK,
         "m" => KeyM,
         "x" => KeyX,
+        "z" => KeyZ,
+        "c" => KeyC,
+        "v" => KeyV,
+        "h" => KeyH,
+        "q" => KeyQ,
+        "r" => KeyR,
+        "t" => KeyT,
+        "u" => KeyU,
         "w" => KeyW,
         "a" => KeyA,
         "s" => KeyS,

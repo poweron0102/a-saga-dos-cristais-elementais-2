@@ -4,6 +4,7 @@ import bevy_pbr::{
     render::{
         forward_io::{Vertex, decompress_vertex},
         mesh_functions,
+        skinning,
         mesh_view_bindings as view_bindings,
         view_transformations::position_world_to_clip,
     },
@@ -19,6 +20,9 @@ struct Ink {
 @vertex
 fn vertex(raw: Vertex) -> @builtin(position) vec4<f32> {
     let v = decompress_vertex(raw, raw.instance_index);
+@if(SKINNED)
+    let world_from_local = skinning::skin_model(v.joint_indices, v.joint_weights, raw.instance_index);
+@else
     let world_from_local = mesh_functions::get_world_from_local(raw.instance_index);
     let world = mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(v.position, 1.0)).xyz;
     let ahead = -view_bindings::view.world_from_view[2].xyz;
