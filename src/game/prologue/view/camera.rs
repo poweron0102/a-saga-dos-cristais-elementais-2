@@ -171,6 +171,7 @@ pub fn follow(
     *camera.1 = Projection::Perspective(PerspectiveProjection {
         fov: FOV,
         near: 1.,
+        aspect_ratio: aspect,
         ..default()
     });
     canvas.right = look * Vec3::X;

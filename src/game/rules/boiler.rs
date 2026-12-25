@@ -355,12 +355,13 @@ impl Boiler {
                 Crossing::Roots
             };
             if w.land.cells[i].tile == Tile::River {
-                w.land.cells[i].over = Some(Over {
+                let over = Over {
                     kind,
                     left: self.lasts,
                     born: w.time,
                     strain: 0.,
-                });
+                };
+                w.land.lay(i, over);
             }
         }
         w.land.changed();
@@ -860,7 +861,7 @@ impl Boiler {
         };
         let mut best = None;
         let mut least = f32::INFINITY;
-        for i in 0..w.land.cells.len() {
+        for i in w.around(self.at, REACH) {
             let (a, b) = w.land.column(i);
             let deep = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)];
             if !deep.iter().all(|(x, y)| wet(a + x, b + y)) {
@@ -1089,7 +1090,11 @@ impl Boiler {
 
     /// Nada na pista segura a Caldeira.
     fn trample(&self, w: &mut World) {
-        for i in 0..w.land.cells.len() {
+        let row = |y: f32| (y / CELL).floor().clamp(0., w.land.h as f32) as usize;
+        let wide = w.land.w as usize;
+        let cells =
+            row(self.at.y - 3.) * wide..((row(self.at.y) + 1) * wide).min(w.land.cells.len());
+        for i in cells {
             let z = w.land.spot(i).y;
             if !(self.at.y - 3. ..self.at.y).contains(&z) {
                 continue;

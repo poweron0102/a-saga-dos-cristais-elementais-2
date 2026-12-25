@@ -336,8 +336,7 @@ impl World {
             .flat_map(|m| m.blocks.iter().map(|b| (b.at, 0.6)))
             .collect();
         let barrels = self
-            .foes
-            .iter()
+            .around_us()
             .filter(|f| f.kind == Kind::Barrel && !f.dead);
         taken.extend(barrels.map(|f| (f.at, f.r + 0.2)));
         self.land.route(h.at, h.ground, to, y, |p| {
@@ -397,16 +396,12 @@ impl World {
             Some(m) => (m.at, m.ground, m.radius),
             None => (self.heroes[i].at, self.heroes[i].ground - 1., 0.4),
         };
-        let spot = (0..self.land.cells.len())
-            .filter(|&k| self.land.firm(k) && !self.land.solid(k))
-            .map(|k| {
-                let c = &self.land.cells[k];
-                let d = self.land.spot(k).distance(from);
-                (k, d + (c.top - level).abs() * 3., d)
-            })
-            .filter(|(_, _, d)| *d > radius * 0.8)
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((k, ..)) = spot {
+        let land = &self.land;
+        let spot = land.nearest(from, |k, d| {
+            let ok = land.firm(k) && !land.solid(k) && d > radius * 0.8;
+            ok.then(|| d + (land.cells[k].top - level).abs() * 3.)
+        });
+        if let Some(k) = spot {
             let (at, ground) = (self.land.spot(k), self.land.cells[k].top);
             self.heroes[i].place(at, ground);
         }

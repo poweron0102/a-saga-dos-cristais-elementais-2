@@ -5,6 +5,9 @@ use foe::Again;
 use parts::{CORE, FRONT, Plan, SIDES};
 use spell::Form;
 
+/// De quão longe uma máquina sem piloto vê um inimigo.
+pub(super) const SIGHT: f32 = 15.;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     /// As peças se juntam no ar.
@@ -689,7 +692,7 @@ impl World {
             .iter()
             .filter(|f| f.fights() && f.ready())
             .map(|f| (f.at.distance(at), f.at))
-            .filter(|f| f.0 < 15.)
+            .filter(|f| f.0 < SIGHT)
             .min_by(|a, b| a.0.total_cmp(&b.0));
         let (goal, stop) = match near {
             Some((_, p)) if self.land.straight(at, feet, p, CURB, false) => (p, 0.),
@@ -944,7 +947,7 @@ impl World {
             return true;
         };
         let (mass, effect) = (m.mass, m.effect);
-        let Some(k) = self.foes.iter().position(|f| f.id == q && !f.dead) else {
+        let Some(k) = self.foe_index(q).filter(|&k| !self.foes[k].dead) else {
             return false;
         };
         let f = &self.foes[k];

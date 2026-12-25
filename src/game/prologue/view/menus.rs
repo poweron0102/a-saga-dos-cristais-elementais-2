@@ -249,7 +249,7 @@ fn pause(
         let (top, root) = sheet(&mut ui, 14);
         ui.veil(root, 0.84);
         ui.label(root, 440., 92., "Jogo pausado", 42., CREAM);
-        let name = crate::game::prologue::rooms::room(g.room).name;
+        let name = crate::game::prologue::rooms::name(g.room);
         ui.label(root, 442., 146., name, 17., MINT);
         for (i, name) in PAUSE.into_iter().enumerate() {
             let y = 194. + i as f32 * 62.;

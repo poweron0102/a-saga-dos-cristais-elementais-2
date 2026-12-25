@@ -569,7 +569,7 @@ impl World {
 
     /// Altura do corpo. Devolve se está no ar, ou `None` se morreu.
     fn fall_foe(&mut self, id: u32, dt: f32) -> Option<bool> {
-        let k = self.foes.iter().position(|f| f.id == id && !f.dead)?;
+        let k = self.foe_index(id).filter(|&k| !self.foes[k].dead)?;
         let f = &mut self.foes[k];
         let cell = self.land.find(f.at);
         let firm = cell.is_some_and(|i| {
@@ -660,7 +660,7 @@ impl World {
             f.vel -= side * f.vel.dot(side) * 1.35;
             to += side * (at - to).dot(side);
         }
-        let k = self.foes.iter().position(|f| f.id == id).unwrap();
+        let k = self.foe_index(id).unwrap();
         let f = &mut self.foes[k];
         f.at = to;
         f.settle(&self.land);
@@ -701,12 +701,10 @@ impl World {
         if self.land.find(at).is_some_and(|i| !self.land.solid(i)) {
             return;
         }
-        let out = (0..self.land.cells.len())
-            .filter(|&i| self.land.firm(i) && !self.land.solid(i))
-            .map(|i| self.land.spot(i))
-            .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
-        if let Some(p) = out {
-            let k = self.foes.iter().position(|f| f.id == id).unwrap();
+        let free = |i, d| (self.land.firm(i) && !self.land.solid(i)).then_some(d);
+        if let Some(i) = self.land.nearest(at, free) {
+            let p = self.land.spot(i);
+            let k = self.foe_index(id).unwrap();
             let f = &mut self.foes[k];
             f.at += (p - at) * 0.3;
             f.settle(&self.land);
@@ -764,7 +762,7 @@ impl World {
     }
 
     fn think(&mut self, id: u32, dt: f32) {
-        let k = self.foes.iter().position(|f| f.id == id).unwrap();
+        let k = self.foe_index(id).unwrap();
         if self.foes[k].asleep {
             return self.stir(k);
         }
@@ -890,8 +888,11 @@ impl World {
     /// Inimigo contra inimigo: separa, e quem vem voando derruba os outros.
     pub(super) fn collide(&mut self) {
         let now = self.time;
-        for i in 0..self.foes.len() {
-            for j in i + 1..self.foes.len() {
+        let near: Vec<usize> = (0..self.foes.len())
+            .filter(|&k| self.zone.contains(self.foes[k].at))
+            .collect();
+        for (n, &i) in near.iter().enumerate() {
+            for &j in &near[n + 1..] {
                 let (a, b) = (&self.foes[i], &self.foes[j]);
                 if a.dead || b.dead || a.limb.is_some() || b.limb.is_some() {
                     continue;

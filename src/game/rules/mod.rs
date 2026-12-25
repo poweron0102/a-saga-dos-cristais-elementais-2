@@ -407,9 +407,11 @@ pub struct World {
     pub(super) echoes: Vec<(f32, Arc<Node>, cast::Origin)>,
     later: Vec<(f32, Later)>,
     /// Distância até a dupla e as máquinas, para os inimigos.
-    prey: Vec<f32>,
+    prey: Field,
     /// Distância até os inimigos, por onde uma máquina passa.
-    hunt: Vec<f32>,
+    hunt: Field,
+    /// O pedaço do mapa que está andando, em passos. Ver [`REACH`].
+    zone: Rect,
     replan: f32,
     ids: u32,
     pub(super) spells: u32,
@@ -447,13 +449,15 @@ impl World {
             rng: Rng::new(0x5eed_1234),
             echoes: vec![],
             later: vec![],
-            prey: vec![],
-            hunt: vec![],
+            prey: default(),
+            hunt: default(),
+            zone: default(),
             replan: 0.,
             ids: 0,
             spells: 0,
             land,
         };
+        world.zone = world.surround();
         for at in world.land.all('E').to_vec() {
             let id = world.spawn(Kind::Barrel, at);
             world.foe_mut(id).unwrap().born = 0.;
@@ -482,11 +486,27 @@ impl World {
     }
 
     // ---------- achar gente ----------
+    /// Lugar do inimigo na lista. Ela só cresce pelo fim e os números só sobem,
+    /// então está sempre em ordem.
+    pub(super) fn foe_index(&self, id: u32) -> Option<usize> {
+        self.foes.binary_search_by_key(&id, |f| f.id).ok()
+    }
     pub fn foe(&self, id: u32) -> Option<&Foe> {
-        self.foes.iter().find(|f| f.id == id)
+        self.foe_index(id).map(|k| &self.foes[k])
     }
     pub fn foe_mut(&mut self, id: u32) -> Option<&mut Foe> {
-        self.foes.iter_mut().find(|f| f.id == id)
+        self.foe_index(id).map(|k| &mut self.foes[k])
+    }
+    fn surround(&self) -> Rect {
+        let [a, b] = &self.heroes;
+        Rect::from_corners(a.at, b.at).inflate(REACH)
+    }
+    /// Inimigos perto da dupla, que são os que andam e aparecem. As partes do chefe
+    /// vão sempre junto com ele.
+    pub fn around_us(&self) -> impl Iterator<Item = &Foe> {
+        self.foes
+            .iter()
+            .filter(|f| f.limb.is_some() || self.zone.contains(f.at))
     }
     pub fn machine(&self, id: u32) -> Option<&Machine> {
         self.machines.iter().find(|m| m.id == id)
@@ -499,7 +519,7 @@ impl World {
         self.foes.iter().filter(|f| f.fights()).count()
     }
     pub fn fighting(&self) -> bool {
-        self.living() + self.arrivals.len() > 0
+        !self.arrivals.is_empty() || self.around_us().any(|f| f.fights())
     }
     pub fn near(&self, p: Vec2, r: f32) -> bool {
         self.heroes
@@ -629,7 +649,9 @@ impl World {
             self.cues.push(Cue::Creak(at));
         }
         over.strain += dt / 0.45;
-        if over.strain >= 1. {
+        let gone = over.strain >= 1.;
+        self.land.wake(i);
+        if gone {
             self.land.cells[i].over = None;
             self.land.changed();
             self.cue(Cue::Collapse(at));
@@ -815,6 +837,7 @@ impl World {
     // ---------- passo ----------
     pub fn step(&mut self, dt: f32) {
         self.time += dt;
+        self.zone = self.surround();
         self.mana = (self.mana + dt * 15.).min(100.);
         self.replan(dt);
         self.foes.retain(|f| !f.dead);
@@ -823,7 +846,7 @@ impl World {
         for i in 0..2 {
             self.step_hero(i, dt);
         }
-        for id in self.foes.iter().map(|f| f.id).collect::<Vec<_>>() {
+        for id in self.around_us().map(|f| f.id).collect::<Vec<_>>() {
             self.step_foe(id, dt);
         }
         self.press_plate();
@@ -912,8 +935,20 @@ impl World {
             .filter(|h| h.down <= 0. && h.ride.is_none())
             .map(|h| (h.at, h.feet()))
             .chain(self.machines.iter().map(|m| (m.at, m.ground)));
-        self.prey = land.field(prey, on_foot, STEP, false);
-        if self.machines.iter().any(|m| m.wheels > 0) {
+        self.prey = land.field(land.area(self.zone), prey, on_foot, STEP, false);
+        // Só a máquina sem piloto com inimigo por perto segue este mapa.
+        let hunters = self.machines.iter().filter(|m| {
+            m.wheels > 0
+                && m.command.is_none()
+                && self
+                    .foes
+                    .iter()
+                    .any(|f| f.fights() && f.at.distance(m.at) < machine::SIGHT + 1.)
+        });
+        let round = hunters
+            .map(|m| Rect::from_center_half_size(m.at, Vec2::splat(REACH * 0.6)))
+            .reduce(|a, b| a.union(b));
+        if let Some(round) = round {
             // Uma máquina precisa de um bloco livre para cada lado.
             let wide = |i: usize| {
                 let (a, b) = land.column(i);
@@ -924,7 +959,7 @@ impl World {
                 .iter()
                 .filter(|f| f.fights())
                 .map(|f| (f.at, f.feet()));
-            self.hunt = land.field(targets, wide, CURB, false);
+            self.hunt = land.field(land.area(round), targets, wide, CURB, false);
         }
     }
 

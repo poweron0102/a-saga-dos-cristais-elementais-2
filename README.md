@@ -127,6 +127,7 @@ cargo build --release
 - **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Com `CRISTAIS_LAB_LIVRE=1`, os quadros não esperam a placa de vídeo, e o `bench` mede como no jogo aberto. Ele nunca lê nem grava `save/`.
 - **Prólogo no laboratório.** `prologo <sala 1 a 6> [leve|normal|dificil] [robo] [dupla]` abre direto numa sala, com o robô jogando se quiser. `filma perto caldeira 11` e `filma fogo|beber|vapor|mao` servem para filmar a Caldeira de perto.
 - **Robô do prólogo.** `cargo test --features dev bot::tests` joga as seis salas do começo ao fim nas três dificuldades.
+- **Mapa gigante.** `CRISTAIS_BENCH=5 cargo run --release` abre o jogo num campo aberto com o prólogo inteiro repetido cinco vezes, sem mexer no save. No laboratório, `prologo bench 5` abre o mesmo mapa e `filma passeio 20` leva a dupla por ele a 20 blocos por segundo, para o `bench` medir o cenário entrando e saindo da memória. O mapa está em [src/game/prologue/bench.rs](src/game/prologue/bench.rs).
 - **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
 - **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
 

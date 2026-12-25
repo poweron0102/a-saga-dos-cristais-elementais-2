@@ -43,6 +43,7 @@ pub fn room(cx: Cx, n: usize) -> Task {
         2 => Box::pin(canal(cx)),
         3 => Box::pin(garage(cx)),
         4 => Box::pin(chase(cx)),
+        super::rooms::BENCH_ROOM => Box::pin(super::bench::script(cx)),
         _ => Box::pin(heart(cx)),
     }
 }
@@ -167,8 +168,7 @@ async fn gate(cx: Cx) {
             &["R grito/susto: Avisa antes!", "M ironica: Avisei."],
         );
     }
-    cx.until(|g| g.world.land.cells.iter().all(|c| c.fire <= 0.))
-        .await;
+    cx.until(|g| !g.world.land.burning()).await;
     cx.with(|g| g.mark = None);
     cx.along(|cx| async move {
         cx.until(|g| {

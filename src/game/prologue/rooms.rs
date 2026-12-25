@@ -38,6 +38,19 @@ pub enum Prop {
     Fall(f32, f32, f32),
 }
 
+impl Prop {
+    /// Onde ele está, em blocos da área de jogo.
+    pub fn place(&mut self) -> (&mut f32, &mut f32) {
+        use Prop::*;
+        match self {
+            Brazier(x, z) | Torch(x, z) | Arch(x, z) | Coil(x, z) => (x, z),
+            Column(x, z, _) | Pipe(x, z, _) | Fall(x, z, _) => (x, z),
+            Crates(x, z, _) | Scrap(x, z, _) | Crystal(x, z, _) => (x, z),
+            Gear(x, z, ..) => (x, z),
+        }
+    }
+}
+
 pub struct Room {
     pub name: &'static str,
     /// Linha pequena em cima do título.
@@ -51,6 +64,9 @@ pub struct Room {
     pub chase: bool,
 }
 
+/// Fora do jogo: o mapa gigante, para medir desempenho. Ver `bench.rs`.
+pub const BENCH_ROOM: usize = 6;
+
 pub const NAMES: [&str; 6] = [
     "Portão da Forja",
     "O ferro-velho",
@@ -60,6 +76,10 @@ pub const NAMES: [&str; 6] = [
     "Coração da Forja",
 ];
 
+pub fn name(n: usize) -> &'static str {
+    NAMES.get(n).copied().unwrap_or("Mapa gigante")
+}
+
 pub fn room(n: usize) -> Room {
     match n {
         0 => gate(),
@@ -67,6 +87,7 @@ pub fn room(n: usize) -> Room {
         2 => canal(),
         3 => garage(),
         4 => chase(),
+        BENCH_ROOM => super::bench::map(),
         _ => heart(),
     }
 }
@@ -650,6 +671,7 @@ mod tests {
         }
         let start = land.floor(from, 99.);
         let field = land.field(
+            land.whole(),
             [(to, land.floor(to, 99.))].into_iter(),
             |i| land.walkable(i),
             up,

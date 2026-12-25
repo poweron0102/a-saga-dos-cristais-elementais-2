@@ -45,6 +45,10 @@ use std::f32::consts::{FRAC_PI_2, PI};
 pub const TALL: f32 = mine::SIZE * 0.86;
 /// O rato do arquivo, no tamanho do inimigo das regras.
 const RAT: f32 = 0.69;
+/// Até que distância da dupla um inimigo tem boneco, em passos.
+const CAST: f32 = 40.;
+/// Daqui para dentro ele já pode estar na tela.
+const ON_STAGE: f32 = 32.;
 /// Lado de uma peça de máquina, em blocos.
 pub const SIDE: f32 = BLOCK * SCALE;
 
@@ -683,15 +687,28 @@ pub fn foes(
         }
     }
     let w = &g.world;
+    // Boneco só para quem está perto. Ele sai de cena um pouco depois de ficar longe,
+    // para não ir e voltar na beirada.
+    let us = w.heroes.each_ref().map(|h| h.at);
+    let far = |f: &Foe| us.iter().map(|p| p.distance(f.at)).fold(1e4, f32::min);
     troupe.foes.retain(|id, e| {
-        let keep = w.foe(*id).is_some_and(|f| !f.dead);
+        let keep = w.foe(*id).is_some_and(|f| !f.dead && far(f) < CAST + 6.);
         if !keep {
             p.commands.entity(*e).despawn();
         }
         keep
     });
+    // Vestir muita gente de uma vez engasga. Quem ainda não aparece espera a vez.
+    let mut turns = 2;
     for f in w.foes.iter().filter(|f| !f.dead && f.kind != Kind::Part) {
         let Some(&e) = troupe.foes.get(&f.id) else {
+            let far = far(f);
+            if far > CAST || far > ON_STAGE && turns == 0 {
+                continue;
+            }
+            if far > ON_STAGE {
+                turns -= 1;
+            }
             if f.kind == Kind::Rat && gltfs.get(&models.rat).is_none() {
                 continue;
             }
@@ -1231,15 +1248,18 @@ pub fn things(
 ) {
     let g = stage.game();
     let w = &g.world;
+    let us = w.heroes.each_ref().map(|h| h.at);
+    let near = |p: Vec2, r: f32| us.iter().any(|h| h.distance(p) < r);
     troupe.items.retain(|id, e| {
-        let keep = w.lies(*id);
+        let lies = w.items.iter().find(|i| i.id == *id);
+        let keep = lies.is_some_and(|i| near(i.at, CAST + 6.));
         if !keep {
             p.commands.entity(*e).despawn();
         }
         keep
     });
     for item in &w.items {
-        if troupe.items.contains_key(&item.id) {
+        if troupe.items.contains_key(&item.id) || !near(item.at, CAST) {
             continue;
         }
         let at = Vec3::new(item.at.x, item.y, item.at.y) * SCALE;

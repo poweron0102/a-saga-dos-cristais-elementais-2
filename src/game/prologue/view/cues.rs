@@ -566,7 +566,7 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
     let s = &mut *swarm;
     let w = &g.world;
     let focus = w.heroes[g.who].at;
-    for i in 0..w.land.cells.len() {
+    for &i in w.land.live() {
         let c = &w.land.cells[i];
         let hot = c.puddle.is_some_and(|p| p.0 == Effect::Magma);
         if c.fire <= 0. && !hot {
@@ -588,7 +588,7 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
             s.blaze(at + Vec3::Y * 0.7, 0xff8a34, 1.5, 0.16);
         }
     }
-    for f in w.foes.iter().filter(|f| !f.dead) {
+    for f in w.around_us().filter(|f| !f.dead) {
         let at = f.pos() * SCALE;
         if f.burn > 0. {
             for _ in 0..s.count(16. * dt) {
@@ -907,7 +907,7 @@ pub fn paint(
         }
     }
     rings.draw(c, &stage, &g, now, time.delta_secs());
-    for f in w.foes.iter().filter(|f| !f.dead && f.limb.is_none()) {
+    for f in w.around_us().filter(|f| !f.dead && f.limb.is_none()) {
         let at = stage
             .seen(
                 Body::Foe(f.id),
@@ -1002,7 +1002,7 @@ pub fn paint(
     }
 
     // ---------- gelo no chão ----------
-    for i in 0..land.cells.len() {
+    for &i in land.live() {
         let cell = &land.cells[i];
         let q = land.spot(i) * SCALE;
         if cell.frost > 0. {

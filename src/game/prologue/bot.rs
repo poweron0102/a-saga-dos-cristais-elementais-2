@@ -213,7 +213,7 @@ impl Bot {
             }
             return;
         }
-        if g.world.land.cells.iter().any(|c| c.fire > 0.) {
+        if g.world.land.burning() {
             return;
         }
         if !g.kit.secrets.contains("Canto das raízes") {
