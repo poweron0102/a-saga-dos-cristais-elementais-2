@@ -551,7 +551,22 @@ impl Land {
     }
     /// Passa o tempo de cada casa. Devolve quem pegou fogo e quem derreteu.
     pub fn age(&mut self, dt: f32) -> (Vec<usize>, Vec<usize>) {
+        let prev = self.time;
         self.time += dt;
+        if let Some((t, end)) = self.lowered {
+            let before = prev - t;
+            let after = self.time - t;
+            let raised = self.cells.iter().enumerate().any(|(i, c)| {
+                if c.tile != Tile::Span {
+                    return false;
+                }
+                let delay = (end - i as i32 / self.w) as f32 * 0.1;
+                before <= delay && after > delay
+            });
+            if raised {
+                self.version += 1;
+            }
+        }
         let (mut lit, mut gone) = (vec![], vec![]);
         for i in 0..self.cells.len() {
             let c = &mut self.cells[i];

@@ -707,7 +707,7 @@ pub fn foes(
                     p.commands
                         .spawn((
                             WorldAssetRoot(scene.unwrap()),
-                            Transform::from_scale(Vec3::splat(RAT)),
+                            Transform::from_scale(Vec3::splat(RAT)).with_rotation(yaw(PI)),
                             ChildOf(outer.entity),
                         ))
                         .observe(dress_rat);
