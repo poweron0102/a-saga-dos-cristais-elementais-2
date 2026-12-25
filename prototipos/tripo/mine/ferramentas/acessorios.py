@@ -189,6 +189,45 @@ def grimorio(mat, lugar):
     return f.objeto('Grimorio', mat)
 
 
+def alcas(mat, lugar, cintura, topo, fora, meio):
+    """Duas tiras de couro que descem da cintura e abraçam o livro. Já nas medidas do corpo.
+
+    `cintura(x)` dá o ponto da cintura por cima da saia, `topo` é o giro do livro, `meio` o centro dele.
+    """
+    f = Forma(lugar)
+    L, A, E, g = .086, .112, .030, .0022
+    alto = []
+    for x in (-L * .24, L * .24):
+        a, e = A / 2 + g, E / 2 + g + .0012
+        # Volta em torno do livro, no plano (y para fora, z para cima), e a subida até a cintura.
+        volta = [(-e, a * .92), (-e, -a * .96), (-e * .9, -a), (e * .9, -a), (e, -a * .96), (e, a * .96), (e * .9, a), (-e * .9, a)]
+        pts = [meio + topo @ Vector((x, y, z)) for y, z in volta]
+        larg = topo @ Vector((.0058, 0, 0))
+
+        def fita(linha, cor, grossa, normais):
+            aros = [[f.bm.verts.new(p + larg * s + n * t) for s, t in ((-1, 0), (1, 0), (1, grossa), (-1, grossa))] for p, n in zip(linha, normais)]
+            faces = [f.bm.faces.new([a1[i], a1[(i + 1) % 4], b1[(i + 1) % 4], b1[i]]) for a1, b1 in zip(aros, aros[1:]) for i in range(4)]
+            faces += [f.bm.faces.new(aros[0]), f.bm.faces.new(aros[-1])]
+            f.pinta(faces, cor, False)
+            return aros
+        fecho = pts + [pts[0]]
+        fita(fecho, 'couro', .0022, [(p - meio - topo @ Vector((x, 0, 0))).normalized() for p in fecho])
+        c = cintura(x)
+        inicio = pts[-1]
+        aros = fita([c, c.lerp(inicio, .5) + fora * .002, inicio], 'couro', .0024, [fora] * 3)
+        alto += [(v, 1.) for v in aros[0]] + [(v, .5) for v in aros[1]]
+        # Passador dourado na cintura e fivela na frente do livro.
+        m = topo.to_4x4()
+        antes = len(f.bm.verts)
+        f.caixa((0, 0, 0), (.0165, .0060, .0100), 'ouro', .0014, Matrix.Translation(c + fora * .001) @ m)
+        f.bm.verts.ensure_lookup_table()
+        alto += [(v, 1.) for v in f.bm.verts[antes:]]
+        f.caixa((0, 0, 0), (.0170, .0046, .0140), 'ouro', .0014, Matrix.Translation(meio + topo @ Vector((x, e + .0016, a * .52))) @ m)
+    f.bm.verts.index_update()
+    presos = {v.index: w for v, w in alto if v.is_valid}
+    return f.objeto('Alcas', mat), presos
+
+
 def livro_aberto(mat, lugar):
     """O mesmo livro aberto, para ler e lançar. Páginas curvas e um círculo desenhado."""
     f = Forma(lugar)

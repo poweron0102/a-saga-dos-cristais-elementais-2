@@ -10,9 +10,11 @@
 | `rudeus_texturizado.glb` | O que voltou, intocado |
 | `rudeus_corrigido.glb` | Manchas, tinta vazada e sobras corrigidas (`pecas.json` + `correcoes.json`) |
 | `rudeus_pronto.glb` / `.blend` | Com boca, olhos, sobrancelhas e mãos prontos para o esqueleto |
-| `rudeus_animado.glb` | Com 34 ossos e os 42 movimentos trazidos da Mine. **Use este** |
+| `rudeus_animado.glb` | Com 34 ossos e 42 movimentos: a esquiva é própria, os outros vieram da Mine. **Use este** |
 | `corpo.json`, `clipes.json` | Esqueleto e pesos; lista dos movimentos |
-| `movimentos_rudeus_mine.mp4` | Os movimentos no jogo, ao lado da Mine |
+| `clipes_extra.py` | Movimentos próprios dele. Hoje, a esquiva |
+| `movimentos_rudeus_mine.mp4` | Os movimentos no jogo, ao lado da Mine (com a esquiva antiga) |
+| `esquiva_antes_depois.mp4` | A esquiva nova ao lado da antiga |
 
 ## Para quem for fazer o esqueleto
 - A malha parada é a boca fechada. O sorriso aprovado é a forma `boca_sorrisao`, e o GLB já abre com ela em 1. Zere antes de usar outra.
@@ -24,14 +26,16 @@
 
 ## Esqueleto e movimentos
 - Proposta de 24/12/2026, esperando o Nathan avaliar. Não está ligado no jogo.
-- Os movimentos são os da Mine nas proporções dele. Faltam os próprios: ferramentas, montar, jeito de parar e de correr.
+- Os movimentos são os da Mine nas proporções dele, menos a esquiva. Faltam outros próprios: ferramentas, montar, jeito de parar e de correr.
 - Sem ferramenta na mão, a direita espelha a esquerda ou descansa. Com ferramenta, use `mao_direita` no `corpo.json`.
+- **Esquiva própria (24/12/2026):** o Nathan apontou os braços esticados para trás. Agora é corrida: direito à frente, esquerdo dobrado junto ao quadril.
+- Só a esquiva foi refeita no GLB. Os outros 41 são de antes das correções da Mine no mesmo dia. Refazer tudo traz também as poses novas dela: confira antes de trocar.
 - Ajoelhado, as mãos ficam um pouco acima do chão, como as da Mine.
 
 ## Refazer
 1. `.claude/skills/criar-tripo/scripts/rodar.sh corrigir rudeus_texturizado.glb <pasta com pecas.json e correcoes.json>`
 2. `ferramentas/preparar.py`, no Blender: `-- rudeus_corrigido.glb <pasta com pecas.json>`
-3. `.claude/skills/animar-personagem/scripts/rodar.sh tudo rudeus_pronto.blend <pasta com corpo.json> rudeus_animado.glb`
+3. `.claude/skills/animar-personagem/scripts/rodar.sh tudo rudeus_pronto.blend <pasta com corpo.json e clipes_extra.py> rudeus_animado.glb`
 
 ## Registro
 | Data | Etapa | Opções | Observação |

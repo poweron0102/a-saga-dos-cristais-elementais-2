@@ -135,7 +135,10 @@ class Transfere:
     def pose(self, clipe, t, modo):
         a, b, cfg = self.a, self.b, self.cfg
         direita = None
-        if modo == 'fase':
+        if getattr(clipe, 'direita', None):
+            # Movimento próprio com as duas mãos livres: a direita copia, em espelho, a esquerda deste outro clipe.
+            direita = self.virar(self.ler_mao(self.posar_mine(clipe.direita, t), 'E'))
+        elif modo == 'fase':
             p = self.posar_mine(clipe, (t + clipe.dura / 2) % clipe.dura)
             direita = self.virar(self.ler_mao(p, 'E'))
         elif modo == 'descansa':

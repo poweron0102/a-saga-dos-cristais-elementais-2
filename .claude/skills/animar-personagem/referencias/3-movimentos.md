@@ -38,6 +38,8 @@ Clipe('martelar', .70, [(0, {}), (.22, dict(peito=(-12, 0, -22), maoD=(-.215, -.
 - `impacto` é o segundo em que o golpe acerta. O jogo usa para soltar o efeito.
 - `velocidade` é quanto o chão anda por segundo. Sem ela, o pé patina.
 
+Personagem sem nada na mão: para a direita fazer algo diferente da esquerda, dê ao clipe um `direita`, outro `Clipe` escrito como se fosse a mão esquerda. Ele sai em espelho. Exemplo: a esquiva em `prototipos/tripo/rudeus/clipes_extra.py`.
+
 O que deixa bom:
 
 - Golpe tem preparo, batida e volta: preparo e volta mais lentos, batida em 2 ou 3 quadros.
@@ -51,5 +53,6 @@ O que deixa bom:
 
 - **Joelho atravessa o chão** ao ajoelhar: suba o `corpo` ou abra os pés.
 - **Pulso torcido como papel de bala:** 55% da torção vai para o antebraço (`torcao_antebraco`).
-- **Capa e saia passam pela perna** na corrida: meça pela câmera do jogo antes de mexer na mola.
+- **Capa e saia passam pela perna**, ou a mão dá volta no cajado: veja o pano e as mãos em [2-esqueleto](2-esqueleto.md#roupa-larga-sobre-braço-e-perna).
+- **Chaves opostas** (cajado para a frente, depois para trás em 0,1 s) viram um giro impossível. Mantenha a direção parecida ou dê uma chave no meio.
 - **Mudou uma coisa e parece igual:** confira se rodou `ossos` depois de mudar peso, e `animar` depois de mudar movimento.

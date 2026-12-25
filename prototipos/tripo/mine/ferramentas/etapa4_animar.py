@@ -5,6 +5,7 @@ import sys
 import time
 import bpy
 from bpy_extras import anim_utils
+from mathutils import Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clipes
 import normais
@@ -24,10 +25,11 @@ R = {b.name: b.matrix_local.to_quaternion() for b in arm.data.bones}
 Ri = {n: q.inverted() for n, q in R.items()}
 t0 = time.time()
 resumo = []
-for c in clipes.CLIPES:
-    if so and c.nome not in so:
-        continue
-    quadros = poses.gravar(c, FPS)
+lista = [c for c in clipes.CLIPES if not so or c.nome in so]
+prontos = poses.gravar_todos(lista)
+print(f'contas em {time.time() - t0:.1f}s', flush=True)
+for c in lista:
+    quadros = prontos[c.nome]
     acao = bpy.data.actions.new(c.nome)
     acao.use_fake_user = True
     slot = acao.slots.new('OBJECT', 'Mine')
@@ -41,9 +43,9 @@ for c in clipes.CLIPES:
         for k in f.keyframe_points:
             k.interpolation = 'LINEAR'
         f.update()
-    for n in [*quadros[0][0], 'pega_D']:
+    for n in [*(n for n in quadros[0][0] if n not in quadros[0][4]), 'pega_D']:
         qs, ant = [], None
-        for r, _, _, roda in quadros:
+        for r, _, _, roda, _ in quadros:
             q = Ri[n] @ (roda if n == 'pega_D' else r[n]) @ R[n]
             if ant and ant.dot(q) < 0:
                 q.negate()
@@ -54,6 +56,22 @@ for c in clipes.CLIPES:
     ls = [Ri['quadril'] @ q[1] for q in quadros]
     for i in range(3):
         curva('pose.bones["quadril"].location', i, [v[i] for v in ls], 'quadril')
+    # Pano e alça do livro: cada osso vai direto para o lugar dele.
+    for n in quadros[0][4]:
+        L = arm.data.bones[n].matrix_local
+        Li, qs, ls, ant = L.inverted(), [], [], None
+        for quadro in quadros:
+            m = Li @ Matrix(quadro[4][n].tolist()) @ L
+            q = m.to_quaternion()
+            if ant and ant.dot(q) < 0:
+                q.negate()
+            ant = q
+            qs.append(q)
+            ls.append(m.translation)
+        for i in range(4):
+            curva(f'pose.bones["{n}"].rotation_quaternion', i, [q[i] for q in qs], n)
+        for i in range(3):
+            curva(f'pose.bones["{n}"].location', i, [v[i] for v in ls], n)
     # O livro aberto aparece na mão e o fechado some do cinto, e vice-versa.
     for i in range(3):
         curva('pose.bones["pega_E"].scale', i, [max(.001, q[2]) for q in quadros], 'pega_E')

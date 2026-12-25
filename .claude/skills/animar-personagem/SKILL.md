@@ -51,7 +51,7 @@ Comece copiando [exemplos/rudeus-corpo.json](exemplos/rudeus-corpo.json) e troqu
 | Pé no chão errado | `sola`: os pontos de baixo da bota |
 | Mão dentro da barriga | `tronco`: a cápsula que empurra a mão para fora |
 | Cabelo ou lenço atravessa | `bate_em`, `limite` e `mola` da corrente |
-| Braço fura a capa, ou perna fura a saia | O pano segue o osso de baixo: [2-esqueleto](referencias/2-esqueleto.md#roupa-larga-sobre-braço-e-perna) |
+| Braço fura a capa, ou perna fura a saia | Pano simulado: [2-esqueleto](referencias/2-esqueleto.md#roupa-larga-sobre-braço-e-perna) |
 
 ## Regras
 

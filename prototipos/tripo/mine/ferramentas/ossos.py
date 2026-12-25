@@ -2,10 +2,15 @@
 
 Unidades do Tripo (1,0 de altura, frente em -Y). Lado E é o esquerdo dela, +X.
 """
+import json
+import math
+import os
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 import malha as M
+import tecido
 
 
 def esq(nome, a, b, pai):
@@ -48,26 +53,38 @@ OSSOS = [
     ('tras2', (0, .145, .600), (0, .172, .490), 'tras1'),
     ('tras3', (0, .172, .490), (0, .160, .372), 'tras2'),
 ]
-# Capa e saia: aros de ossos em volta do corpo. Ângulo 0 = frente, cresce para o lado E.
-CAPA = [('capa_f', 28), ('capa_l', 88), ('capa_t', 180)]
-SAIA = [('saia_f', 0), ('saia_d', 45), ('saia_l', 90), ('saia_c', 135), ('saia_t', 180)]
-CENTRO = np.array((0, -.055))
+def ponto_na_saia(coluna, linha):
+    """Ponto da saia parada e os eixos dali: em volta, para fora e para cima."""
+    f = tecido.FORMA['saia']
+    P = tecido.MEDIDAS['saia'].reshape(f['linhas'], f['colunas'], 3)
+    c0, l0 = int(np.floor(coluna)), min(int(linha), f['linhas'] - 2)
+    s, t = coluna - c0, linha - l0
+    q = lambda l, c: P[l, c % f['colunas']]
+    p = (q(l0, c0) * (1 - s) + q(l0, c0 + 1) * s) * (1 - t) + (q(l0 + 1, c0) * (1 - s) + q(l0 + 1, c0 + 1) * s) * t
+    volta, desce = q(l0, c0 + 2) - q(l0, c0 - 2), q(min(l0 + 2, f['linhas'] - 1), c0) - q(max(l0 - 1, 0), c0)
+    fora = np.cross(desce, volta)
+    fora /= np.linalg.norm(fora)
+    cima = -desce / np.linalg.norm(desce)
+    return p, np.stack((np.cross(fora, cima), fora, cima), 1)
 
 
-def aro(ang, rx, ry, z, dy=0.):
-    a = np.radians(ang)
-    return (rx * np.sin(a), CENTRO[1] + dy - ry * np.cos(a), z)
+# O livro vai deitado sobre a saia, atrás e do lado esquerdo: coluna e linha da grade.
+LIVRO_EM = 12, 2.9
+LIVRO = (.120, -.005, .362)
+if 'saia' in tecido.MEDIDAS:
+    _p, LIVRO_EIXOS = ponto_na_saia(*LIVRO_EM)
+    LIVRO = tuple(_p + LIVRO_EIXOS[:, 1] * .0215)
 
 
 def lista():
     todos = list(OSSOS)
-    for nome, ang in CAPA:
-        s = '' if ang in (0, 180) else '_E'
-        todos.append((nome + s, aro(ang, .085, .050, .575), aro(ang, .180, .100, .455), 'peito'))
-    for nome, ang in SAIA:
-        s = '' if ang in (0, 180) else '_E'
-        todos.append((nome + '1' + s, aro(ang, .098, .072, .415), aro(ang, .140, .108, .335), 'quadril'))
-        todos.append((nome + '2' + s, aro(ang, .140, .108, .335), aro(ang, .176, .142, .262, .004), nome + '1' + s))
+    for tipo in ('saia', 'capa'):
+        if tipo in tecido.MEDIDAS:
+            f = tecido.FORMA[tipo]
+            P = tecido.MEDIDAS[tipo].reshape(f['linhas'], f['colunas'], 3)
+            # Todos presos direto no corpo: o pano dá a posição de cada um.
+            todos += [(n, tuple(P[l, c]), tuple(P[l, c] - np.array((0, 0, .03))), f['preso']) for n, l, c in tecido.nomes(tipo)]
+    todos.append(('cinto_alca', LIVRO, tuple(np.add(LIVRO, (0, 0, .06))), 'quadril'))
     final = []
     for n, a, b, pai in todos:
         final.append((n, a, b, pai))
@@ -92,13 +109,97 @@ def criar():
         d = (o.tail - o.head).normalized()
         o.align_roll(Vector((0, 0, 1)) if abs(d.y) > .75 else Vector((0, -1, 0)))
     # Pontos de encaixe dos acessórios. Não deformam nada.
-    for nome, a, b, pai in (('pega_D', (-.2535, -.066, .312), (-.2535, -.146, .312), 'mao_D'), ('pega_E', (.2580, -.066, .3180), (.2580, -.146, .3180), 'mao_E'), ('cinto', (.112, -.02, .412), (.112, -.02, .472), 'quadril')):
+    for nome, a, b, pai in (('pega_D', (-.2535, -.066, .312), (-.2535, -.146, .312), 'mao_D'), ('pega_E', (.2580, -.066, .3180), (.2580, -.146, .3180), 'mao_E'), ('cinto', LIVRO, tuple(np.add(LIVRO, (0, 0, .06))), 'cinto_alca')):
         o = arm.edit_bones.new(nome)
         o.head, o.tail = a, b
         o.parent = arm.edit_bones[pai]
         o.use_deform = False
     bpy.ops.object.mode_set(mode='OBJECT')
     return ob
+
+
+# ---------- grade do pano ----------
+def pele_da_saia(p, ilha, braco):
+    return (ilha == M.CORPO) & ~braco & (p[:, 2] < .428) & (np.hypot(p[:, 0] / .098, (p[:, 1] + .055) / .080) > .82)
+
+
+def medir(ob):
+    """Tira da malha a grade da saia e a da capa e grava em medidas.json."""
+    k = Pesos(ob)
+    p, faces = k.p, [tuple(f.vertices) for f in ob.data.polygons]
+    saia = pele_da_saia(p, k.ilha, achar_braco(k))
+    grades = {}
+    for tipo, quem in (('saia', saia), ('capa', k.ilha == M.CAPA)):
+        f = tecido.FORMA[tipo]
+        arv = BVHTree.FromPolygons(p.tolist(), [t for t in faces if all(quem[i] for i in t)])
+
+        def raio(ang, z):
+            """Meio da espessura do pano, saindo do eixo do corpo."""
+            d = Vector((math.sin(ang), -math.cos(ang), 0))
+            o, r = Vector((0, tecido.EIXO_Y, z)), []
+            while len(r) < 2:
+                h = arv.ray_cast(o, d, .3)[0]
+                if h is None:
+                    break
+                r.append((h - Vector((0, tecido.EIXO_Y, z))).length)
+                o = h + d * .0008
+            return sum(r) / len(r) if r else None
+        L, C = f['linhas'], f['colunas']
+        R, Z, A = np.zeros((L, C)), np.zeros((L, C)), np.zeros((L, C))
+        for c in range(C):
+            if tipo == 'saia':
+                base = topo = 2 * math.pi * c / C
+                z0 = .415
+            else:
+                # Da beira da frente de um lado, pelas costas, até a do outro. A beira abre para baixo.
+                u = c / (C - 1) * 2 - 1
+                topo, base = math.pi + u * (math.pi - math.radians(16)), math.pi + u * (math.pi - math.radians(28))
+                z0 = .592
+            z1 = next(z for z in np.arange(.24, .60, .002) if raio(base, z)) + .002
+            for l in range(L):
+                t = l / (L - 1)
+                z, ang = z0 + (z1 - z0) * t, topo + (base - topo) * t
+                r = raio(ang, z) or raio(ang, z - .004) or raio(ang, z + .004) or R[l - 1, c]
+                R[l, c], Z[l, c], A[l, c] = r, z, ang
+        # As pregas saem da grade: ela passa pelo meio delas.
+        for M_ in (R, Z):
+            for _ in range(3 if tipo == 'saia' else 1):
+                if f['fecha']:
+                    M_[:] = (np.roll(M_, 1, 1) + 2 * M_ + np.roll(M_, -1, 1)) / 4
+                else:
+                    M_[:, 1:-1] = (M_[:, 2:] + 2 * M_[:, 1:-1] + M_[:, :-2]) / 4
+        # Os dois lados iguais.
+        espelho = (-np.arange(C)) % C if f['fecha'] else np.arange(C)[::-1]
+        R, Z = (R + R[:, espelho]) / 2, (Z + Z[:, espelho]) / 2
+        P = np.stack((R * np.sin(A), tecido.EIXO_Y - R * np.cos(A), Z), -1)
+        grades[tipo] = P.reshape(-1, 3)
+        print(tipo, 'raio na barra', R[-1].min().round(3), R[-1].max().round(3), 'altura', Z[-1].min().round(3), Z[-1].max().round(3))
+    with open(os.path.join(tecido.AQUI, 'medidas.json'), 'w') as f:
+        json.dump({k: v.round(5).tolist() for k, v in grades.items()}, f)
+    tecido.MEDIDAS.update(grades)
+
+
+def lugar_na_grade(q, tipo):
+    """(coluna, linha) de cada ponto da malha, medida no triângulo mais perto da grade."""
+    f = tecido.FORMA[tipo]
+    L, C = f['linhas'], f['colunas']
+    P = tecido.MEDIDAS[tipo]
+    tri, uv = [], []
+    for l in range(L - 1):
+        for c in range(C if f['fecha'] else C - 1):
+            i = lambda a, b: a * C + b % C
+            tri += [(i(l, c), i(l, c + 1), i(l + 1, c)), (i(l, c + 1), i(l + 1, c + 1), i(l + 1, c))]
+            uv += [((c, l), (c + 1, l), (c, l + 1)), ((c + 1, l), (c + 1, l + 1), (c, l + 1))]
+    arv = BVHTree.FromPolygons(P.tolist(), tri)
+    u, v = np.zeros(len(q)), np.zeros(len(q))
+    for k, x in enumerate(q):
+        h, _, i, _ = arv.find_nearest(Vector(x))
+        a, b, c = (P[j] for j in tri[i])
+        m = np.stack((b - a, c - a), 1)
+        s, t = np.linalg.lstsq(m, np.array(h) - a, rcond=None)[0]
+        e = np.array(uv[i], float)
+        u[k], v[k] = e[0] + (e[1] - e[0]) * s + (e[2] - e[0]) * t
+    return u, v
 
 
 # ---------- pesos ----------
@@ -173,6 +274,28 @@ class Pesos:
         for i, n in enumerate(nomes):
             self.w[n] = W[:, i]
 
+    def pano(self, quem, tipo):
+        """Cada ponto do pano entre os quatro nós mais próximos da grade, e a borda de cima presa ao corpo."""
+        f = tecido.FORMA[tipo]
+        u, v = lugar_na_grade(self.p[quem], tipo)
+        for w in self.w.values():
+            w[quem] = 0
+        nos = [0, *f['nos']]
+        i = np.clip(np.searchsorted(nos, v, side='right') - 1, 0, len(nos) - 2)
+        a, b = np.array(nos)[i], np.array(nos)[i + 1]
+        t = np.clip((v - a) / (b - a), 0, 1)
+        n = -(-f['colunas'] // f['pula'])
+        c = u / f['pula']
+        c0 = np.floor(c).astype(int)
+        s = c - c0
+        onde = np.flatnonzero(quem)
+        for l, pl in ((i, 1 - t), (i + 1, t)):
+            for k, pc in ((c0, 1 - s), (c0 + 1, s)):
+                k = k % n if f['fecha'] else np.clip(k, 0, n - 1)
+                for q, li, co, pe in zip(onde, l, k, pl * pc):
+                    osso = f"{tipo}_{li}{chr(97 + co)}" if li else f['preso']
+                    self.w.setdefault(osso, np.zeros(len(self.p)))[q] += pe
+
     def gravar(self, arm):
         nomes = list(self.w)
         W = np.stack([self.w[n] for n in nomes], 1)
@@ -192,12 +315,10 @@ class Pesos:
         return W.shape[1]
 
 
-def pesar_corpo(ob, arm):
-    k = Pesos(ob)
+def achar_braco(k):
     p, ilha = k.p, k.ilha
     x, y, z = p.T
-    ax, lado = np.abs(x), np.where(x >= 0, 'E', 'D')
-
+    ax = np.abs(x)
     # Braço: parte da malha 0 mais perto da linha do braço do que da saia e do tronco.
     linha = [(.090, -.056, .556), (.172, -.060, .444), (.236, -.064, .357), (.276, -.062, .330), (.313, -.067, .303)]
     q = np.column_stack([ax, y, z])
@@ -214,6 +335,36 @@ def pesar_corpo(ob, arm):
             if perto[b] and not braco[b]:
                 braco[b] = True
                 pilha.append(b)
+    return braco
+
+
+def afinar(ob, k, braco):
+    """Encolhe um pouco o braço debaixo da capa e a coxa debaixo da saia. Ninguém vê, e a pele para de furar o pano."""
+    p = k.p
+    ax, lado = np.abs(p[:, 0]), np.where(p[:, 0] >= 0, 1., -1.)
+    q = np.column_stack((ax, p[:, 1], p[:, 2]))
+    novo = q.copy()
+    for quem, a, b, quanto in ((braco, k.pos['braco_E'][0], k.pos['antebraco_E'][0], .16 * suave((p[:, 2] - .462) / .035)), (k.ilha == M.PERNAS, k.pos['coxa_E'][0], k.pos['canela_E'][0], .08 * suave((p[:, 2] - .290) / .035) * suave((ax - .015) / .02))):
+        d = b - a
+        t = np.clip(((q - a) @ d) / (d @ d), 0, 1)
+        eixo = a + t[:, None] * d
+        novo = np.where(quem[:, None], novo + (eixo - q) * quanto[:, None], novo)
+    novo[:, 0] *= lado
+    for i in np.flatnonzero(np.abs(novo - p).max(1) > 1e-6):
+        ob.data.vertices[i].co = novo[i]
+    k.p = novo
+
+
+def pesar_corpo(ob, arm):
+    k = Pesos(ob)
+    p, ilha = k.p, k.ilha
+    x, y, z = p.T
+    ax, lado = np.abs(x), np.where(x >= 0, 'E', 'D')
+
+    braco = achar_braco(k)
+    afinar(ob, k, braco)
+    p = k.p
+    x, y, z = p.T
     for s in 'ED':
         b = braco & (lado == s)
         sinal = 1 if s == 'E' else -1
@@ -227,23 +378,11 @@ def pesar_corpo(ob, arm):
 
     # Tronco e saia.
     resto = (ilha == M.CORPO) & ~braco
-    saia = resto & (z < .428) & (np.hypot(x / .098, (y + .055) / .080) > .82)
+    saia = pele_da_saia(p, ilha, braco)
     tronco = resto & ~saia
     k.corrente(tronco, ['quadril', 'coluna', 'peito', 'pescoco'], [.05, .05, .022])
     # O tronco perto do ombro acompanha um pouco o braço.
-    ang = np.degrees(np.arctan2(ax, -(y + .055)))
-    nomes, centro = [n for n, _ in SAIA], np.array([a for _, a in SAIA])
-    alto = suave((.424 - z) / .030)
-    segundo = suave((.345 - z) / .045)
-    for s in 'ED':
-        g = saia & (lado == s)
-        v = np.maximum(0, 1 - np.abs(ang[:, None] - centro) / 45.) ** 1.2
-        v /= v.sum(1, keepdims=True)
-        for i, (n, a) in enumerate(SAIA):
-            fim = '' if a in (0, 180) else '_' + s
-            k.soma(n + '1' + fim, g, v[:, i] * alto * (1 - segundo))
-            k.soma(n + '2' + fim, g, v[:, i] * alto * segundo)
-        k.soma('quadril', g, 1 - alto)
+    k.soma('quadril', saia, 1.)
 
     # Pernas: malha única com a bacia. Bacia no quadril, cada lado na sua coxa.
     g = ilha == M.PERNAS
@@ -260,16 +399,8 @@ def pesar_corpo(ob, arm):
         k.soma(f'canela_{s}', b, 1 - tornozelo)
         k.soma(f'pe_{s}', b, tornozelo)
 
-    # Capa e gola.
-    g = ilha == M.CAPA
-    desce = suave((.592 - z) / .075)
-    for s in 'ED':
-        b = g & (lado == s)
-        v = np.maximum(0, 1 - np.abs(ang[:, None] - [28, 88, 180]) / [62, 62, 94]) ** 1.1
-        v /= np.maximum(v.sum(1, keepdims=True), 1e-9)
-        for i, n in enumerate((f'capa_f_{s}', f'capa_l_{s}', 'capa_t')):
-            k.soma(n, b, v[:, i] * desce)
-        k.soma('peito', b, 1 - desce)
+    # Capa e gola: o pano entra depois do alisamento, com peso exato.
+    k.soma('peito', ilha == M.CAPA, 1.)
     k.soma('peito', ilha == M.BROCHE, 1.)
 
     # Cabelo: tudo que está na altura da cabeça fica com ela. As mechas descem pelas correntes.
@@ -312,6 +443,8 @@ def pesar_corpo(ob, arm):
         k.soma(f'mecha1_{s}', g, 1 - t)
         k.soma(f'mecha2_{s}', g, t)
     k.alisar(np.isin(ilha, (M.CORPO, M.CABELO, M.CAPA, M.PERNAS)), 3)
+    k.pano(saia, 'saia')
+    k.pano(ilha == M.CAPA, 'capa')
     k.gravar(arm)
     return k
 

@@ -102,7 +102,7 @@ def respira(forca=1., ritmo=1.):
 
 # Cajado apoiado no chão: a mão direita não segue o peito.
 PLANTADO = dict(maoD=(-.205, -.150, .398), cajado=(-.08, -.06, 1.), segueD=0., peE=(.076, -.044, .060), peD=(-.070, -.066, .060), pisaE=(0, 14), pisaD=(0, -10))
-GUARDA = dict(corpo=(0, .010, -.040), quadril=(4, 0, -16), coluna=(5, 0, 4), peito=(2, 0, 6), cabeca=(-7, 0, 6), maoD=(-.165, -.185, .452), cajado=(.10, -.55, .85), cotD=(-1, .5, -.5),
+GUARDA = dict(corpo=(0, .010, -.040), quadril=(4, 0, -16), coluna=(5, 0, 4), peito=(2, 0, 6), cabeca=(-7, 0, 6), maoD=(-.195, -.180, .452), cajado=(.20, -.50, .85), cotD=(-1, .5, -.5),
               maoE=(.150, -.175, .470), dedoE=(.05, -.55, .80), palmaE=(-.15, -.9, -.45), cotE=(1, .4, -.7), fechaE=.18,
               peE=(.086, -.128, .060), peD=(-.090, .040, .060), pisaE=(0, 8), pisaD=(0, -34), joelhoE=(.25, -1, 0), joelhoD=(-.5, -1, 0))
 
@@ -125,8 +125,8 @@ CLIPES += [
     Clipe('dardo', .56, [
         (0, {}),
         (.09, dict(peito=(-4, 0, -26), coluna=(0, 0, -10), maoD=(-.190, -.060, .490), cajado=(.05, -.75, .60), maoE=(.120, -.225, .500), dedoE=(-.1, -.9, .35), cabeca=(-4, 0, 22))),
-        (.17, dict(peito=(9, 0, 30), coluna=(8, 0, 14), corpo=(.004, -.030, -.048), maoD=(-.075, -.282, .500), cajado=(.06, -1, .34), cotD=(-1, .1, -.6), maoE=(.205, -.040, .440), dedoE=(.5, .3, -.6), cabeca=(-12, 0, -26))),
-        (.27, dict(peito=(8, 0, 27), coluna=(7, 0, 12), corpo=(.004, -.027, -.048), maoD=(-.078, -.275, .500), cajado=(.06, -1, .40), cotD=(-1, .1, -.6), maoE=(.205, -.045, .440), dedoE=(.5, .3, -.6), cabeca=(-11, 0, -24))),
+        (.17, dict(peito=(9, 0, 30), coluna=(8, 0, 14), corpo=(.004, -.030, -.048), maoD=(-.225, -.205, .500), cajado=(-.36, -.90, .30), cotD=(-1, .1, -.6), maoE=(.205, -.040, .440), dedoE=(.5, .3, -.6), cabeca=(-12, 0, -26))),
+        (.27, dict(peito=(8, 0, 27), coluna=(7, 0, 12), corpo=(.004, -.027, -.048), maoD=(-.224, -.200, .500), cajado=(-.36, -.90, .36), cotD=(-1, .1, -.6), maoE=(.205, -.045, .440), dedoE=(.5, .3, -.6), cabeca=(-11, 0, -24))),
         (.56, {})], parte=GUARDA, impacto=.17, legenda='Dardo: estocada com o cajado'),
     Clipe('sopro', .80, [
         (0, {}),
@@ -137,8 +137,8 @@ CLIPES += [
     Clipe('onda', .86, [
         (0, {}),
         (.24, dict(corpo=(0, .004, .012), peito=(-14, 0, 0), coluna=(-8, 0, 0), maoD=(-.215, -.200, .640), cajado=(.02, -.14, 1), cotD=(-1, .1, -.4), maoE=(.225, -.170, .600), dedoE=(.2, -.3, .95), palmaE=(-.8, -.5, 0), cabeca=(-16, 0, 0), peE=(.080, -.070, .070), pisaE=(14, 8), peD=(-.080, .010, .070), pisaD=(14, -20))),
-        (.36, dict(corpo=(0, -.006, -.085), peito=(16, 0, 0), coluna=(14, 0, 0), quadril=(8, 0, -8), maoD=(-.110, -.215, .372), cajado=(0, 0, 1), segueD=0., cotD=(-1, .3, -.2), maoE=(.215, -.130, .470), dedoE=(.75, -.4, .2), palmaE=(0, -.3, -1), fechaE=0., cabeca=(-14, 0, 4))),
-        (.52, dict(corpo=(0, -.006, -.078), peito=(14, 0, 0), coluna=(12, 0, 0), quadril=(8, 0, -8), maoD=(-.110, -.215, .372), cajado=(0, 0, 1), segueD=0., cotD=(-1, .3, -.2), maoE=(.220, -.120, .480), dedoE=(.75, -.4, .25), palmaE=(0, -.3, -1), fechaE=0., cabeca=(-12, 0, 4))),
+        (.36, dict(corpo=(0, -.006, -.085), peito=(16, 0, 0), coluna=(14, 0, 0), quadril=(8, 0, -8), maoD=(-.205, -.235, .378), cajado=(-.10, -.10, 1), segueD=0., cotD=(-1, .3, -.2), maoE=(.215, -.130, .470), dedoE=(.75, -.4, .2), palmaE=(0, -.3, -1), fechaE=0., cabeca=(-14, 0, 4))),
+        (.52, dict(corpo=(0, -.006, -.078), peito=(14, 0, 0), coluna=(12, 0, 0), quadril=(8, 0, -8), maoD=(-.205, -.235, .378), cajado=(-.10, -.10, 1), segueD=0., cotD=(-1, .3, -.2), maoE=(.220, -.120, .480), dedoE=(.75, -.4, .25), palmaE=(0, -.3, -1), fechaE=0., cabeca=(-12, 0, 4))),
         (.86, {})], parte=GUARDA, impacto=.36, legenda='Onda: bate o cajado no chão'),
     Clipe('muro', .84, [
         (0, {}),
@@ -148,10 +148,10 @@ CLIPES += [
         (.84, {})], parte=GUARDA, impacto=.38, legenda='Muro: ergue do chão'),
     Clipe('selo', .90, [
         (0, {}),
-        (.18, dict(peito=(4, 0, -14), coluna=(6, 0, -6), maoD=(-.150, -.215, .520), cajado=(.25, -.9, -.35), cabeca=(4, 0, 6))),
-        (.32, dict(corpo=(0, -.006, -.066), peito=(10, 0, -10), coluna=(8, 0, -4), maoD=(-.165, -.245, .500), cajado=(-.25, -.80, -.62), cabeca=(0, 0, 8))),
-        (.44, dict(corpo=(0, -.010, -.066), peito=(10, 0, 14), coluna=(8, 0, 8), maoD=(-.060, -.262, .500), cajado=(.30, -.80, -.62), cabeca=(4, 0, -8))),
-        (.58, dict(corpo=(0, -.006, -.070), peito=(11, 0, 2), coluna=(9, 0, 2), maoD=(-.110, -.255, .490), cajado=(.02, -.72, -.75), maoE=(.180, -.150, .520), dedoE=(.3, -.5, .8), cabeca=(6, 0, 0))),
+        (.18, dict(peito=(4, 0, -14), coluna=(6, 0, -6), maoD=(-.215, -.205, .480), cajado=(.38, -.85, -.35), cabeca=(4, 0, 6))),
+        (.32, dict(corpo=(0, -.006, -.066), peito=(10, 0, -10), coluna=(8, 0, -4), maoD=(-.235, -.215, .465), cajado=(.12, -.80, -.55), cabeca=(0, 0, 8))),
+        (.44, dict(corpo=(0, -.010, -.066), peito=(10, 0, 14), coluna=(8, 0, 8), maoD=(-.160, -.255, .465), cajado=(.70, -.70, -.55), cabeca=(4, 0, -8))),
+        (.58, dict(corpo=(0, -.006, -.070), peito=(11, 0, 2), coluna=(9, 0, 2), maoD=(-.190, -.245, .455), cajado=(.42, -.72, -.66), maoE=(.180, -.150, .520), dedoE=(.3, -.5, .8), cabeca=(6, 0, 0))),
         (.90, {})], parte=GUARDA, impacto=.58, legenda='Selo: desenha no chão'),
 ]
 
@@ -174,8 +174,9 @@ CLIPES += [
 CLIPES += [
     Clipe('esquiva', .46, [
         (0, {}),
-        (.10, dict(corpo=(0, -.050, -.120), quadril=(26, 0, -8), coluna=(16, 0, 0), peito=(8, 0, 0), cabeca=(-34, 0, 0), maoD=(-.190, .040, .460), cajado=(-.15, .80, .45), maoE=(.200, .030, .440), dedoE=(.3, .7, -.4), palmaE=(-.7, 0, -.6), peE=(.060, -.215, .095), pisaE=(-14, 0), peD=(-.055, .190, .130), pisaD=(52, 0))),
-        (.26, dict(corpo=(0, -.050, -.110), quadril=(24, 0, -4), coluna=(14, 0, 0), peito=(8, 0, 0), cabeca=(-32, 0, 0), maoD=(-.190, .045, .470), cajado=(-.15, .80, .45), maoE=(.205, .035, .450), dedoE=(.3, .7, -.4), palmaE=(-.7, 0, -.6), peE=(.060, -.200, .075), pisaE=(-8, 0), peD=(-.055, .200, .140), pisaD=(56, 0))),
+        # Mergulha para a frente: a esquerda protege o peito, a direita leva o cajado deitado ao lado do corpo.
+        (.10, dict(corpo=(0, -.050, -.120), quadril=(26, 0, -8), coluna=(16, 0, 0), peito=(8, 0, 0), cabeca=(-34, 0, 0), maoD=(-.222, -.070, .440), cajado=(.16, -.52, .84), cotD=(-1, .6, -.1), maoE=(.128, -.205, .515), dedoE=(-.60, -.50, .35), palmaE=(-.35, .60, -.55), cotE=(1, .1, -.5), fechaE=.40, peE=(.060, -.215, .095), pisaE=(-14, 0), peD=(-.055, .190, .130), pisaD=(52, 0))),
+        (.26, dict(corpo=(0, -.050, -.110), quadril=(24, 0, -4), coluna=(14, 0, 0), peito=(8, 0, 0), cabeca=(-32, 0, 0), maoD=(-.222, -.064, .445), cajado=(.16, -.54, .82), cotD=(-1, .6, -.1), maoE=(.133, -.200, .518), dedoE=(-.60, -.50, .35), palmaE=(-.35, .60, -.55), cotE=(1, .1, -.5), fechaE=.40, peE=(.060, -.200, .075), pisaE=(-8, 0), peD=(-.055, .200, .140), pisaD=(56, 0))),
         (.46, {})], parte=GUARDA, vento=(0, 1.6, .1), legenda='Esquiva'),
     Clipe('dano', .44, [
         (0, {}),
@@ -225,8 +226,8 @@ CLIPES += [
         (.95, PLANTADO)], legenda='Levanta'),
     Clipe('reviver', 1.4, [
         (0, {}),
-        (.70, dict(maoE=(.045, -.262, .400), peito=(12, 0, -4), cabeca=(4, 4, 2)))],
-        True, dict(corpo=(0, .010, -.158), quadril=(10, 0, 0), coluna=(12, 0, 0), peito=(9, 0, -4), cabeca=(2, 3, 2), peE=(.078, -.125, .060), peD=(-.072, .140, .058), pisaD=(76, 0), joelhoD=(-.2, -1, -.5), maoE=(.050, -.255, .420), dedoE=(-.1, -.9, -.35), palmaE=(-.1, -.3, -1), fechaE=.0, cotE=(1, .2, -.3), maoD=(-.185, -.170, .330), segueD=0., cajado=(-.06, -.05, 1)), respira(1, 2), legenda='Ajuda o Rudeus a levantar'),
+        (.70, dict(maoE=(.080, -.272, .458), peito=(12, 0, -4), cabeca=(4, 4, 2)))],
+        True, dict(corpo=(0, .010, -.158), quadril=(10, 0, 0), coluna=(12, 0, 0), peito=(9, 0, -4), cabeca=(2, 3, 2), peE=(.078, -.125, .060), peD=(-.072, .140, .058), pisaD=(76, 0), joelhoD=(-.2, -1, -.5), maoE=(.084, -.268, .474), dedoE=(-.12, -.95, .10), palmaE=(-.25, .10, 1), fechaE=.08, cotE=(1, .2, -.5), maoD=(-.185, -.170, .330), segueD=0., cajado=(-.06, -.05, 1)), respira(1, 2), legenda='Ajuda o Rudeus a levantar'),
     Clipe('curar', 1.25, [
         (0, {}),
         (.28, dict(corpo=(0, 0, -.026), peito=(8, 0, 0), coluna=(5, 0, 0), cabeca=(8, 0, 0), maoE=(.045, -.150, .510), dedoE=(-.85, -.2, .35), palmaE=(0, 1, -.1), maoD=(-.150, -.190, .470), cajado=(.05, -.10, 1), segueD=1.)),
@@ -247,13 +248,13 @@ CLIPES += [
         (.74, {})], parte=PLANTADO, impacto=.40, legenda='Puxa alavanca, pega item'),
     Clipe('abrir_livro', .60, [(0, {}), (.20, dict(maoE=(.165, -.095, .400), dedoE=(-.1, -.4, -.8), palmaE=(-.9, 0, 0), fechaE=.8, cabeca=(12, 4, 14), peito=(4, 2, 8))), (.34, dict(LENDO, livro=.15, maoE=(.120, -.190, .490))), (.44, dict(LENDO, livro=1.08, maoE=(.095, -.200, .480))), (.60, LENDO)], parte=PLANTADO, legenda='Abre o Grimório'),
     Clipe('ler_livro', 3.6, [(0, {}), (1.2, dict(cabeca=(18, 4, -5), maoE=(.092, -.198, .465))), (2.4, dict(cabeca=(16, 2, 8), corpo=(.005, 0, 0)))], True, LENDO, respira(.9, 2), legenda='Lê o Grimório'),
-    Clipe('carona', 1.2, [(0, {}), (.6, dict(cabeca=(-1, 2, 2), maoE=(.172, -.133, .388)))], True, SENTADA, lambda p, t, f: (soma(p, 'corpo', .003 * sen(f * 2), 0, .006 * abs(sen(f * 3))), soma(p, 'coluna', 1.2 * sen(f * 3), 1.5 * sen(f * 2), 0), soma(p, 'cabeca', -1.6 * sen(f * 3 - .1), -1.2 * sen(f * 2), 0)), vento=(0, 1.1, .1), legenda='No banco de carona'),
+    Clipe('carona', 1.2, [(0, {}), (.6, dict(cabeca=(-1, 2, 2), maoE=(.172, -.133, .388)))], True, SENTADA, lambda p, t, f: (soma(p, 'corpo', .003 * sen(f * 2), 0, .006 * abs(sen(f * 3))), soma(p, 'coluna', 1.2 * sen(f * 3), 1.5 * sen(f * 2), 0), soma(p, 'cabeca', -1.6 * sen(f * 3 - .1), -1.2 * sen(f * 2), 0)), vento=(0, 1.1, .1), assento=.174, legenda='No banco de carona'),
     Clipe('carona_lancar', .54, [
         (0, {}),
         (.10, dict(peito=(-4, 0, -22), coluna=(2, 0, -8), maoD=(-.190, -.070, .510), cajado=(.0, -.6, .8), cabeca=(-3, 0, 18))),
-        (.18, dict(peito=(10, 0, 26), coluna=(12, 0, 10), maoD=(-.080, -.278, .510), cajado=(.06, -1, .40), cotD=(-1, .1, -.6), cabeca=(-12, 0, -22))),
-        (.28, dict(peito=(9, 0, 23), coluna=(11, 0, 9), maoD=(-.084, -.270, .510), cajado=(.06, -1, .46), cotD=(-1, .1, -.6), cabeca=(-11, 0, -20))),
-        (.54, {})], parte=SENTADA, vento=(0, 1.1, .1), impacto=.18, legenda='Lança magia da carona'),
+        (.18, dict(peito=(10, 0, 26), coluna=(12, 0, 10), maoD=(-.238, -.180, .510), cajado=(-.50, -.84, .36), cotD=(-1, .1, -.6), cabeca=(-12, 0, -22))),
+        (.28, dict(peito=(9, 0, 23), coluna=(11, 0, 9), maoD=(-.236, -.176, .510), cajado=(-.50, -.84, .42), cotD=(-1, .1, -.6), cabeca=(-11, 0, -20))),
+        (.54, {})], parte=SENTADA, vento=(0, 1.1, .1), assento=.174, impacto=.18, legenda='Lança magia da carona'),
 ]
 
 # ---------- conversa ----------

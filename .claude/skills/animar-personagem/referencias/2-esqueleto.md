@@ -35,23 +35,28 @@ Cada item de `soltas` é uma corrente: `pontos`, `pai`, `raio` da malha que ela 
 - `pende`: de 0 a 1, puxa para baixo. Cabelo comprido precisa: sem isso ele fica duro quando a cabeça abaixa.
 - `bate_em`: cápsulas do corpo que a corrente não atravessa.
 
-Saia e capa grande não cabem aqui. Veja `ossos.py` e `medir_saia.py` da Mine: aro de ossos em volta da cintura, seguindo as coxas. Meça o quanto a perna aparece **pela câmera do jogo** (42° para baixo, em 8 direções), não de frente.
+Saia e capa não cabem aqui: use o pano simulado, na seção seguinte.
 
 ## Roupa larga sobre braço e perna
 
-Capa curta e saia se resolvem fazendo **o pano girar junto com o osso que está embaixo**, e a mola balança em torno dessa pose. Exemplo em `repouso()` de `prototipos/tripo/mine/ferramentas/boneco.py`: `CAPA_SEGUE`, `CAPA_MAX` e, na mesma função, a saia com a coxa.
+Capa e saia são **pano simulado**: uma grade de pontos com fio que não estica, empurrada para fora por pernas, braços e tronco. Os ossos do pano são nós dessa grade. Exemplo completo na Mine, em `prototipos/tripo/mine/ferramentas/`:
 
-- A frente da capa segue 75% do giro do braço, o lado 100%, e para em 55°: acima disso o pano escorrega do braço.
-- Braço solto junto do corpo não conta, senão puxa o pano para dentro.
-- **Não empurre o pano para fora do braço por colisão.** Foi testado: parou de furar, mas a capa virou babado e dava pulos de um quadro para o outro.
+- `ossos.medir` tira a grade da própria malha e grava `medidas.json`; `Pesos.pano` pesa cada ponto entre os quatro nós mais próximos.
+- `tecido.py` simula. `COXA`, `CANELA`, `BRACO`, `ANTE`, `BACIA` e `TRONCO` são o contorno do corpo: meça de novo para outro personagem.
+- `poses.gravar` leva o corpo de pé até a primeira pose antes de gravar, senão a saia nasce debaixo das pernas de quem está sentado.
+- O lado por onde o ponto sai do corpo é escolhido (`saida`). Empurrar pelo caminho mais curto joga o pano para dentro das pernas.
+- Coxa muito erguida: o pano deita em cima dela (`no_colo`). Sentada precisa de `assento` no movimento, a altura do banco.
+- Vento para cima quase não vale para a saia, e a frente da capa não passa da gola.
+- O que fica escondido debaixo do pano pode afinar um pouco (`ossos.afinar`). Acaba com os pontinhos de pele.
+- Não volte para um osso por gomo com regra de ângulo: atravessava a perna, e o braço furava a capa em toda corrida.
 
-Meça antes e depois, com o mesmo comando:
+Meça antes e depois com `conferir_roupa.py` da Mine. Ele acha braço fora da capa, coxa fora da saia, mão na saia, cajado no corpo, mão que dá volta e tranco do pano, com o segundo de cada um. Os números de `mão` contam também a mão embaixo da barra: confirme na foto.
 
-`rodar.sh pano prototipos/tripo/mine/etapas/mine.blend 4 ombro_,braco_,antebraco_ capa_`
+## Mãos, cajado e objetos no cinto
 
-- `fura` só compara versões: braço que sai pela abertura da frente também conta. Na Mine foi de 1905 para 1366, e parada, de 28 para 0.
-- `tranco` mostra pulo. Pano e corpo altos juntos é um golpe rápido (`dardo`, `carona_lancar`); só o pano alto é defeito.
-- Depois olhe parada, guarda, conversa, esquiva e queda no vídeo. Consertar o furo e criar um pulo é pior que o furo.
+- `poses.posar` afasta a mão da saia, da coxa e do livro, e inclina o cajado para ele passar por fora do corpo.
+- `punho_firme` escolhe como a mão envolve o cabo olhando o movimento inteiro. Quadro a quadro, a mão dava uma volta quando o braço alinhava com o cajado.
+- Objeto no cinto segue a **pele da saia**, não o quadril, e precisa de tira visível até a cintura. Preso só ao quadril, parece que voa.
 
 ## Acessórios
 

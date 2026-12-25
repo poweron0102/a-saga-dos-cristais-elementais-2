@@ -2,6 +2,7 @@
 cabelo, capa e saia. Os ângulos usam os eixos do modelo, não os de cada osso.
 """
 import math
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 import ossos
 
@@ -21,13 +22,8 @@ for s in ('_E', '_D'):
         'lado1' + s: (120, 11, .5), 'lado2' + s: (75, 9, .9), 'lado3' + s: (55, 7.5, 1.1),
         'tras1' + s: (120, 11, .5), 'tras2' + s: (75, 9, .9), 'tras3' + s: (55, 7.5, 1.1),
         'mecha1' + s: (260, 15, .4), 'mecha2' + s: (110, 9, .8),
-        'capa_f' + s: (170, 14, .5), 'capa_l' + s: (170, 14, .5),
-        'saia_f1': (620, 30, .3), 'saia_f2': (420, 24, .5), 'saia_t1': (620, 30, .3), 'saia_t2': (420, 24, .5),
     })
-    for n in 'dlc':
-        MOLAS[f'saia_{n}1{s}'] = (620, 30, .3)
-        MOLAS[f'saia_{n}2{s}'] = (420, 24, .5)
-MOLAS.update({'tras1': (120, 11, .5), 'tras2': (75, 9, .9), 'tras3': (55, 7.5, 1.1), 'capa_t': (150, 13, .6)})
+MOLAS.update({'tras1': (120, 11, .5), 'tras2': (75, 9, .9), 'tras3': (55, 7.5, 1.1)})
 
 
 class Boneco:
@@ -49,6 +45,7 @@ class Boneco:
         self.rot = {n: Quaternion() for n in self.ordem}
         self.desloca = {'raiz': Vector(), 'quadril': Vector()}
         self.G = {}
+        self.torcao = getattr(self, 'torcao', {})
 
     def calcular(self, so=None):
         """Matriz global de cada osso, a partir do repouso."""
@@ -97,71 +94,54 @@ class Boneco:
 
 # Quanto cada trecho do cabelo pende na vertical, em vez de seguir a cabeça.
 PENDE = {'1': .45, '2': .80, '3': .92}
-# Quanto cada gomo da saia sobe com a coxa: (coxa do mesmo lado, coxa do outro).
-SOBE = {'f': (.95, .95), 'd': (1.25, .60), 'l': (1., .20), 'c': (.35, 0)}
-DESCE = {'t': (.70, .70), 'c': (1.1, .30), 'l': (.60, 0)}
 
-# Quanto a capa acompanha o giro do braço que está por baixo dela.
-CAPA_SEGUE = {'f': .75, 'l': 1.}
-CAPA_MAX = 55
+class Rajada:
+    """Vento que oscila sem quebrar o laço: cada mecha pega a onda num ponto diferente."""
+
+    def __init__(self, vento, dura):
+        self.v, self.forca = Vector(vento), Vector(vento).length
+        volta = lambda hz: 2 * math.pi * max(1, round(hz * dura)) / dura
+        self.w1, self.w2, self.w3 = volta(1.7), volta(2.6), volta(3.9)
+        u = self.v.normalized() if self.forca > 1e-6 else X
+        self.lado = u.cross(Z if abs(u.z) < .8 else Y).normalized()
+        self.outro = u.cross(self.lado)
+
+    def em(self, t, fase, fundo=0.):
+        """`fundo` de 0 na raiz a 1 na ponta: a onda desce pela mecha."""
+        a, f = .45 * self.forca + .05, fase - fundo * 2.2
+        return (self.v * (1 + .30 * math.sin(self.w1 * t + f)) + self.lado * a * (math.sin(self.w2 * t + f * 1.7) + .5 * math.sin(self.w3 * t + f * 2.3))
+                + self.outro * a * .8 * math.sin(self.w2 * t + f * 1.3 + 1.1))
+
+
+    def em_varios(self, t, fase, fundo):
+        a, f = .45 * self.forca + .05, fase - fundo * 2.2
+        s = lambda w, k, m=0.: np.sin(w * t + f * k + m)[:, None]
+        v, l, o = (np.array(q) for q in (self.v, self.lado, self.outro))
+        return v * (1 + .30 * s(self.w1, 1)) + l * a * (s(self.w2, 1.7) + .5 * s(self.w3, 2.3)) + o * a * .8 * s(self.w2, 1.3, 1.1)
 
 
 class Molas:
-    """Cada osso solto tem um peso na ponta, puxado para o repouso e freado."""
+    """O cabelo: cada osso solto tem um peso na ponta, puxado para o repouso e freado."""
 
-    def __init__(self, b, vento=Vector()):
-        self.b, self.vento = b, Vector(vento)
+    def __init__(self, b, rajada):
+        self.b, self.rajada = b, rajada
         self.ossos = [n for n in b.ordem if n in MOLAS]
         self.p = {}
 
     def capsulas(self):
+        """O corpo já com a roupa por cima: o cabelo cai por fora da capa."""
         b = self.b
-        g = []
+        g = [(b.ponto('coluna', (0, -.052, .44)), b.ponto('peito', (0, -.050, .56)), .108),
+             (b.ponto('quadril', (0, -.052, .34)), b.ponto('quadril', (0, -.052, .42)), .124)]
         for s in ('_E', '_D'):
-            g.append((b.ponto('coxa' + s), b.ponto('canela' + s), .062, 'saia'))
-        g.append((b.ponto('coluna', (0, -.052, .44)), b.ponto('peito', (0, -.050, .56)), .104, 'cabelo'))
-        g.append((b.ponto('quadril', (0, -.052, .36)), b.ponto('quadril', (0, -.052, .42)), .118, 'cabelo'))
+            g.append((b.ponto('braco' + s), b.ponto('antebraco' + s), .050))
+            g.append((b.ponto('antebraco' + s), b.ponta('antebraco' + s), .046))
         return g
-
-    def balanco_coxa(self, s):
-        """Graus que a coxa está à frente (+) ou atrás (-) da vertical do quadril."""
-        b = self.b
-        d = b.G['quadril'].to_quaternion().inverted() @ (b.ponto('canela' + s) - b.ponto('coxa' + s))
-        return math.degrees(math.atan2(-d.y, -d.z))
 
     def repouso(self, n, g, cab):
         """Para onde a ponta do osso vai quando nada mexe."""
         b = self.b
         d = b.fim[n] - b.ini[n]
-        if n.startswith('saia'):
-            gomo, trecho = n[5], n[6]
-            lado = n[7:] or '_E'
-            perto, outro = self.coxas[lado], self.coxas['_D' if lado == '_E' else '_E']
-            ang = 0.
-            if gomo in SOBE:
-                w = SOBE[gomo]
-                ang = max(max(0, perto) * w[0], max(0, outro) * w[1])
-                if gomo == 'f' and min(perto, outro) > 0:
-                    # Sentada, as duas coxas empurram o meio juntas.
-                    ang = max(perto, outro) * (.62 + .36 * min(perto, outro) / max(perto, outro))
-            if gomo in DESCE:
-                w = DESCE[gomo]
-                ang -= max(max(0, -perto) * w[0], max(0, -outro) * w[1])
-            # Com a coxa muito alta o pano primeiro sobe por cima dela e depois deita.
-            alto = max(0, min(1, (ang - 35) / 45))
-            volta = -ang * (.92 + .46 * alto) if trecho == '1' else -ang * (.10 - .50 * alto)
-            d = Quaternion(X, math.radians(volta)) @ d
-        if n.startswith('capa_') and n[5] in CAPA_SEGUE:
-            s = n[6:]
-            v0 = b.ini['antebraco' + s] - b.ini['braco' + s]
-            v = g.to_quaternion().inverted() @ (b.ponto('antebraco' + s) - b.ponto('braco' + s))
-            # Braço solto junto do corpo não leva o pano para dentro.
-            e0, e = (x.angle(Vector((0, 0, -1))) for x in (v0, v))
-            t = max(0., min(1., (e - e0 * .45) / (e0 * .55)))
-            q = v0.rotation_difference(v)
-            # O pano escorrega de cima do braço quando ele sobe demais.
-            solta = math.radians(CAPA_MAX) / max(q.angle, math.radians(CAPA_MAX), 1e-6)
-            d = Quaternion().slerp(q, CAPA_SEGUE[n[5]] * solta * t * t * (3 - 2 * t)) @ d
         rep = g @ (b.ini[n] + d)
         chave = n.split('_')[0][-1]
         if n.startswith(('frente', 'lado', 'tras')):
@@ -174,10 +154,9 @@ class Molas:
             rep = cab + preso.slerp(solto, PENDE[chave]) * d.length
         return rep
 
-    def passo(self, dt, primeiro=False):
+    def passo(self, dt, t=0., primeiro=False):
         b = self.b
         caps = self.capsulas()
-        self.coxas = {s: self.balanco_coxa(s) for s in ('_E', '_D')}
         for n in self.ossos:
             g = b.G[b.pai[n]]
             cab = g @ b.ini[n]
@@ -186,31 +165,41 @@ class Molas:
                 self.p[n] = [rep.copy(), Vector()]
             pos, vel = self.p[n]
             rig, freio, peso = MOLAS[n]
-            ac = (rep - pos) * rig - (vel - self.vento * peso) * freio * .5 - vel * freio * .5
-            if n.startswith('saia'):
-                ac -= self.vento * peso * freio * .5 * .65
+            trecho = int(n.split('_')[0][-1]) if n.split('_')[0][-1].isdigit() else 1
+            vento = self.rajada.em(t, b.ini[n].x * 9 + b.ini[n].y * 4, trecho / 3)
+            if n.startswith('frente') and vento.z > 0:
+                # As mechas da frente abrem para os lados em vez de subir no rosto.
+                vento = Vector((vento.x + math.copysign(vento.z * .55, b.ini[n].x), vento.y - vento.z * .10, vento.z * .30))
+            ac = (rep - pos) * rig - (vel - vento * peso) * freio * .5 - vel * freio * .5
             vel = vel + ac * dt
             pos = pos + vel * dt
-            tipo = 'saia' if n.startswith('saia') else 'capa' if n.startswith('capa') else 'cabelo'
-            for a, c, raio, quem in caps:
-                if quem != tipo:
-                    continue
+            for a, c, raio in caps:
+                if n.startswith('mecha'):
+                    break
                 e = c - a
-                t = max(0, min(1, (pos - a).dot(e) / e.dot(e)))
-                q = a + e * t
+                u = max(0, min(1, (pos - a).dot(e) / e.dot(e)))
+                q = a + e * u
                 r = pos - q
-                if r.length < raio and r.length > 1e-6:
+                # Mecha que já nasce perto do corpo guarda a distância dela, senão seria jogada para longe.
+                raio = min(raio, self.perto(n, a, c, raio))
+                if 1e-6 < r.length < raio:
                     pos = q + r.normalized() * raio
                     vel *= .6
             comp = (b.fim[n] - b.ini[n]).length
-            d = pos - cab
-            pos = cab + d.normalized() * comp
+            pos = cab + (pos - cab).normalized() * comp
             # Trava: nenhuma mecha dobra mais do que isto em relação ao repouso.
             r0 = (rep - cab).normalized()
             ang = r0.angle(pos - cab, 0)
-            lim = math.radians(75 if tipo == 'cabelo' else 60 if tipo == 'saia' else 48)
+            # A raiz dobra mais que a ponta: ponta que dobra demais dá nó.
+            lim = math.radians(LIMITE.get(n[:4], 60) * {1: 1, 2: .6, 3: .4}[trecho])
             if ang > lim:
                 pos = cab + Quaternion(r0.cross(pos - cab).normalized(), lim) @ r0 * comp
                 vel *= .5
             self.p[n] = [pos, vel]
             b.mirar(n, pos)
+
+    def perto(self, n, a, c, raio):
+        return raio * (.62 if n.startswith('frente') else 1.)
+
+
+LIMITE = {'fren': 50, 'mech': 55, 'lado': 70, 'tras': 70}

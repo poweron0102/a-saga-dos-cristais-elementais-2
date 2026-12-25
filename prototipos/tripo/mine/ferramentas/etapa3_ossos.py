@@ -1,4 +1,5 @@
 """Etapa 3: esqueleto, pesos e acessórios. Uso: -- entrada.blend saida.blend"""
+import importlib
 import os
 import sys
 import bpy
@@ -10,6 +11,8 @@ import ossos
 entrada, saida = sys.argv[sys.argv.index('--') + 1:][:2]
 bpy.ops.wm.open_mainfile(filepath=entrada)
 corpo, face = bpy.data.objects['MineCorpo'], bpy.data.objects['MineRosto']
+ossos.medir(corpo)
+importlib.reload(ossos)                    # os ossos do pano nascem da medida
 arm = ossos.criar()
 ossos.pesar_corpo(corpo, arm)
 ossos.pesar_rosto(face, arm)
@@ -40,5 +43,23 @@ d = dedo * vira
 z = Vector((0, -1, 0))
 prender(acessorios.cajado(mat, lugar), 'pega_D', base(d, z.cross(d), z))
 prender(acessorios.livro_aberto(mat, lugar), 'pega_E', base((-palma).cross(dedo), -palma, dedo) @ Matrix.Translation((0, 0, .030)))
-prender(acessorios.grimorio(mat, lugar), 'cinto', Matrix.Translation((.020, .045, -.045)) @ Matrix.Rotation(1.45, 4, 'Z') @ Matrix.Rotation(.18, 4, 'Y'))
+eixos = Matrix(ossos.LIVRO_EIXOS.tolist())
+prender(acessorios.grimorio(mat, lugar), 'cinto', eixos.to_4x4() @ Matrix.Translation((-.043, 0, 0)))
+
+
+def cintura(x):
+    p, e = ossos.ponto_na_saia(ossos.LIVRO_EM[0] - x / .0215, .35)
+    return Vector(p + e[:, 1] * .0045)
+
+
+tiras, altos = acessorios.alcas(mat, lugar, cintura, eixos, eixos.col[1], Vector(ossos.LIVRO))
+em_cima, no_livro = tiras.vertex_groups.new(name='quadril'), tiras.vertex_groups.new(name='cinto_alca')
+for v in tiras.data.vertices:
+    w = altos.get(v.index, 0.)
+    if w > 0:
+        em_cima.add([v.index], w, 'REPLACE')
+    if w < 1:
+        no_livro.add([v.index], 1 - w, 'REPLACE')
+tiras.parent = arm
+tiras.modifiers.new('Ossos', 'ARMATURE').object = arm
 bpy.ops.wm.save_as_mainfile(filepath=saida, compress=False)
