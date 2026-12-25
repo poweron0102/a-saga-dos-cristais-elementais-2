@@ -15,6 +15,7 @@
 | `clipes_extra.py` | Movimentos próprios dele. Hoje, a esquiva |
 | `movimentos_rudeus_mine.mp4` | Os movimentos no jogo, ao lado da Mine (com a esquiva antiga) |
 | `esquiva_antes_depois.mp4` | A esquiva nova ao lado da antiga |
+| `cores/` | **Proposta de 24/12/2026, esperando o Nathan:** cores acertadas no jogo. `rudeus_cores.glb` é o `rudeus_animado.glb` só com a pintura trocada |
 
 ## Para quem for fazer o esqueleto
 - A malha parada é a boca fechada. O sorriso aprovado é a forma `boca_sorrisao`, e o GLB já abre com ela em 1. Zere antes de usar outra.
@@ -32,6 +33,13 @@
 - Só a esquiva foi refeita no GLB. Os outros 41 são de antes das correções da Mine no mesmo dia. Refazer tudo traz também as poses novas dela: confira antes de trocar.
 - Ajoelhado, as mãos ficam um pouco acima do chão, como as da Mine.
 
+## Cores (proposta)
+- Couro menos laranja, cabelo mais dourado, lenço mais carmim, camisa mais creme, lentes mais vivas; jaqueta e calça um pouco mais escuras. Alvo: a imagem aprovada, julgada no jogo.
+- Rosto e olhos ficaram de fora: `preparar.py` tem cores fixas de pele.
+- Sem fios de cabelo pintados: `traco` precisa de uma pintura antiga da mesma malha, e ele não tem.
+- **Se aprovado:** `cores/correcoes.json` e `cores/rudeus_cores.glb` substituem `correcoes.json` e `rudeus_animado.glb`, e os passos 1 e 2 abaixo refazem `rudeus_corrigido` e `rudeus_pronto`.
+- Trocar só a pintura, sem refazer movimentos: `python3 cores/trocar_pintura.py animado.glb cor.png saida.glb`. O `cor.png` é a imagem de cor de dentro do `modelo_pronto.glb`.
+
 ## Refazer
 1. `.claude/skills/criar-tripo/scripts/rodar.sh corrigir rudeus_texturizado.glb <pasta com pecas.json e correcoes.json>`
 2. `ferramentas/preparar.py`, no Blender: `-- rudeus_corrigido.glb <pasta com pecas.json>`
@@ -43,3 +51,4 @@
 | 24/12/2026 | Forma | versão não anotada | Boca em bandeja rasa, palma para a frente |
 | 24/12/2026 | Textura e PBR | nossa UV por FBX, Remover iluminação ligado, 4K | Manchas pequenas |
 | 24/12/2026 | Esqueleto e movimentos | skill animar-personagem | Aprovado nos números; falta o Nathan ver |
+| 24/12/2026 | Correção de cor | 11 ações `tom`, 0 crédito | Proposta em `cores/`; falta o Nathan aprovar |

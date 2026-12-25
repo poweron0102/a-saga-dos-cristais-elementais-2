@@ -16,7 +16,7 @@ Lista de ações, aplicadas em ordem. Exemplo completo em `exemplos/rudeus-corre
 |---|---|---|
 | `tirar_cor` | `peca`, `de` (peças cuja tinta vazou), `certa` (peça de onde copiar; padrão, ela mesma), limites `x_min` a `z_max` | Troca a tinta invasora pela cor boa mais próxima |
 | `recolorir` | `peca`, `cor` [r, g, b], `de` | Muda a tinta da peça inteira e guarda o claro e escuro |
-| `tom` | `peca`, `de` e `para` [r, g, b], `fora` (lista de tintas que ficam) | Muda uma tinta só, como o dourado da barra, e guarda o desenho |
+| `tom` | `peca`, `de` e `para` [r, g, b], `fora` (lista de tintas que ficam), limites `x_min` a `z_max` | Muda uma tinta só, como o dourado da barra, e guarda o desenho. Tintas parecidas demais para o `fora`, como camisa creme e pescoço, separe pelos limites |
 | `igualar` | `peca`, `raio`, `forca`, `luz` | Tira mancha larga, como um lado do cabelo mais lilás |
 | `traco` | `peca`, `glb` (pintura antiga da mesma malha, na pasta de trabalho), `forca`, `raio` | Traz só o risco fino da antiga, como os fios do cabelo |
 | `mancha` | `peca`, `vista`, `px`, `raio` | Preenche um círculo pequeno com a cor em volta. Vários círculos pequenos são melhores que um grande |

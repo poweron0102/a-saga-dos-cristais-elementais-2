@@ -178,6 +178,10 @@ def tom(a):
         d, f = longe(c, de), np.min([longe(c, np.array(x) / 255) for x in a['fora']], 0)
         w = np.clip((f / np.maximum(d + f, 1e-6) - .35) / .3, 0, 1)
         w = w * w * (3 - 2 * w)
+    if any(e + l in a for e in 'xyz' for l in ('_min', '_max')):
+        p = mundo(px)
+        for i, e in enumerate('xyz'):
+            w = w * ((p[:, i] >= a.get(e + '_min', -9)) & (p[:, i] <= a.get(e + '_max', 9)))
     cor[px] = np.clip(c * (1 + (para / de - 1) * w[:, None]), 0, 1)
     return f'{100 * w.mean():.0f}% da peça'
 
