@@ -8,13 +8,14 @@ use crate::game::{
     rules::{
         BLOCK, Cue, Foe, Hero, Kind, MINE, Machine, Phase, RUDEUS, Who, angle_of, facing,
         land::SCALE,
-        parts::{Key, Part, SIDES},
+        parts::{FRONT, Key, Part, Piece, SIDES},
         spell::{Effect, Form, Rune},
         turn,
     },
     visuals::{
         Look,
         art::{Shape::*, *},
+        buckler::{self, Buckler},
         foes,
         machines::{self, Whirl},
         mine::{self, Wardrobe, face, face::Face},
@@ -313,50 +314,6 @@ fn dress_hero(
     }
 }
 
-/// O martelo do Rudeus, com o cabo ao longo do osso da mão. Uma unidade é a altura
-/// dele.
-fn hammer(p: &mut Painter, g: At) {
-    p.piece(g, Tube, 0x7a4630, v(0., 0.1, 0.), v(0.036, 0.52, 0.036));
-    p.piece(g, Tube, GOLD, v(0., -0.15, 0.), v(0.05, 0.03, 0.05));
-    p.piece(g, Tube, 0x4a2c3a, v(0., -0.03, 0.), v(0.044, 0.13, 0.044));
-    let head = p.group(g, v(0., 0.37, 0.), Quat::IDENTITY);
-    p.piece(head, Box, 0x8ba6b5, Vec3::ZERO, v(0.13, 0.14, 0.2));
-    for s in [-1., 1.] {
-        p.piece(
-            head,
-            Box,
-            0x55708c,
-            v(0., 0., s * 0.12),
-            v(0.16, 0.17, 0.07),
-        );
-        p.piece(head, Box, GOLD, v(0., 0., s * 0.076), v(0.146, 0.156, 0.02));
-    }
-    p.piece(
-        head,
-        Orb,
-        0x54e6ff | GLOW,
-        v(0.07, 0., 0.),
-        Vec3::splat(0.06),
-    );
-    p.piece(
-        head,
-        Orb,
-        0x54e6ff | GLOW,
-        v(-0.07, 0., 0.),
-        Vec3::splat(0.06),
-    );
-}
-
-/// Escudo redondo no antebraço, para fora do corpo.
-fn buckler(p: &mut Painter, g: At) {
-    let g = p.group(g, v(0., 0.09, 0.), Quat::IDENTITY);
-    let g = p.group(g, v(0.055, 0., 0.02), roll(-FRAC_PI_2));
-    p.piece(g, Tube, 0x55708c, Vec3::ZERO, v(0.27, 0.03, 0.27));
-    p.piece(g, Tube, GOLD, v(0., 0.005, 0.), v(0.3, 0.022, 0.3));
-    p.piece(g, Tube, 0x1b7290, v(0., 0.016, 0.), v(0.22, 0.02, 0.22));
-    p.piece(g, Orb, GOLD, v(0., 0.03, 0.), v(0.09, 0.05, 0.09));
-}
-
 /// Movimento das pernas pela direção em que anda, em relação à frente dele.
 fn gait(pace: Vec2, dir: Vec2) -> &'static str {
     let along = pace.dot(dir);
@@ -454,6 +411,7 @@ pub fn heroes(
     mut leads: Query<(&mut Lead, &mut Transform, &mut Look)>,
     mut players: Query<&mut AnimationPlayer>,
     mut faces: Query<(&mut MorphWeights, &mut Face)>,
+    mut shields: Query<&mut Buckler>,
 ) {
     let g = stage.game();
     let dt = time.delta_secs().max(1e-4);
@@ -470,13 +428,13 @@ pub fn heroes(
         let Ok((mut lead, mut place, mut look)) = leads.get_mut(e) else {
             continue;
         };
-        if let Some(bone) = lead.grips[0].take() {
-            hammer(&mut p, At::held(bone, e));
-        }
-        if let Some(bone) = lead.grips[1].take() {
-            buckler(&mut p, At::held(bone, e));
-        }
+        buckler::equip(&mut p, e, &mut lead.grips);
         let h = &g.world.heroes[i];
+        for mut shield in &mut shields {
+            if shield.rig == e {
+                shield.raised = h.guard;
+            }
+        }
         let now = Pose {
             at: h.pos(),
             angle: angle_of(h.dir),
@@ -492,7 +450,7 @@ pub fn heroes(
             let (car_at, car_angle) = stage.seen(Body::Machine(m.id), car);
             if let Some(b) = m.seat(i) {
                 let local = turn(b.local, car_angle) * SCALE;
-                let y = (b.key[1] as f32 + 0.5) * SIDE;
+                let y = (b.key[1] as f32 + 0.5) * SIDE + lift(m);
                 at = car_at + v(local.x, y + SEAT, local.y);
             }
         }
@@ -1074,16 +1032,32 @@ pub fn aim_of(face: u8) -> Quat {
 /// Peças que giram e as que nunca viram com a face.
 pub fn seat_of(part: Part, face: u8) -> Quat {
     match part {
-        // Roda gira em torno do eixo da própria face lateral.
-        Part::Wheel => {
-            if face == 1 || face == 3 {
-                Quat::IDENTITY
-            } else {
-                yaw(FRAC_PI_2)
-            }
-        }
+        // O lado da roda é para onde ela rola. O eixo fica atravessado a ele.
+        Part::Wheel if face == FRONT => Quat::IDENTITY,
+        Part::Wheel => yaw(FRAC_PI_2),
         _ if part.seat() && face >= 4 => Quat::IDENTITY,
         _ => aim_of(face),
+    }
+}
+
+/// Desenha a peça de um projeto na casa dela. `g` é a casa, sem o giro da peça.
+pub fn fit(p: &mut Painter, g: At, key: Key, piece: Piece, chimney: bool) {
+    let seat = seat_of(piece.part, piece.dir);
+    if let (Part::Wheel, Some(on)) = (piece.part, piece.on) {
+        let to = Vec3::from_array(std::array::from_fn(|i| f32::from(on[i] - key[i])));
+        let cell = p.group(g, Vec3::NEG_Y * machines::DROP, seat);
+        return machines::wheel(p, cell, seat.inverse() * to, piece.rolls());
+    }
+    let cell = p.group(g, Vec3::ZERO, seat);
+    machines::part(p, cell, piece.part, chimney);
+}
+
+/// Quanto a máquina com rodas sobe, para elas pisarem no chão.
+fn lift(m: &Machine) -> f32 {
+    if m.holds(Part::Wheel) {
+        machines::DROP * SIDE
+    } else {
+        0.
     }
 }
 
@@ -1092,7 +1066,7 @@ fn assemble(p: &mut Painter, m: &Machine, root: At) {
     for b in &m.blocks {
         let at = v(
             b.local.x * SCALE,
-            (b.key[1] as f32 + 0.5) * SIDE,
+            (b.key[1] as f32 + 0.5) * SIDE + lift(m),
             b.local.y * SCALE,
         );
         // Peça quase caindo pende para fora.
@@ -1101,9 +1075,15 @@ fn assemble(p: &mut Painter, m: &Machine, root: At) {
             1 => roll(-0.05),
             _ => Quat::IDENTITY,
         };
-        let g = p.nest(root, at, sag * seat_of(b.part, b.face), Vec3::splat(SIDE));
+        let cell = p.nest(root, at, sag, Vec3::splat(SIDE));
         let above = [b.key[0], b.key[1] + 1, b.key[2]];
-        machines::part(p, g, b.part, !keys.contains(&above));
+        let piece = m.plan.get(b.key).unwrap_or(Piece {
+            part: b.part,
+            dir: b.face,
+            on: None,
+        });
+        fit(p, cell, b.key, piece, !keys.contains(&above));
+        let g = p.group(cell, Vec3::ZERO, seat_of(b.part, b.face));
         if b.wear > 0 {
             // Amassado: remendos escuros nas quinas.
             for k in 0..b.wear * 2 {
@@ -1163,7 +1143,7 @@ pub fn machines(
             continue;
         };
         let front = facing(m.angle);
-        roll.0 = m.vel.dot(front) * SCALE / (0.58 * SIDE);
+        roll.0 = m.vel.dot(front) * SCALE / (machines::TIRE * SIDE);
         *tr = place;
         let hurt = m.blocks.iter().map(|b| b.shake).fold(0., f32::max);
         if hurt > 0. {

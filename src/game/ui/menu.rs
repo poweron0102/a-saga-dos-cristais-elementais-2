@@ -13,6 +13,7 @@ use bevy::app::AppExit;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Lobby>()
+        .init_resource::<MenuCue>()
         .add_systems(OnEnter(GameState::MainMenu), title)
         .add_systems(Update, choose.run_if(in_state(GameState::MainMenu)))
         .add_systems(OnEnter(PlayState::Paused), pause)
@@ -40,13 +41,25 @@ struct Help;
 #[derive(Component)]
 struct ModeName;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Choice {
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Choice {
+    #[default]
     Continue,
     New,
     Mode,
     Options,
     Quit,
+}
+
+/// Estado do menu principal lido pelos bonecos do fundo para reagir ao jogador.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MenuCue {
+    pub choice: Choice,
+    pub coop: bool,
+    pub sure: bool,
+    pub no_pad: bool,
+    /// Muda a cada clique/toque no menu que mantém o jogador na tela.
+    pub pulse: u32,
 }
 
 fn choices(saved: bool) -> Vec<Choice> {
@@ -58,12 +71,25 @@ fn choices(saved: bool) -> Vec<Choice> {
     }
 }
 
-fn title(mut ui: Ui, mut lobby: ResMut<Lobby>, mut focus: ResMut<Focus>, progress: Res<Progress>) {
+fn title(
+    mut ui: Ui,
+    mut lobby: ResMut<Lobby>,
+    mut focus: ResMut<Focus>,
+    mut cue: ResMut<MenuCue>,
+    progress: Res<Progress>,
+) {
     lobby.kit = Kit::load().filter(|_| !progress.tutorial);
     lobby.saved = progress.tutorial || lobby.kit.is_some();
     lobby.sure = false;
     lobby.shown = None;
     let list = choices(lobby.saved);
+    *cue = MenuCue {
+        choice: list[0],
+        coop: lobby.coop,
+        sure: false,
+        no_pad: false,
+        pulse: 0,
+    };
     focus.open(1, list.len(), 0);
     let root = ui.frame(DespawnOnExit(GameState::MainMenu), 1);
     ui.cmd.spawn((
@@ -126,6 +152,7 @@ fn choose(
     nav: Res<Nav>,
     mut focus: ResMut<Focus>,
     mut lobby: ResMut<Lobby>,
+    mut cue: ResMut<MenuCue>,
     pads: Query<&Gamepad>,
     mut mode: ResMut<ControlMode>,
     progress: Res<Progress>,
@@ -137,20 +164,23 @@ fn choose(
     mut launch: ResMut<Launch>,
     mut opening: ResMut<Opening>,
 ) {
+    let list = choices(lobby.saved);
+    let mut pulsed = false;
     if focus.active(1) {
-        let list = choices(lobby.saved);
-        let choice = list[focus.at(1)];
+        let choice = list[focus.at(1).min(list.len() - 1)];
         let press = nav.ok || std::mem::take(&mut focus.bypass_change_detection().click);
         if nav.up || nav.down {
             lobby.sure = false;
         }
         if choice == Choice::Mode && (press || nav.left || nav.right) {
             lobby.coop = !lobby.coop;
+            pulsed = true;
         }
         let start = match choice {
             Choice::Continue => press,
             Choice::New if press && lobby.saved && !lobby.sure => {
                 lobby.sure = true;
+                pulsed = true;
                 false
             }
             Choice::New => press,
@@ -174,13 +204,27 @@ fn choose(
                 opening.coop = lobby.coop;
                 next.set(GameState::Prologue);
             }
+        } else if start {
+            pulsed = true;
         }
         if choice == Choice::Options && press {
             options.0 = true;
+            pulsed = true;
         }
         if choice == Choice::Quit && press {
             exit.write(AppExit::Success);
         }
+    }
+    let focused = list[focus.at(1).min(list.len() - 1)];
+    let next_cue = MenuCue {
+        choice: focused,
+        coop: lobby.coop,
+        sure: lobby.sure,
+        no_pad: pads.is_empty(),
+        pulse: cue.pulse + u32::from(pulsed),
+    };
+    if *cue != next_cue {
+        *cue = next_cue;
     }
     let state = (focus.at(1), lobby.coop, lobby.sure);
     if lobby.shown == Some(state) {

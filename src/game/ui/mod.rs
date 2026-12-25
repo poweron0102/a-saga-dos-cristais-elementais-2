@@ -2,7 +2,7 @@
 //! 1280 × 720 e escalada para a janela.
 mod config;
 mod hud;
-mod menu;
+pub mod menu;
 pub mod options;
 mod panels;
 mod story;

@@ -24,7 +24,6 @@ use crate::game::{
     rules::{TICK, World, gap, land::SCALE},
     sound::Score,
     visuals::{
-        self,
         art::{self, Art, Painter, yaw},
         dungeon, liquids, mine, outline, scenery,
         surfaces::{Gloss, Mood},
@@ -88,12 +87,9 @@ impl Plugin for PrologueView {
             )
             .add_systems(
                 PostUpdate,
-                (
-                    visuals::wear_looks,
-                    boss::reach
-                        .after(bevy::app::AnimationSystems)
-                        .before(TransformSystems::Propagate),
-                )
+                boss::reach
+                    .after(bevy::app::AnimationSystems)
+                    .before(TransformSystems::Propagate)
                     .run_if(resource_exists::<Stage>),
             );
         desk::plugin(app);

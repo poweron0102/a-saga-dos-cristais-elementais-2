@@ -1,4 +1,5 @@
 pub mod art;
+pub mod buckler;
 #[cfg(feature = "lab")]
 pub mod cast;
 pub mod creatures;
@@ -19,6 +20,7 @@ pub mod relief;
 mod scene;
 pub mod scenery;
 pub mod surfaces;
+mod title_cast;
 mod village;
 
 use super::{
@@ -43,9 +45,9 @@ impl Plugin for VisualPlugin {
     fn build(&self, app: &mut App) {
         #[cfg(feature = "lab")]
         app.add_systems(Update, gallery::show.run_if(in_state(GameState::MainMenu)));
-        app.add_plugins(surfaces::plugin)
+        app.add_plugins((surfaces::plugin, title_cast::plugin, buckler::plugin))
             .init_resource::<Lamps>()
-            .add_systems(PostUpdate, (light_actors, apply_looks).chain())
+            .add_systems(PostUpdate, (light_actors, apply_looks, wear_looks).chain())
             .add_systems(
                 OnEnter(GameState::MainMenu),
                 (art::setup.run_if(run_once), scene::title).chain(),

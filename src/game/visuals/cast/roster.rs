@@ -199,7 +199,7 @@ pub fn roster(root: &Path) -> Vec<Entry> {
         add("Inimigos", key, name, Figure::Foe(kind, rune, elite));
     }
     for (key, name, boss) in [
-        ("caldeira", "Caldeira", BossKind::Caldeira),
+        ("caldeira_pecas", "Caldeira", BossKind::Caldeira),
         ("ignara", "Ignara", BossKind::Ignara),
         ("mare", "Maré-Funda", BossKind::Mare),
         ("bragao", "Bragão", BossKind::Bragao),
@@ -297,6 +297,21 @@ pub fn clips(mut found: Vec<(String, f32)>) -> Vec<Act> {
             }
         })
         .collect()
+}
+
+/// O escudo erguido não é um clipe do arquivo: o jogo levanta o braço por cima da
+/// guarda.
+pub const RAISED: &str = "Escudo erguido";
+
+pub fn raised(acts: &[Act]) -> Option<Act> {
+    let guard = acts
+        .iter()
+        .find(|a| a.what == Move::Clip("guarda".into()))?;
+    Some(Act {
+        group: "Próprios",
+        label: RAISED.into(),
+        ..guard.clone()
+    })
 }
 
 pub fn feats(figure: Figure) -> Vec<Act> {

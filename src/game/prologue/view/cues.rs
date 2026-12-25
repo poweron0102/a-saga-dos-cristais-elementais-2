@@ -1173,7 +1173,15 @@ fn ghost(c: &mut Canvas, g: &Game, gh: crate::game::prologue::game::Ghost, now: 
         let y = gh.y * SCALE + (k[1] as f32 + 0.5) * SIDE + bob;
         let at = v(at.x * SCALE, y, at.y * SCALE);
         let size = if p.part == Part::Wheel {
-            v(SIDE * 0.4, SIDE * 1.1, SIDE * 1.1)
+            let (long, thin) = (
+                SIDE * crate::game::visuals::machines::TIRE * 2.,
+                SIDE * 0.32,
+            );
+            if p.rolls() {
+                v(thin, long, long)
+            } else {
+                v(long, long, thin)
+            }
         } else {
             Vec3::splat(SIDE * 0.92)
         };

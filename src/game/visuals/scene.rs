@@ -133,14 +133,16 @@ pub fn title(
         p.commands.entity(e.entity).insert(Orbit(i as u8));
     }
     for (id, x, angle) in [(HeroId::Rudeus, -0.4, -0.31), (HeroId::Mine, 1.34, 0.23)] {
-        let e = p.actor(root, v(x, 0., 0.14), yaw(angle));
-        super::models::hero(&mut p, e, id);
-        p.commands.entity(e.entity).insert((
-            super::motion::Motion::default(),
+        let home = v(x, 0., 0.14);
+        p.commands.spawn((
+            ChildOf(root.entity),
+            Transform::from_translation(home).with_rotation(yaw(angle)),
+            Visibility::default(),
             super::Look {
-                lit: v(0.35, 0.3, 0.26),
+                lit: v(0.38, 0.33, 0.28),
                 ..default()
             },
+            super::title_cast::TitleHero::new(id, home, angle),
         ));
     }
     for i in -9i32..=9 {

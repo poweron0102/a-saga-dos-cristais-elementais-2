@@ -1,6 +1,9 @@
 //! Os desenhos pequenos da interface: o ícone de cada runa e efeito, e as fotos das
 //! peças e das máquinas, tiradas dos mesmos modelos que andam no mapa.
-use super::{Stage, actors::seat_of};
+use super::{
+    Stage,
+    actors::{fit, seat_of},
+};
 use crate::game::{
     prologue::kit::Good,
     rules::{
@@ -279,12 +282,17 @@ fn pose(p: &mut Painter, shot: Shot, plans: &[Plan; 4]) -> Entity {
             let middle = (lo + hi) / 2.;
             for (k, piece) in &plan.0 {
                 let at = Vec3::new(k[0] as f32, k[1] as f32, k[2] as f32) - middle;
-                let cell = p.nest(g, at, seat_of(piece.part, piece.dir), Vec3::ONE);
-                machines::part(p, cell, piece.part, !plan.has([k[0], k[1] + 1, k[2]]));
+                let cell = p.group(g, at, Quat::IDENTITY);
+                fit(p, cell, *k, *piece, !plan.has([k[0], k[1] + 1, k[2]]));
             }
         }
         Shot::Part(part) => {
-            let g = p.nest(turned, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(1.95));
+            // A roda é menor que a casa dela, e aparece mais de frente.
+            let (size, aside) = match part {
+                Part::Wheel => (2.5, 0.35),
+                _ => (1.95, 0.),
+            };
+            let g = p.nest(turned, Vec3::ZERO, yaw(aside), Vec3::splat(size));
             let g = p.nest(g, Vec3::ZERO, seat_of(part, 0), Vec3::ONE);
             machines::part(p, g, part, true);
         }

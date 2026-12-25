@@ -285,7 +285,7 @@ impl World {
         self.cue(if wet { Cue::Splash(at) } else { Cue::Abyss(at) });
     }
 
-    fn fits(&self, h: &Hero, to: Vec2, fly: bool) -> bool {
+    pub(super) fn fits(&self, h: &Hero, to: Vec2, fly: bool) -> bool {
         const R: f32 = 0.2;
         let feet = h.feet();
         let corners = [(-R, -R), (R, -R), (-R, R), (R, R)];

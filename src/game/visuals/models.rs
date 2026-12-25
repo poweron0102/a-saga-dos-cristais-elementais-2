@@ -7,6 +7,40 @@ use crate::game::{constructs::grid::BlockKind, heroes::HeroId};
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
 
+/// O martelo do Rudeus, com o cabo ao longo do osso da mão. Uma unidade é a altura
+/// dele.
+pub fn rudeus_hammer(p: &mut Painter, g: At) {
+    p.piece(g, Tube, 0x7a4630, v(0., 0.1, 0.), v(0.036, 0.52, 0.036));
+    p.piece(g, Tube, GOLD, v(0., -0.15, 0.), v(0.05, 0.03, 0.05));
+    p.piece(g, Tube, 0x4a2c3a, v(0., -0.03, 0.), v(0.044, 0.13, 0.044));
+    let head = p.group(g, v(0., 0.37, 0.), Quat::IDENTITY);
+    p.piece(head, Box, 0x8ba6b5, Vec3::ZERO, v(0.13, 0.14, 0.2));
+    for s in [-1., 1.] {
+        p.piece(
+            head,
+            Box,
+            0x55708c,
+            v(0., 0., s * 0.12),
+            v(0.16, 0.17, 0.07),
+        );
+        p.piece(head, Box, GOLD, v(0., 0., s * 0.076), v(0.146, 0.156, 0.02));
+    }
+    p.piece(
+        head,
+        Orb,
+        0x54e6ff | GLOW,
+        v(0.07, 0., 0.),
+        Vec3::splat(0.06),
+    );
+    p.piece(
+        head,
+        Orb,
+        0x54e6ff | GLOW,
+        v(-0.07, 0., 0.),
+        Vec3::splat(0.06),
+    );
+}
+
 pub fn hero(p: &mut Painter, root: impl Into<At>, id: HeroId) {
     let root: At = root.into();
     let mine = id == HeroId::Mine;

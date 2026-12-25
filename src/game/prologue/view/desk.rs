@@ -143,6 +143,8 @@ impl Default for Desk {
     }
 }
 
+const ACROSS: &str = "Roda atravessada não puxa a máquina.";
+
 /// A peça que um clique poria agora, ou por que não dá.
 type Trial = Result<(Plan, Vec<Cell>), String>;
 
@@ -603,16 +605,29 @@ impl Desk {
             let at = crate::game::rules::parts::beside(k, d);
             let ways = plan.directions(at, d, part);
             if ways.len() < 2 {
-                return self.say("Essa peça não tem frente para apontar.");
+                return self.say("Essa peça é igual de todos os lados.");
             }
             let now = self.dir.unwrap_or(ways[0]);
             let i = ways.iter().position(|x| *x == now).unwrap_or(0);
-            self.dir = Some(ways[(i + 1) % ways.len()]);
+            let dir = ways[(i + 1) % ways.len()];
+            self.dir = Some(dir);
+            if part == Part::Wheel && dir != ways[0] {
+                self.say(ACROSS);
+            }
             return;
         }
         match plan.turn(k, self.mirror) {
-            Some(next) => self.plan(g, next),
-            None => self.say("Essa peça não tem frente para apontar."),
+            Some(next) => {
+                let idle = next
+                    .get(k)
+                    .is_some_and(|p| p.part == Part::Wheel && !p.rolls());
+                self.plan(g, next);
+                self.note = None;
+                if idle {
+                    self.say(ACROSS);
+                }
+            }
+            None => self.say("Essa peça é igual de todos os lados."),
         }
     }
 
@@ -1004,7 +1019,7 @@ fn raise(ui: &mut Ui, studio: &Studio, bench: &bench::Bench, g: &Game, sign: Sig
             ],
             if shop {
                 &[
-                    ("Y", "Apontar"),
+                    ("Y", "Virar"),
                     ("X", "Espelho"),
                     ("R", "Girar"),
                     ("Select", "Grimório"),
@@ -1025,7 +1040,7 @@ fn raise(ui: &mut Ui, studio: &Studio, bench: &bench::Bench, g: &Game, sign: Sig
                 ("Arraste", "Girar a câmera"),
             ],
             &[
-                ("R", "Apontar"),
+                ("R", "Virar"),
                 ("X", "Espelho"),
                 ("Q E", "Peça"),
                 ("1 a 4", "Projeto"),

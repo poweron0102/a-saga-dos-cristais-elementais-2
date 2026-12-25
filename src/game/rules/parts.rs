@@ -429,6 +429,22 @@ pub struct Piece {
     pub on: Option<Key>,
 }
 
+impl Piece {
+    /// Roda virada para a frente da máquina.
+    pub fn rolls(&self) -> bool {
+        self.part == Part::Wheel && self.dir == FRONT
+    }
+}
+
+/// Lado da gêmea no espelho. A roda atravessada é igual dos dois lados.
+fn twin_dir(part: Part, dir: u8) -> u8 {
+    if part == Part::Wheel {
+        dir
+    } else {
+        mirror_dir(dir)
+    }
+}
+
 /// Um projeto. A ordem das peças é a de montagem.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan(pub Vec<(Key, Piece)>);
@@ -518,9 +534,12 @@ impl Plan {
     }
 
     /// Para onde a peça pode apontar, o melhor lado primeiro. `d` é a face em que
-    /// ela foi presa.
+    /// ela foi presa. Na roda, é o lado para onde ela rola: em frente ou atravessada.
     pub fn directions(&self, k: Key, d: u8, part: Part) -> Vec<u8> {
         let sheet = part.sheet();
+        if part == Part::Wheel {
+            return vec![FRONT, RIGHT];
+        }
         if !sheet.mouth {
             return vec![0];
         }
@@ -611,7 +630,7 @@ impl Plan {
         );
         let (mut placed, twin) = (vec![k], mirror(k));
         if mirrored && twin != k {
-            let (on2, d2, dir2) = (mirror(on), mirror_dir(d), mirror_dir(dir));
+            let (on2, d2, dir2) = (mirror(on), mirror_dir(d), twin_dir(part, dir));
             if next.has(on2)
                 && next.refuse(on2, d2, part, limits).is_none()
                 && next.directions(twin, d2, part).contains(&dir2)
@@ -694,12 +713,18 @@ impl Plan {
 
     /// Aponta a peça para o próximo lado livre.
     pub fn turn(&self, k: Key, mirrored: bool) -> Option<Self> {
-        let piece = self.get(k).filter(|p| p.part.sheet().mouth)?;
+        let piece = self
+            .get(k)
+            .filter(|p| p.part.sheet().mouth || p.part == Part::Wheel)?;
         let on = piece.on?;
         let d = (0..6).find(|&i| beside(on, i) == k)?;
-        let ways: Vec<u8> = (0..5)
-            .filter(|&x| x != opposite(d) && !self.has(beside(k, x)))
-            .collect();
+        let ways: Vec<u8> = if piece.part == Part::Wheel {
+            self.directions(k, d, piece.part)
+        } else {
+            (0..5)
+                .filter(|&x| x != opposite(d) && !self.has(beside(k, x)))
+                .collect()
+        };
         if ways.len() < 2 {
             return None;
         }
@@ -712,8 +737,8 @@ impl Plan {
             && twin != k
             && let Some(q) = next.get(twin).filter(|q| q.part == piece.part)
         {
-            let dir = mirror_dir(dir);
-            if !next.has(beside(twin, dir)) {
+            let dir = twin_dir(piece.part, dir);
+            if piece.part == Part::Wheel || !next.has(beside(twin, dir)) {
                 next.put(twin, Piece { dir, ..q });
             }
         }
@@ -750,8 +775,9 @@ impl Plan {
         (0..4).filter(|&d| !self.has(beside(CORE, d))).count()
     }
 
+    /// Rodas que puxam. A atravessada só pesa.
     pub fn wheels(&self) -> u32 {
-        self.count(Part::Wheel)
+        self.0.iter().filter(|(_, p)| p.rolls()).count() as u32
     }
 
     pub fn speed(&self) -> f32 {
@@ -818,6 +844,9 @@ impl Plan {
         }
         if self.0.len() == 1 {
             return Some("Clique em uma face da Fornalha para encaixar a primeira peça.".into());
+        }
+        if self.count(Part::Wheel) > self.wheels() {
+            return Some("Roda atravessada não puxa a máquina. Vire com R.".into());
         }
         (self.wheels() == 1)
             .then(|| "Uma roda só arrasta de lado. Ponha pelo menos duas.".to_owned())
