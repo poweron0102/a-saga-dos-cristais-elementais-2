@@ -212,12 +212,11 @@ impl Game {
         }
         self.mind.apart = 0.;
         let land = &self.world.land;
-        let spot = (0..land.cells.len())
-            .filter(|&k| land.firm(k) && !land.solid(k) && (land.cells[k].top - y).abs() < STEP)
-            .map(|k| (land.spot(k).distance(lead), k))
-            .filter(|(d, _)| *d > 1.)
-            .min_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((_, k)) = spot {
+        let spot = land.nearest(lead, |k, d| {
+            let level = (land.cells[k].top - y).abs() < STEP;
+            (land.firm(k) && !land.solid(k) && level && d > 1.).then_some(d)
+        });
+        if let Some(k) = spot {
             let (at, top) = (land.spot(k), land.cells[k].top);
             self.world.heroes[i].place(at, top);
             let p = self.world.heroes[i].pos();

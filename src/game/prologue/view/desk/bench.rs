@@ -1,13 +1,12 @@
 //! A bancada: a máquina de verdade em cima de um prato que gira, desenhada por uma
 //! câmera própria. O raio do mouse acha a peça e a face.
-use super::{super::actors::seat_of, Desk, Tab};
+use super::{super::actors::fit, Desk, Tab};
 use crate::game::{
     prologue::view::Stage,
     rules::parts::{Key, Part, Piece, Plan, SIDES, beside, mirror},
     visuals::{
         Look,
         art::{DAY, Painter, Shape::*, pitch, v, yaw},
-        machines,
         surfaces::Gloss,
     },
 };
@@ -99,7 +98,7 @@ pub fn close(
 }
 
 fn spot(k: Key) -> Vec3 {
-    Vec3::new(k[0] as f32, k[1] as f32 + 0.56, k[2] as f32)
+    Vec3::new(k[0] as f32, k[1] as f32 + 0.58, k[2] as f32)
 }
 
 /// Prato com a grade, o aro e a seta que diz qual é a frente.
@@ -226,8 +225,7 @@ pub fn run(
         }
         for (k, piece) in &plan.0 {
             let e = p.actor(root, spot(*k), Quat::IDENTITY);
-            let cell = p.group(e, Vec3::ZERO, seat_of(piece.part, piece.dir));
-            machines::part(&mut p, cell, piece.part, !plan.has(beside(*k, 4)));
+            fit(&mut p, e, *k, *piece, !plan.has(beside(*k, 4)));
             bench.cubes.insert(*k, e.entity);
         }
     }
@@ -242,7 +240,8 @@ pub fn run(
             // Mostra em vermelho onde ela não entra.
             let spot = desk.face.zip(desk.part).and_then(|((on, d), part)| {
                 let k = beside(on, d);
-                let dir = desk.dir.unwrap_or(if d < 4 { d } else { 0 });
+                let side = if d < 4 && part != Part::Wheel { d } else { 0 };
+                let dir = desk.dir.unwrap_or(side);
                 let piece = Piece {
                     part,
                     dir,
@@ -260,13 +259,8 @@ pub fn run(
         if let Some((all, good)) = &trial {
             for (k, piece) in all {
                 let e = p.actor(root, spot(*k), Quat::IDENTITY);
-                let cell = p.nest(
-                    e,
-                    Vec3::ZERO,
-                    seat_of(piece.part, piece.dir),
-                    Vec3::splat(0.97),
-                );
-                machines::part(&mut p, cell, piece.part, true);
+                let cell = p.nest(e, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(0.97));
+                fit(&mut p, cell, *k, *piece, true);
                 p.commands.entity(e.entity).insert(Look {
                     fade: 0.42,
                     kind: if *good { 1 } else { 2 },

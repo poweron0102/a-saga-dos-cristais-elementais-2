@@ -303,10 +303,10 @@ impl World {
             self.span(i, e, dose);
         }
         if matches!(c.tile, Tile::Floor | Tile::Plate) && e == Effect::Ice {
-            self.land.cells[i].frost = 6.;
+            self.land.chill(i, 6.);
         }
         if c.tile == Tile::Floor && e == Effect::Magma {
-            self.land.cells[i].puddle = Some((e, 2.6));
+            self.land.pour(i, e, 2.6);
         }
         if matches!(e, Effect::Blast | Effect::Shards) && c.tile == Tile::Cracked {
             self.crumble(i);
@@ -359,12 +359,13 @@ impl World {
             return;
         }
         let same = old.filter(|o| o.kind == kind);
-        self.land.cells[i].over = Some(Over {
+        let over = Over {
             kind,
             left: kind.lasts(),
             born: same.map_or(self.time, |o| o.born),
             strain: 0.,
-        });
+        };
+        self.land.lay(i, over);
         if same.is_none() {
             self.land.changed();
             let at = self.cell_at(i, 0.);
@@ -532,7 +533,7 @@ impl World {
     }
 
     fn step_puddles(&mut self, dt: f32) {
-        for i in 0..self.land.cells.len() {
+        for i in self.land.live().to_vec() {
             let Some((e, left)) = self.land.cells[i].puddle else {
                 continue;
             };
@@ -852,7 +853,7 @@ impl World {
             let dir = unit(self.land.spot(i) - f.at);
             self.on_cell(i, e, f.node.dose, dir);
             if trail && self.land.cells[i].tile == Tile::Floor {
-                self.land.cells[i].puddle = Some((e, 4.));
+                self.land.pour(i, e, 4.);
             }
         }
         for (who, p, feet, _, br) in self.bodies() {

@@ -2,8 +2,11 @@
 //! com vida própria. Sobem meia laje, caem de barranco e afundam no que não aguenta.
 use super::*;
 use foe::Again;
-use parts::{CORE, Plan, SIDES};
+use parts::{CORE, FRONT, Plan, SIDES};
 use spell::Form;
+
+/// De quão longe uma máquina sem piloto vê um inimigo.
+pub(super) const SIGHT: f32 = 15.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -185,7 +188,13 @@ impl Machine {
         self.wheels = plan.wheels();
         self.speed = plan.speed();
         self.skew = if self.wheels > 0 {
-            let side = |b: &Block| if b.part == Part::Wheel { b.local.x } else { 0. };
+            let side = |b: &Block| {
+                if b.part == Part::Wheel && b.face == FRONT {
+                    b.local.x
+                } else {
+                    0.
+                }
+            };
             self.blocks.iter().map(side).sum::<f32>() / self.wheels as f32
         } else {
             0.
@@ -467,7 +476,10 @@ impl World {
         let m = &mut self.machines[k];
         m.t += dt;
         match m.phase {
-            Phase::Dormant => return m.arrange(0.),
+            Phase::Dormant => {
+                m.arrange(0.);
+                return self.push_heroes(id, dt);
+            }
             Phase::Building => {
                 if m.t > 0.42 {
                     m.phase = Phase::Falling;
@@ -536,7 +548,7 @@ impl World {
                 return;
             }
         }
-        self.push_heroes(id);
+        self.push_heroes(id, dt);
     }
 
     fn land_machine(&mut self, id: u32) {
@@ -680,7 +692,7 @@ impl World {
             .iter()
             .filter(|f| f.fights() && f.ready())
             .map(|f| (f.at.distance(at), f.at))
-            .filter(|f| f.0 < 15.)
+            .filter(|f| f.0 < SIGHT)
             .min_by(|a, b| a.0.total_cmp(&b.0));
         let (goal, stop) = match near {
             Some((_, p)) if self.land.straight(at, feet, p, CURB, false) => (p, 0.),
@@ -935,7 +947,7 @@ impl World {
             return true;
         };
         let (mass, effect) = (m.mass, m.effect);
-        let Some(k) = self.foes.iter().position(|f| f.id == q && !f.dead) else {
+        let Some(k) = self.foe_index(q).filter(|&k| !self.foes[k].dead) else {
             return false;
         };
         let f = &self.foes[k];
@@ -1003,29 +1015,62 @@ impl World {
         true
     }
 
-    fn push_heroes(&mut self, id: u32) {
+    /// A máquina é sólida para quem está a pé. Quem ficou dentro dela sai inteiro
+    /// pelo lado livre mais perto, em vez de ser espremido entre as peças.
+    fn push_heroes(&mut self, id: u32, dt: f32) {
+        const HALF: f32 = BLOCK / 2. + 0.24;
+        /// Passo de saída: rápido, mas sem teleporte.
+        const HASTE: f32 = 12.;
         let m = self.machine(id).unwrap();
+        let (vel, angle, middle, reach) = (m.vel, m.angle, m.at, m.radius + 0.4);
         let blocks: Vec<(Vec2, f32)> = m
             .blocks
             .iter()
             .filter(|b| b.key[1] <= 1)
-            .map(|b| (b.at, b.h))
+            .map(|b| (b.local, b.h))
             .collect();
         for i in 0..2 {
-            for (at, h) in &blocks {
-                let hero = &self.heroes[i];
-                if hero.ride.is_some()
-                    || hero.sinking > 0.
-                    || !(hero.feet() - 0.4..hero.feet() + 1.4).contains(h)
-                {
-                    break;
-                }
-                let to = hero.at - *at;
-                let d = to.length();
-                if (0.01..0.56).contains(&d) {
-                    self.slide(i, to / d * (0.56 - d), false);
-                }
+            let hero = &self.heroes[i];
+            if hero.ride.is_some() || hero.sinking > 0. || hero.at.distance(middle) > reach {
+                continue;
             }
+            let tall = hero.feet() - 0.4..hero.feet() + 1.4;
+            let near: Vec<Vec2> = blocks
+                .iter()
+                .filter(|(_, h)| tall.contains(h))
+                .map(|b| b.0)
+                .collect();
+            // No espaço da máquina as peças são quadrados alinhados.
+            let at = turn(hero.at - middle, -angle);
+            let inside = |p: Vec2| {
+                near.iter()
+                    .copied()
+                    .find(|b| (p - *b).abs().max_element() < HALF - 1e-3)
+            };
+            if inside(at).is_none() {
+                continue;
+            }
+            let mut ways: Vec<Vec2> = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y]
+                .into_iter()
+                .map(|way| {
+                    let mut p = at;
+                    while let Some(b) = inside(p) {
+                        p += way * (HALF - (p - b).dot(way));
+                    }
+                    turn(p - at, angle)
+                })
+                .collect();
+            ways.sort_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+            let free = ways.iter().find(|w| self.fits(hero, hero.at + **w, false));
+            let out = *free.unwrap_or(&ways[0]);
+            let mut step = out.clamp_length_max(vel.length() * dt + HASTE * dt);
+            // Na frente de um carro andando, também escorrega para o lado.
+            if vel.length() > 0.8 && out.dot(vel) > 0. {
+                let side = unit(vel).perp();
+                let flank = (hero.at - middle).dot(side);
+                step += side * if flank < 0. { -3. } else { 3. } * dt;
+            }
+            self.slide(i, step, false);
         }
     }
 

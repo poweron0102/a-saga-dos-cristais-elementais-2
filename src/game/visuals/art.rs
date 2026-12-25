@@ -20,6 +20,7 @@ use bevy::{
 use std::{
     collections::HashMap,
     f32::consts::{FRAC_PI_2, PI, TAU},
+    sync::Arc,
 };
 
 pub const IRON: u32 = 0x2c3d57;
@@ -272,6 +273,8 @@ pub struct At {
     local: Affine3A,
     world: Affine3A,
     fixed: bool,
+    /// O pedaço do mapa que se está pintando. O que passa da beirada fica nele.
+    plot: Option<IVec2>,
 }
 
 impl From<Entity> for At {
@@ -282,11 +285,20 @@ impl From<Entity> for At {
             local: Affine3A::IDENTITY,
             world: Affine3A::IDENTITY,
             fixed: false,
+            plot: None,
         }
     }
 }
 
 impl At {
+    /// Em que malha cai o que está em `p`, já no mundo.
+    fn cell(&self, p: Vec3) -> IVec2 {
+        match self.plot {
+            _ if !self.fixed => IVec2::ZERO,
+            Some(plot) => plot,
+            None => plot_of(p.xz()),
+        }
+    }
     /// Objeto preso num osso, com o estado visual de quem o segura.
     pub fn held(bone: Entity, rig: Entity) -> Self {
         Self {
@@ -321,7 +333,15 @@ struct Lamp {
 }
 
 /// Oclusão do cenário: recebe posição e normal, devolve um fator de 0 a 1.
-type Shade = std::boxed::Box<dyn Fn(Vec3, Vec3) -> f32 + Send + Sync>;
+pub type Shade = Arc<dyn Fn(Vec3, Vec3) -> f32 + Send + Sync>;
+
+/// Lado de um pedaço do mapa. Cada um vira uma malha por material, e a câmera
+/// descarta os que não vê.
+pub const PLOT: f32 = 12.;
+
+pub fn plot_of(p: Vec2) -> IVec2 {
+    (p / PLOT).floor().as_ivec2()
+}
 
 /// Qual dos materiais a malha usa.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -339,13 +359,31 @@ struct Batch {
     shade: Option<Shade>,
 }
 
-/// Lâmpadas assadas da sala. Personagens consultam para receber a mesma luz.
+/// Lâmpadas assadas da sala. Personagens consultam para receber a mesma luz. Cada
+/// pedaço do mapa guarda as que chegam nele, e o tamanho da sala não pesa na conta.
 #[derive(Resource, Default)]
-pub struct Lamps(Vec<Lamp>);
+pub struct Lamps(HashMap<IVec2, Vec<Lamp>>);
 
 impl Lamps {
+    fn at(&self, plot: IVec2) -> &[Lamp] {
+        self.0.get(&plot).map_or(&[], Vec::as_slice)
+    }
+    fn add(&mut self, lamp: Lamp) {
+        let (low, high) = (
+            plot_of(lamp.at.xz() - lamp.range),
+            plot_of(lamp.at.xz() + lamp.range),
+        );
+        for x in low.x..=high.x {
+            for y in low.y..=high.y {
+                self.0.entry(IVec2::new(x, y)).or_default().push(lamp);
+            }
+        }
+    }
     pub fn sample(&self, at: Vec3) -> Vec3 {
-        self.0.iter().map(|l| l.reach(at) * l.color * 0.7).sum()
+        self.at(plot_of(at.xz()))
+            .iter()
+            .map(|l| l.reach(at) * l.color * 0.7)
+            .sum()
     }
     pub fn clear(&mut self) {
         self.0.clear();
@@ -475,6 +513,8 @@ pub fn setup(
 pub struct Painter<'w, 's> {
     pub commands: Commands<'w, 's>,
     pub preview: Local<'s, bool>,
+    /// Só anota as lâmpadas, sem pintar nem criar nada.
+    scouting: Local<'s, bool>,
     /// Quanto cada ponto cede ao vento: gradiente em xyz e valor na origem em w,
     /// no espaço da entidade. Zero deixa a peça rígida. O segundo valor marca
     /// pano, que ondula em vez de vergar.
@@ -582,6 +622,28 @@ impl Painter<'_, '_> {
         }
     }
 
+    /// Um pedaço só do cenário, pintado sozinho. As lâmpadas da sala já têm de
+    /// estar anotadas, com [`Self::scout`].
+    pub fn plot(&mut self, root: Entity, plot: IVec2, shade: Option<&Shade>) -> At {
+        self.batch.lamps = self.lamps.at(plot).to_vec();
+        self.batch.shade = shade.cloned();
+        At {
+            fixed: true,
+            plot: Some(plot),
+            ..At::from(root)
+        }
+    }
+
+    /// Passa por `paint` só para saber onde ficam as lâmpadas.
+    pub fn scout(&mut self, paint: impl FnOnce(&mut Self, At)) {
+        let stub = self.commands.spawn_empty().id();
+        *self.scouting = true;
+        let root = self.stage(stub);
+        paint(self, root);
+        *self.scouting = false;
+        self.commands.entity(stub).despawn();
+    }
+
     pub fn group(&mut self, parent: impl Into<At>, p: Vec3, rot: Quat) -> At {
         self.nest(parent, p, rot, Vec3::ONE)
     }
@@ -599,6 +661,9 @@ impl Painter<'_, '_> {
     /// Cria uma entidade própria, para algo que se move, some ou é destruído.
     pub fn node(&mut self, parent: impl Into<At>, p: Vec3, rot: Quat) -> At {
         let at = parent.into();
+        if *self.scouting {
+            return self.nest(at, p, rot, Vec3::ONE);
+        }
         let step = Affine3A::from_rotation_translation(rot, p);
         let entity = self
             .commands
@@ -613,7 +678,7 @@ impl Painter<'_, '_> {
             rig: at.rig,
             local: Affine3A::IDENTITY,
             world: at.world * step,
-            fixed: at.fixed,
+            ..at
         }
     }
 
@@ -672,19 +737,16 @@ impl Painter<'_, '_> {
         s: Vec3,
         rot: Quat,
     ) {
+        if *self.scouting {
+            return;
+        }
         let at: At = parent.into();
         let boxy = shape == Box;
         let step =
             Affine3A::from_scale_rotation_translation(if boxy { Vec3::ONE } else { s }, rot, p);
         let local = at.local * step;
         let world = at.world * step;
-        let cell = if at.fixed {
-            (Vec3::from(world.translation).xz() / 12.)
-                .floor()
-                .as_ivec2()
-        } else {
-            IVec2::ZERO
-        };
+        let cell = at.cell(world.translation.into());
         let glass = c & GLASS != 0;
         let made;
         let g = if boxy {
@@ -758,9 +820,7 @@ impl Painter<'_, '_> {
         lip: f32,
     ) {
         let at: At = parent.into();
-        let cell = (at.world.transform_point3(top).xz() / 12.)
-            .floor()
-            .as_ivec2();
+        let cell = at.cell(at.world.transform_point3(top));
         let bevel = 0.05;
         let mut lid = Geometry::default();
         let mut wall = Geometry::default();
@@ -849,9 +909,7 @@ impl Painter<'_, '_> {
         let at: At = parent.into();
         let coat = if tile.cut { Coat::Cutout } else { Coat::Solid };
         let middle = pane.corner + (pane.right + pane.up) * 0.5;
-        let cell = (at.world.transform_point3(middle).xz() / 12.)
-            .floor()
-            .as_ivec2();
+        let cell = plot_of(at.world.transform_point3(middle).xz());
         let b = self.batch.parts.entry((at.entity, coat, cell)).or_default();
         b.rig = Some(at.rig);
         b.fixed = at.fixed;
@@ -933,6 +991,9 @@ impl Painter<'_, '_> {
         rot: Quat,
     ) -> Entity {
         let at: At = parent.into();
+        if *self.scouting {
+            return at.entity;
+        }
         let mesh = match self.art.solos.get(&(shape, c)) {
             Some(mesh) => mesh.clone(),
             None => {
@@ -973,6 +1034,10 @@ impl Painter<'_, '_> {
     /// Luz de cenário. Vai para os vértices, não para a GPU.
     pub fn lamp(&mut self, parent: impl Into<At>, at: Vec3, c: u32, lumens: f32, flicker: f32) {
         let parent = parent.into();
+        if parent.plot.is_some() {
+            // O pedaço já sabe as lâmpadas que tem.
+            return;
+        }
         let lamp = Lamp {
             at: parent.world.transform_point3(at),
             color: Vec3::from_array(color(c).to_linear().to_f32_array_no_alpha())
@@ -980,17 +1045,14 @@ impl Painter<'_, '_> {
             range: 7.5,
             flicker,
         };
-        self.batch.lamps.push(lamp);
-        self.lamps.0.push(lamp);
-    }
-
-    /// Assa na próxima malha as lâmpadas que a sala já tem.
-    pub fn relight(&mut self) {
-        self.batch.lamps.clone_from(&self.lamps.0);
+        if !*self.scouting {
+            self.batch.lamps.push(lamp);
+        }
+        self.lamps.add(lamp);
     }
 
     pub fn shade(&mut self, f: impl Fn(Vec3, Vec3) -> f32 + Send + Sync + 'static) {
-        self.batch.shade = Some(std::boxed::Box::new(f));
+        self.batch.shade = Some(Arc::new(f));
     }
 
     /// Fecha as malhas acumuladas. Todo sistema que pinta chama no fim.

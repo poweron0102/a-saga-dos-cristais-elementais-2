@@ -45,15 +45,29 @@ fn main() {
         app.run();
         return;
     }
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
-        primary_window: Some(Window {
-            title: "A Saga dos Cristais Elementais 2".into(),
-            resolution: WindowResolution::new(1280, 720),
-            present_mode: PresentMode::AutoVsync,
-            ..default()
-        }),
-        ..default()
-    }));
+    app.add_plugins(
+        DefaultPlugins
+            .set(AssetPlugin {
+                meta_check: bevy::asset::AssetMetaCheck::Never,
+                ..default()
+            })
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    title: "A Saga dos Cristais Elementais 2".into(),
+                    resolution: WindowResolution::new(1280, 720),
+                    present_mode: PresentMode::AutoVsync,
+                    canvas: if cfg!(target_arch = "wasm32") {
+                        Some("#bevy".into())
+                    } else {
+                        None
+                    },
+                    fit_canvas_to_parent: true,
+                    prevent_default_event_handling: true,
+                    ..default()
+                }),
+                ..default()
+            }),
+    );
     #[cfg(feature = "lab")]
     if relief {
         app.add_plugins(game::visuals::relief::ReliefPlugin).run();

@@ -125,7 +125,11 @@ fn maquinas_iguais_as_do_prototipo() {
                     shape
                 }
                 Move::Turn(k, shape) => {
-                    plan = plan.turn(key(*k), true).unwrap_or(plan);
+                    // No protótipo a roda não virava. Aqui ela vira, a pedido.
+                    let wheel = plan.get(key(*k)).is_some_and(|p| p.part == Part::Wheel);
+                    if !wheel {
+                        plan = plan.turn(key(*k), true).unwrap_or(plan);
+                    }
                     shape
                 }
             };
@@ -581,4 +585,77 @@ fn blocos_so_do_rudeus() {
     let id = w.summon(&plan, at, 0., Some(0), 0.).unwrap();
     run(&mut w, 1.5);
     assert!(!w.mount(RUDEUS, id), "sem banco ninguém sobe");
+}
+
+/// Distância do herói à peça mais perto, no pior eixo.
+fn clear(w: &World, id: u32, i: usize) -> f32 {
+    let m = w.machine(id).unwrap();
+    let at = turn(w.heroes[i].at - m.at, -m.angle);
+    m.blocks
+        .iter()
+        .filter(|b| b.key[1] <= 1)
+        .map(|b| (b.local - at).abs().max_element())
+        .fold(f32::MAX, f32::min)
+}
+
+#[test]
+fn maquina_velha_nao_deixa_ninguem_dentro() {
+    for k in 0..8 {
+        let mut w = arena(16, 14);
+        let at = Vec2::new(8., 7.) * CELL;
+        let id = w.leave(&parts::cart(), at, k as f32 * 0.4, 0);
+        let middle = w.machine(id).unwrap().at;
+        for (h, x) in w.heroes.iter_mut().zip([-0.1, 0.1]) {
+            h.place(middle + Vec2::new(x, 0.05), h.ground);
+        }
+        run(&mut w, 0.5);
+        for i in 0..2 {
+            assert!(
+                clear(&w, id, i) > BLOCK / 2. + 0.1,
+                "herói {i} preso, giro {k}"
+            );
+        }
+    }
+}
+
+#[test]
+fn carro_andando_nao_carrega_quem_esta_dentro() {
+    let mut w = arena(30, 14);
+    let at = Vec2::new(8., 7.) * CELL;
+    let id = w
+        .summon(&parts::cart(), at, angle_of(Vec2::X), Some(0), 0.)
+        .unwrap();
+    w.ready_car(id, at, angle_of(Vec2::X));
+    let ground = w.heroes[RUDEUS].ground;
+    w.heroes[RUDEUS].place(at, ground);
+    for _ in 0..90 {
+        w.machine_mut(id).unwrap().command = Some(machine::Command {
+            dir: Vec2::X,
+            ..default()
+        });
+        w.step(TICK);
+    }
+    let m = w.machine(id).unwrap();
+    assert!(m.at.x > at.x + 2., "o carro andou");
+    assert!(
+        w.heroes[RUDEUS].at.distance(m.at) > m.radius,
+        "o Rudeus foi levado junto"
+    );
+}
+
+#[test]
+fn roda_rola_para_a_frente_e_vira_com_o_espelho() {
+    let plan = parts::cart();
+    assert_eq!(plan.wheels(), 4);
+    let k = [1, 0, 0];
+    let turned = plan.turn(k, true).unwrap();
+    assert_eq!(turned.wheels(), 2, "a gêmea vira junto");
+    assert!(turned.advice().unwrap().contains("atravessada"));
+    assert!(turned.speed() < plan.speed());
+    assert!(turned.turn(k, true).unwrap().same(&plan), "volta ao lugar");
+    // Na frente da máquina ela também nasce virada para onde se anda.
+    let (one, new) = Plan::default()
+        .attach(CORE, FRONT, Part::Wheel, None, true, Limits::PROLOGUE)
+        .unwrap();
+    assert!(one.get(new[0]).unwrap().rolls());
 }

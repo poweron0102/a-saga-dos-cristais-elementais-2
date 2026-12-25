@@ -1,6 +1,7 @@
 //! Opções do jogador. Ficam em `save/ajustes.ron`, separadas do progresso.
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
 use std::{fs, path::Path};
 
 const FILE: &str = "save/ajustes.ron";
@@ -172,24 +173,32 @@ impl Settings {
 
 /// Grava por arquivo temporário, para uma queda não corromper o save.
 pub fn write(path: &str, value: &impl Serialize) -> bool {
-    if sandboxed() {
-        return true;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (path, value);
+        return false;
     }
-    let path = Path::new(path);
-    let result = (|| -> std::io::Result<()> {
-        fs::create_dir_all(path.parent().unwrap())?;
-        let tmp = path.with_extension("tmp");
-        fs::write(
-            &tmp,
-            ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default())
-                .map_err(std::io::Error::other)?,
-        )?;
-        fs::rename(tmp, path)
-    })();
-    if let Err(e) = &result {
-        warn!("não foi possível gravar {}: {e}", path.display());
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if sandboxed() {
+            return true;
+        }
+        let path = Path::new(path);
+        let result = (|| -> std::io::Result<()> {
+            fs::create_dir_all(path.parent().unwrap())?;
+            let tmp = path.with_extension("tmp");
+            fs::write(
+                &tmp,
+                ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default())
+                    .map_err(std::io::Error::other)?,
+            )?;
+            fs::rename(tmp, path)
+        })();
+        if let Err(e) = &result {
+            warn!("não foi possível gravar {}: {e}", path.display());
+        }
+        result.is_ok()
     }
-    result.is_ok()
 }
 
 /// O laboratório nunca lê nem grava os arquivos de quem joga.
@@ -202,10 +211,18 @@ pub fn sandboxed() -> bool {
 
 /// Lê um arquivo de `save/`, se existir e for válido.
 pub fn read<T: serde::de::DeserializeOwned>(path: &str) -> Option<T> {
-    if sandboxed() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = path;
         return None;
     }
-    ron::from_str(&fs::read_to_string(path).ok()?).ok()
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if sandboxed() {
+            return None;
+        }
+        ron::from_str(&fs::read_to_string(path).ok()?).ok()
+    }
 }
 
 #[cfg(test)]

@@ -195,6 +195,9 @@ fn advance(world: &mut World) {
                 script.bench = arg.parse().unwrap_or(240);
                 let mut clock = world.resource_mut::<Clock>();
                 (clock.steps, clock.frames) = ((0., 0), (0., 0));
+                if let Some(mut stage) = world.get_resource_mut::<super::prologue::view::Stage>() {
+                    stage.meter.ticks.clear();
+                }
             }
             "shot" => {
                 let image = world.resource::<Target>().0.clone();
@@ -306,21 +309,28 @@ fn advance(world: &mut World) {
             }
             // prologo <sala 1..6> [leve|normal|dificil] [robo]: abre o prólogo ali,
             // com o que a dupla teria. O robô joga no lugar de quem joga.
+            // prologo bench [vezes]: o mapa gigante, com o prólogo repetido.
             "prologo" => {
                 use super::prologue::{
+                    bench,
                     kit::{Kit, Level},
                     view::Opening,
                 };
-                let mut words = arg.split_whitespace();
-                let room: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1);
-                let words: Vec<&str> = words.collect();
+                let words: Vec<&str> = arg.split_whitespace().collect();
                 let level = match () {
                     () if words.contains(&"leve") => Level::Easy,
                     () if words.contains(&"dificil") => Level::Hard,
                     () => Level::Normal,
                 };
+                let number = |i: usize| words.get(i).and_then(|n| n.parse::<usize>().ok());
+                let kit = if words.first() == Some(&"bench") {
+                    bench::set_times(number(1).unwrap_or(5));
+                    bench::kit(level)
+                } else {
+                    Kit::arriving(number(0).unwrap_or(1).saturating_sub(1), level)
+                };
                 world.insert_resource(Opening {
-                    kit: Some(Kit::arriving(room.saturating_sub(1), level)),
+                    kit: Some(kit),
                     coop: words.contains(&"dupla"),
                     robot: words.contains(&"robo"),
                 });
@@ -532,6 +542,9 @@ fn report(world: &mut World, samples: &mut Vec<f32>) {
         mean(clock.steps),
         clock.steps.1
     );
+    if let Some(stage) = world.get_resource::<super::prologue::view::Stage>() {
+        stage.print_bench_stats();
+    }
     let settings = world.resource::<super::settings::Settings>();
     println!("  resolução do 3D em {} %", settings.resolution());
     let store = world.resource::<DiagnosticsStore>();

@@ -16,15 +16,16 @@ mod rings;
 mod widgets;
 
 use super::{
+    bench,
     game::{Game, Session, Shared},
     kit::Kit,
 };
 use crate::game::{
     GameState,
+    camera::MainCamera,
     rules::{TICK, World, gap, land::SCALE},
     sound::Score,
     visuals::{
-        self,
         art::{self, Art, Painter, yaw},
         dungeon, liquids, mine, outline, scenery,
         surfaces::{Gloss, Mood},
@@ -49,6 +50,7 @@ impl Plugin for PrologueView {
         app.add_plugins((outline::plugin, mine::skins))
             .init_resource::<Opening>()
             .init_resource::<cues::Air>()
+            .add_systems(Startup, straight_to_bench)
             .add_systems(
                 OnEnter(GameState::Prologue),
                 (begin, pics::build, desk::build, hud::build).chain(),
@@ -64,7 +66,6 @@ impl Plugin for PrologueView {
                     input::read,
                     advance,
                     scenery_room,
-                    scenery_layer,
                     (
                         actors::heroes,
                         actors::foes,
@@ -78,6 +79,7 @@ impl Plugin for PrologueView {
                     cues::hear,
                     cues::linger,
                     camera::follow,
+                    scenery_plots,
                     cues::paint,
                     pics::shoot,
                     hud::refresh,
@@ -88,12 +90,9 @@ impl Plugin for PrologueView {
             )
             .add_systems(
                 PostUpdate,
-                (
-                    visuals::wear_looks,
-                    boss::reach
-                        .after(bevy::app::AnimationSystems)
-                        .before(TransformSystems::Propagate),
-                )
+                boss::reach
+                    .after(bevy::app::AnimationSystems)
+                    .before(TransformSystems::Propagate)
                     .run_if(resource_exists::<Stage>),
             );
         desk::plugin(app);
@@ -111,6 +110,18 @@ pub struct Opening {
     /// O robô de teste joga no lugar de quem joga.
     #[cfg(feature = "lab")]
     pub robot: bool,
+}
+
+/// `CRISTAIS_BENCH=5` abre o jogo no mapa gigante, com o prólogo repetido cinco vezes.
+fn straight_to_bench(mut opening: ResMut<Opening>, mut next: ResMut<NextState<GameState>>) {
+    if let Some(n) = std::env::var("CRISTAIS_BENCH")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        bench::set_times(n);
+        opening.kit = Some(bench::kit(default()));
+        next.set(GameState::Prologue);
+    }
 }
 
 /// Um corpo que a imagem acompanha entre dois passos.
@@ -139,8 +150,9 @@ pub struct Stage {
     past: HashMap<Body, Pose>,
     /// Raiz de tudo o que some ao sair do prólogo.
     pub root: Entity,
+    /// O cenário, com a sala a que ele pertence.
     room: Option<(u32, Entity)>,
-    layer: Option<(u32, Entity)>,
+    terra: Option<ground::Terra>,
     /// Menu, pausa ou Oficina abertos: o mundo espera.
     pub halted: bool,
     /// Segurando Q: mostra comandos e números.
@@ -152,9 +164,70 @@ pub struct Stage {
     /// Câmera de perto, para filmar: altura do quadro e se olha a Caldeira.
     #[cfg(feature = "lab")]
     close: Option<(f32, bool)>,
+    /// A dupla desliza pelo passeio do mapa gigante: blocos por segundo e quanto já
+    /// andou.
+    #[cfg(feature = "lab")]
+    glide: Option<(f32, f32)>,
+    #[cfg(feature = "lab")]
+    pub meter: Meter,
+}
+
+/// Quanto custam as regras e a pintura do cenário, para o benchmark.
+#[cfg(feature = "lab")]
+#[derive(Default)]
+pub struct Meter {
+    /// Cada passo das regras, em milissegundos.
+    pub ticks: Vec<f32>,
+    /// Cada vez que o cenário foi pintado: o quê e quanto levou.
+    pub paints: Vec<(&'static str, f32)>,
 }
 
 impl Stage {
+    #[cfg(feature = "lab")]
+    pub fn print_bench_stats(&self) {
+        let g = self.game();
+        let land = &g.world.land;
+        let awake = g.world.foes.iter().filter(|f| f.fights()).count();
+        println!(
+            "  mapa {}x{} = {} casas, {} inimigos ({awake} acordados), {} máquinas",
+            land.w,
+            land.h,
+            land.cells.len(),
+            g.world.foes.len(),
+            g.world.machines.len()
+        );
+        let line = |name: &str, all: &[f32]| {
+            let mut all = all.to_vec();
+            all.sort_by(f32::total_cmp);
+            let n = all.len();
+            if n == 0 {
+                return;
+            }
+            let mean = all.iter().sum::<f32>() / n as f32;
+            println!(
+                "  {name}: {n}x  média {mean:.3} ms  p50 {:.3}  p95 {:.3}  p99 {:.3}  pior {:.3}",
+                all[n / 2],
+                all[n * 95 / 100],
+                all[n * 99 / 100],
+                all[n - 1]
+            );
+        };
+        line("regras por passo", &self.meter.ticks);
+        let mut names: Vec<&str> = self.meter.paints.iter().map(|p| p.0).collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in names {
+            let all: Vec<f32> = self
+                .meter
+                .paints
+                .iter()
+                .filter(|p| p.0 == name)
+                .map(|p| p.1)
+                .collect();
+            line(name, &all);
+        }
+    }
+
     pub fn game(&self) -> MutexGuard<'_, Game> {
         self.shared.lock().unwrap()
     }
@@ -177,6 +250,7 @@ impl Stage {
                 self.close = tall.parse().ok().map(|h| (h, *who == "caldeira"));
             }
             ["longe"] => self.close = None,
+            ["passeio", pace] => self.glide = pace.parse().ok().map(|p| (p, 0.)),
             ["dupla", x, z] => {
                 let (Ok(x), Ok(z)) = (x.parse::<f32>(), z.parse::<f32>()) else {
                     return;
@@ -251,7 +325,7 @@ fn poses(w: &World) -> HashMap<Body, Pose> {
             crate::game::rules::angle_of(h.dir),
         );
     }
-    for f in &w.foes {
+    for f in w.around_us() {
         add(Body::Foe(f.id), f.pos(), f.angle);
     }
     for m in &w.machines {
@@ -290,7 +364,14 @@ fn begin(
         .take()
         .or_else(Kit::load)
         .unwrap_or_else(|| Kit::arriving(0, default()));
+    #[cfg(feature = "lab")]
+    let began = std::time::Instant::now();
     let session = Session::new(kit, opening.coop);
+    #[cfg(feature = "lab")]
+    let meter = Meter {
+        paints: vec![("montar o mapa", began.elapsed().as_secs_f32() * 1000.)],
+        ..default()
+    };
     let root = commands
         .spawn((Transform::default(), Visibility::default()))
         .id();
@@ -305,7 +386,7 @@ fn begin(
         past: default(),
         root,
         room: None,
-        layer: None,
+        terra: None,
         halted: false,
         see: false,
         turn: crate::game::camera::ANGLE,
@@ -313,6 +394,10 @@ fn begin(
         robot: opening.robot.then(default),
         #[cfg(feature = "lab")]
         close: None,
+        #[cfg(feature = "lab")]
+        glide: None,
+        #[cfg(feature = "lab")]
+        meter,
     });
 }
 
@@ -327,7 +412,7 @@ fn end(
     mut art: ResMut<Art>,
     mut materials: ResMut<Assets<Gloss>>,
     settings: Res<crate::game::settings::Settings>,
-    camera: Single<Entity, With<crate::game::camera::MainCamera>>,
+    camera: Single<Entity, With<MainCamera>>,
     mut lamps: ResMut<art::Lamps>,
     mut physics: ResMut<Time<Physics>>,
     mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
@@ -385,13 +470,41 @@ fn advance(time: Res<Time>, mut stage: ResMut<Stage>) {
         if let Some(robot) = &mut stage.robot {
             robot.play(&mut stage.shared.lock().unwrap());
         }
+        #[cfg(feature = "lab")]
+        if let Some((pace, gone)) = &mut stage.glide {
+            *gone += *pace * TICK / SCALE;
+            let mut g = stage.shared.lock().unwrap();
+            let stops = g.world.land.all('W').to_vec();
+            let mut left = *gone;
+            let mut at = *stops.last().unwrap();
+            for leg in stops.windows(2) {
+                let long = leg[0].distance(leg[1]);
+                if left <= long {
+                    at = leg[0].move_towards(leg[1], left);
+                    break;
+                }
+                left -= long;
+            }
+            for (i, side) in [-0.7, 0.7].into_iter().enumerate() {
+                let p = at + Vec2::Y * side;
+                let y = g.world.land.floor(p, 99.);
+                g.world.heroes[i].place(p, y);
+            }
+        }
+        #[cfg(feature = "lab")]
+        let began = std::time::Instant::now();
         stage.past = poses(&stage.shared.lock().unwrap().world);
         stage.session.get_mut().unwrap().tick();
+        #[cfg(feature = "lab")]
+        stage
+            .meter
+            .ticks
+            .push(began.elapsed().as_secs_f32() * 1000.);
     }
     stage.alpha = stage.clock / TICK;
 }
 
-/// Refaz a sala inteira: terreno, enfeites, luz e sol.
+/// Troca de sala: luz, sol e o que o cenário novo precisa saber.
 fn scenery_room(
     mut p: Painter,
     mut stage: ResMut<Stage>,
@@ -407,9 +520,6 @@ fn scenery_room(
         return;
     }
     if let Some((_, old)) = stage.room {
-        p.commands.entity(old).despawn();
-    }
-    if let Some((_, old)) = stage.layer.take() {
         p.commands.entity(old).despawn();
     }
     let chase = g.world.fleeing;
@@ -443,32 +553,36 @@ fn scenery_room(
             Visibility::default(),
         ))
         .id();
-    ground::paint(&mut p, room, &g);
-    p.flush();
+    #[cfg(feature = "lab")]
+    let began = std::time::Instant::now();
+    stage.terra = Some(ground::Terra::new(&mut p, room, &g));
+    #[cfg(feature = "lab")]
+    stage
+        .meter
+        .paints
+        .push(("sala", began.elapsed().as_secs_f32() * 1000.));
     stage.room = Some((g.serial, room));
 }
 
-/// Raízes, rachaduras, portões e travessias, que mudam durante a luta.
-fn scenery_layer(mut p: Painter, mut stage: ResMut<Stage>) {
+/// Pinta o cenário onde a câmera está, e o que mudou nele durante a luta.
+fn scenery_plots(
+    mut p: Painter,
+    mut stage: ResMut<Stage>,
+    camera: Single<(&Transform, &Projection), With<MainCamera>>,
+) {
     let stage = &mut *stage;
     let g = stage.shared.lock().unwrap();
-    let version = g.world.land.version;
-    if stage.layer.is_some_and(|l| l.0 == version) {
+    let Some(terra) = &mut stage.terra else {
         return;
-    }
-    if let Some((_, old)) = stage.layer {
-        p.commands.entity(old).despawn();
-    }
-    let layer = p
-        .commands
-        .spawn((
-            ChildOf(stage.root),
-            Transform::default(),
-            Visibility::default(),
-        ))
-        .id();
-    p.relight();
-    ground::layer(&mut p, layer, &g);
-    p.flush();
-    stage.layer = Some((version, layer));
+    };
+    let (place, lens) = *camera;
+    let view = lens.compute_frustum(&GlobalTransform::from(*place));
+    #[cfg(feature = "lab")]
+    let began = std::time::Instant::now();
+    terra.follow(&mut p, &g.world.land, &view, place.translation);
+    #[cfg(feature = "lab")]
+    stage
+        .meter
+        .paints
+        .push(("cenário por quadro", began.elapsed().as_secs_f32() * 1000.));
 }

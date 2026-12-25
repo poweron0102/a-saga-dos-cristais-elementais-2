@@ -121,6 +121,7 @@ impl Loadout {
         })
     }
 
+    #[cfg(any(test, not(target_arch = "wasm32")))]
     fn decode(data: &str) -> Option<Self> {
         let mut loadout: Self = ron::from_str(data).ok()?;
         loadout.validate().ok()?;
@@ -136,13 +137,20 @@ impl Loadout {
     }
 
     pub fn load() -> Self {
-        if super::settings::sandboxed() {
+        #[cfg(target_arch = "wasm32")]
+        {
             return default();
         }
-        std::fs::read_to_string(SAVE)
-            .ok()
-            .and_then(|data| Self::decode(&data))
-            .unwrap_or_default()
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if super::settings::sandboxed() {
+                return default();
+            }
+            std::fs::read_to_string(SAVE)
+                .ok()
+                .and_then(|data| Self::decode(&data))
+                .unwrap_or_default()
+        }
     }
 
     /// Falso quando não há acesso ao disco.

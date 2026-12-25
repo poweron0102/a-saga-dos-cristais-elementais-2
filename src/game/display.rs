@@ -6,23 +6,28 @@ use bevy::{
     prelude::*,
     window::{MonitorSelection, PresentMode, WindowMode},
 };
-use std::{
-    collections::HashMap,
-    time::{Duration, Instant},
-};
+use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::{Duration, Instant};
+#[cfg(all(test, target_arch = "wasm32"))]
+use std::time::Duration;
 
 pub struct DisplayPlugin;
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, window.run_if(resource_changed::<Settings>))
+        let app = app
+            .add_systems(Update, window.run_if(resource_changed::<Settings>))
             .add_systems(Update, pointer)
             .add_systems(
                 Update,
                 (calibrate, relieve)
                     .run_if(in_state(GameState::Playing))
                     .run_if(super::simulating),
-            )
-            .add_systems(Last, limit);
+            );
+        #[cfg(not(target_arch = "wasm32"))]
+        app.add_systems(Last, limit);
+        #[cfg(target_arch = "wasm32")]
+        let _ = app;
     }
 }
 
@@ -64,6 +69,7 @@ fn pointer(state: Option<Res<State<PlayState>>>, mut picking: ResMut<PickingSett
 
 /// Segura o fim do quadro até o intervalo pedido. Dorme quase tudo e gira só no
 /// último milissegundo, porque o sono do sistema não é exato.
+#[cfg(not(target_arch = "wasm32"))]
 fn limit(settings: Res<Settings>, mut last: Local<Option<Instant>>) {
     let now = Instant::now();
     if settings.fps_cap > 0

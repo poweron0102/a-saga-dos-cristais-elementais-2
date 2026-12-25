@@ -408,13 +408,21 @@ impl Sculptor {
             };
             land.cells[i] = Cell::new(c.tile, walk * CELL);
             land.cells[i].spikes = c.spikes;
+            let (top, kind) = if c.tile == Tile::Span {
+                (VALLEY, Ground::Pit)
+            } else {
+                (
+                    match c.kind {
+                        Ground::Bed => c.top - 2.,
+                        Ground::Pit => c.top + VALLEY,
+                        _ => c.top,
+                    },
+                    c.kind,
+                )
+            };
             scape.push(Scape {
-                top: match c.kind {
-                    Ground::Bed => c.top - 2.,
-                    Ground::Pit => c.top + VALLEY,
-                    _ => c.top,
-                },
-                kind: c.kind,
+                top,
+                kind,
                 wild: false,
             });
         }

@@ -381,7 +381,10 @@ impl Game {
         now
     }
     pub fn save(&self) {
-        self.memory().save();
+        // O mapa de benchmark não vira a partida de ninguém.
+        if self.room != rooms::BENCH_ROOM {
+            self.memory().save();
+        }
     }
     fn restart(&mut self) {
         self.kit = self.memory();
@@ -1122,7 +1125,8 @@ impl Game {
         {
             self.fell();
         }
-        if self.curtain.is_none() && !self.world.fleeing && self.at_door() {
+        let leads = self.room != rooms::BENCH_ROOM;
+        if leads && self.curtain.is_none() && !self.world.fleeing && self.at_door() {
             let next = if self.last_room {
                 Turn::End
             } else {

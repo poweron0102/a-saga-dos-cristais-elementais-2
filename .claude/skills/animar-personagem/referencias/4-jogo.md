@@ -24,7 +24,7 @@ filmar.sh rosto pasta saida.mp4 rudeus.glb
 
 O prólogo usa os modelos animados de `assets/modelos/`: a dupla e os ratos em `src/game/prologue/view/actors.rs`, a Caldeira em `view/boss.rs`. O laboratório continua: `CRISTAIS_MINE=1 cargo run --features lab`. O que os dois usam em comum está em `src/game/visuals/mine.rs`.
 
-- **Trocar um modelo do prólogo:** basta trocar o GLB em `assets/modelos/`, com os mesmos nomes de movimento e de osso. O martelo prende em `pega_D` e o escudo em `antebraco_E`.
+- **Trocar um modelo do prólogo:** basta trocar o GLB em `assets/modelos/`, com os mesmos nomes de movimento e de osso. O martelo prende em `pega_D` e o escudo em `antebraco_E`. O escudo não segue o giro do osso: `src/game/visuals/buckler.rs` o vira para fora do corpo, ergue na defesa e afasta a mão e o martelo dele.
 - **Filmar a Caldeira de perto:** `prologo 6 normal robo; ritmo 12; wait 400; filma solo; filma perto caldeira 11; filma frente; filma fogo; filme 95 pasta` em `CRISTAIS_LAB`. Vale também `beber`, `vapor`, `soco`, `mao` e `gelo`.
 
 - **Tabela de movimentos:** `mine/clips.rs` é gerado por `prototipos/tripo/mine/ferramentas/tabela_rust.py` a partir do `clipes.json`. Não edite à mão. O código pede pelo nome `parada`, `guarda`, `correr`, `cair` e `pousar`: todo personagem precisa deles.

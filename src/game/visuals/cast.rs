@@ -8,6 +8,7 @@ mod roster;
 use super::{
     Look,
     art::{Painter, yaw},
+    buckler::{self, Buckler},
     mine::{
         self, Wardrobe,
         face::{self, Face, Mask},
@@ -20,7 +21,7 @@ use bevy::{
     asset::io::AssetSourceBuilder, camera::primitives::Aabb, gltf::Gltf, mesh::morph::MorphWeights,
     prelude::*, world_serialization::WorldInstanceReady,
 };
-use roster::{Act, Body, DRAFTS, Entry, FACES, Figure, Move};
+use roster::{Act, Body, DRAFTS, Entry, FACES, Figure, Move, RAISED};
 use std::{path::PathBuf, sync::LazyLock};
 
 static ASKED: LazyLock<bool> = LazyLock::new(|| {
@@ -166,6 +167,8 @@ struct Performer {
     pace: f32,
     stride: f32,
     said: u32,
+    /// Ossos à espera do martelo e do escudo.
+    grips: [Option<Entity>; 2],
 }
 
 enum Rig {
@@ -203,11 +206,11 @@ pub fn plugin(app: &mut App) {
         tilt: 0.24,
         zoom: 1.,
     })
-    .add_plugins((mine::skins, panel::plugin))
+    .add_plugins((mine::skins, buckler::plugin, panel::plugin))
     .add_systems(Startup, load)
     .add_systems(
         Update,
-        (stand, keys, perform.before(motion::animate), express).chain(),
+        (stand, arm, keys, perform.before(motion::animate), express).chain(),
     )
     .add_systems(
         PostUpdate,
@@ -301,6 +304,7 @@ fn stand(
         .spawn((
             Scout::at(place.translation.y),
             Motion::default(),
+            Look::default(),
             place,
             Visibility::default(),
         ))
@@ -313,7 +317,11 @@ fn stand(
                 .iter()
                 .filter_map(|(name, clip)| Some((name.to_string(), clips.get(clip)?.duration())))
                 .collect();
-            cast.learn(roster::clips(found));
+            let mut acts = roster::clips(found);
+            if cast.entry().key == "rudeus" {
+                acts.extend(roster::raised(&acts));
+            }
+            cast.learn(acts);
             if let Some(scene) = gltf.default_scene.clone() {
                 p.commands
                     .spawn((
@@ -349,6 +357,7 @@ fn stand(
         pace: 0.,
         stride: 0.,
         said: cast.said,
+        grips: [None; 2],
     });
 }
 
@@ -360,6 +369,7 @@ fn ready(
     gltfs: Res<Assets<Gltf>>,
     parents: Query<&ChildOf>,
     mut performers: Query<&mut Performer>,
+    bones: Query<&Name>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
     let Some(mut performer) = parents
@@ -381,6 +391,15 @@ fn ready(
         error!("{} veio sem movimentos", cast.entry().name);
         return;
     };
+    if cast.list[performer.who].key == "rudeus" {
+        for e in wardrobe.children.iter_descendants(scene.entity) {
+            match bones.get(e).map(Name::as_str) {
+                Ok("pega_D") => performer.grips[0] = Some(e),
+                Ok("antebraco_E") => performer.grips[1] = Some(e),
+                _ => {}
+            }
+        }
+    }
     let wanted = cast.acts.iter().filter_map(|a| match &a.what {
         Move::Clip(name) => gltf.named_animations.get(name.as_str()).cloned(),
         Move::Feat(_) => None,
@@ -396,6 +415,24 @@ fn ready(
         face,
         nodes,
     };
+}
+
+/// Entrega o martelo e o escudo ao Rudeus, e ergue o escudo quando o movimento pede.
+fn arm(
+    mut p: Painter,
+    cast: Res<Cast>,
+    mut performers: Query<(Entity, &mut Performer)>,
+    mut shields: Query<&mut Buckler>,
+) {
+    for (e, mut who) in &mut performers {
+        if who.grips.iter().any(Option::is_some) && buckler::equip(&mut p, e, &mut who.grips) {
+            p.flush();
+        }
+    }
+    let up = cast.acts.get(cast.act).is_some_and(|a| a.label == RAISED);
+    for mut shield in &mut shields {
+        shield.raised = up;
+    }
 }
 
 fn keys(keys: Res<ButtonInput<KeyCode>>, mut cast: ResMut<Cast>, mut time: ResMut<Time<Virtual>>) {

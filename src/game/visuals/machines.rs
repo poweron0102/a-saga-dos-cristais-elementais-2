@@ -54,6 +54,68 @@ fn frame(p: &mut Painter, g: At, c: u32) {
     }
 }
 
+/// Raio da roda. Duas em casas vizinhas quase se tocam, sem se atravessar.
+pub const TIRE: f32 = 0.49;
+/// Quanto a roda fica abaixo da própria casa. A lataria não arrasta no chão.
+pub const DROP: f32 = 0.12;
+
+/// Pneu, aro e raios, com o eixo em X.
+fn tire(p: &mut Painter, g: At, rolls: bool) {
+    let side = roll(FRAC_PI_2);
+    let w = p.node(g, Vec3::ZERO, Quat::IDENTITY);
+    p.commands.entity(w.entity).insert(Whirl {
+        axis: Vec3::X,
+        speed: if rolls { -1. } else { 0. },
+        rolls: true,
+    });
+    drum(p, w, TINTA, Vec3::ZERO, TIRE - 0.04, 0.28, side);
+    drum(p, w, MADEIRA, Vec3::ZERO, 0.35, 0.31, side);
+    drum(p, w, LATAO, Vec3::ZERO, 0.12, 0.4, side);
+    for i in 0..4 {
+        p.part(
+            w,
+            Box,
+            LATAO2,
+            Vec3::ZERO,
+            v(0.34, 0.68, 0.08),
+            pitch(i as f32 * PI / 4.),
+        );
+    }
+    for i in 0..12 {
+        let a = i as f32 * TAU / 12.;
+        p.part(
+            w,
+            Box,
+            ESCURO,
+            v(0., a.cos() * (TIRE - 0.045), a.sin() * (TIRE - 0.045)),
+            v(0.3, 0.09, 0.1),
+            pitch(a),
+        );
+    }
+}
+
+/// Roda presa à máquina. `to` é o lado da peça que a segura, com o eixo em X: pelo
+/// eixo ela encosta na lataria, de resto pende de um garfo.
+pub fn wheel(p: &mut Painter, g: At, to: Vec3, rolls: bool) {
+    let side = roll(FRAC_PI_2);
+    if to.x.abs() > 0.5 {
+        let s = to.x.signum();
+        drum(p, g, ACO, v(s * 0.34, 0., 0.), 0.08, 0.4, side);
+        // Mancal na lataria, na altura do eixo.
+        p.piece(g, Box, FERRO, v(s * 0.5, DROP / 2., 0.), v(0.1, 0.34, 0.34));
+        let hub = p.group(g, v(s * 0.2, 0., 0.), Quat::IDENTITY);
+        return tire(p, hub, rolls);
+    }
+    drum(p, g, ACO, Vec3::ZERO, 0.06, 0.56, side);
+    let turn = Quat::from_rotation_arc(Vec3::Y, to);
+    let arm = p.group(g, Vec3::ZERO, turn);
+    for s in [-1., 1.] {
+        p.piece(arm, Box, FERRO, v(s * 0.24, 0.25, 0.), v(0.07, 0.6, 0.13));
+    }
+    p.piece(arm, Box, FERRO, v(0., 0.53, 0.), v(0.55, 0.07, 0.34));
+    tire(p, g, rolls);
+}
+
 /// `chimney`: a Fornalha só mostra a chaminé quando nada está em cima dela.
 pub fn part(p: &mut Painter, g: At, part: Part, chimney: bool) {
     let side = roll(FRAC_PI_2);
@@ -104,37 +166,8 @@ pub fn part(p: &mut Painter, g: At, part: Part, chimney: bool) {
             }
         }
         Part::Wheel => {
-            drum(p, g, ACO, Vec3::ZERO, 0.08, 1., side);
-            let w = p.node(g, Vec3::ZERO, Quat::IDENTITY);
-            p.commands.entity(w.entity).insert(Whirl {
-                axis: Vec3::X,
-                speed: -1.,
-                rolls: true,
-            });
-            drum(p, w, TINTA, Vec3::ZERO, 0.58, 0.32, side);
-            drum(p, w, MADEIRA, Vec3::ZERO, 0.44, 0.36, side);
-            drum(p, w, LATAO, Vec3::ZERO, 0.15, 0.5, side);
-            for i in 0..4 {
-                p.part(
-                    w,
-                    Box,
-                    LATAO2,
-                    Vec3::ZERO,
-                    v(0.39, 0.84, 0.09),
-                    pitch(i as f32 * PI / 4.),
-                );
-            }
-            for i in 0..12 {
-                let a = i as f32 * TAU / 12.;
-                p.part(
-                    w,
-                    Box,
-                    ESCURO,
-                    v(0., a.cos() * 0.58, a.sin() * 0.58),
-                    v(0.34, 0.1, 0.12),
-                    pitch(a),
-                );
-            }
+            drum(p, g, ACO, Vec3::ZERO, 0.07, 0.6, side);
+            tire(p, g, true);
         }
         Part::Saw => {
             p.piece(g, Box, NAVY, v(0., 0., 0.28), v(0.62, 0.62, 0.4));

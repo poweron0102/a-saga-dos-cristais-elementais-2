@@ -24,6 +24,9 @@ pub const DROP: f32 = CELL * 3.05;
 pub const WATER: f32 = 0.08;
 /// Altura de onde saem magia e linha de visão.
 pub const EYE: f32 = 0.7;
+/// Até onde o mundo anda em volta da dupla, em passos para cada lado. Qualquer sala
+/// do prólogo cabe inteira aqui dentro. Num mapa maior, o que fica longe espera.
+pub const REACH: f32 = 45.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tile {
@@ -120,6 +123,16 @@ impl Cell {
         }
     }
 
+    /// Alguma coisa aqui ainda muda com o tempo?
+    fn restless(&self) -> bool {
+        self.fire > 0.
+            || self.frost > 0.
+            || self.puddle.is_some()
+            || self
+                .over
+                .is_some_and(|o| o.left.is_finite() || o.strain > 0.)
+    }
+
     pub fn solid(&self) -> bool {
         use Tile::*;
         matches!(self.tile, Wall | Root | Cracked | Gate | Hatch | Coil)
@@ -148,10 +161,49 @@ pub struct Land {
     /// Quando a placa baixou a ponte levadiça, e a primeira fileira dela.
     pub lowered: Option<(f32, i32)>,
     pub time: f32,
+    /// Casas com fogo, gelo, poça ou travessia que passa, em ordem. Só elas
+    /// envelhecem, para o tamanho do mapa não pesar em cada passo.
+    live: Vec<usize>,
 }
 
 /// Um lugar para pisar: a casa e o andar, 0 no chão e 1 no tabuleiro.
 type Node = usize;
+
+/// Pedaço retangular do mapa, em casas.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Area {
+    pub low: IVec2,
+    pub size: IVec2,
+}
+
+impl Area {
+    fn len(&self) -> usize {
+        (self.size.x * self.size.y) as usize
+    }
+    fn slot(&self, x: i32, y: i32) -> Option<usize> {
+        let (x, y) = (x - self.low.x, y - self.low.y);
+        (x >= 0 && y >= 0 && x < self.size.x && y < self.size.y)
+            .then(|| (y * self.size.x + x) as usize)
+    }
+}
+
+/// Longe demais, ou sem caminho.
+const FAR: f32 = 1e4;
+
+/// Distância em blocos até a fonte mais perto, medida dentro de uma área.
+#[derive(Clone, Debug, Default)]
+pub struct Field {
+    area: Area,
+    d: Vec<f32>,
+}
+
+impl Field {
+    fn get(&self, x: i32, y: i32, storey: usize) -> f32 {
+        self.area
+            .slot(x, y)
+            .map_or(FAR, |k| self.d[k + storey * self.area.len()])
+    }
+}
 
 const FOUR: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
@@ -356,10 +408,6 @@ impl Land {
     }
 
     // ---------- caminhos ----------
-    fn node(&self, p: Vec2, abs: f32) -> Option<Node> {
-        let i = self.find(p)?;
-        Some(i + usize::from(self.on_deck(i, abs)) * self.cells.len())
-    }
     fn height(&self, n: Node) -> f32 {
         let i = n % self.cells.len();
         if n >= self.cells.len() {
@@ -368,86 +416,137 @@ impl Land {
             self.cells[i].top
         }
     }
-    fn storeys(&self, i: usize) -> impl Iterator<Item = Node> + '_ {
-        [Some(i), self.cells[i].deck.map(|_| i + self.cells.len())]
+    /// Altura de cada andar da casa, com o número dele.
+    fn storeys(&self, i: usize) -> impl Iterator<Item = (usize, f32)> + use<> {
+        let c = &self.cells[i];
+        [Some((0, c.top)), c.deck.map(|d| (1, d))]
             .into_iter()
             .flatten()
     }
-    /// Vizinhos dos quatro lados, em qualquer andar.
-    fn near(&self, n: Node) -> impl Iterator<Item = Node> + '_ {
-        let (i, j) = self.column(n % self.cells.len());
-        FOUR.into_iter()
-            .filter_map(move |(a, b)| self.index(i + a, j + b))
-            .flat_map(|k| self.storeys(k))
+
+    /// O mapa inteiro.
+    #[cfg(test)]
+    pub fn whole(&self) -> Area {
+        Area {
+            low: IVec2::ZERO,
+            size: IVec2::new(self.w, self.h),
+        }
+    }
+    /// As casas que tocam o retângulo, em passos.
+    pub fn area(&self, r: Rect) -> Area {
+        let edge = IVec2::new(self.w, self.h);
+        let low = (r.min / CELL).floor().as_ivec2().clamp(IVec2::ZERO, edge);
+        let high = (r.max / CELL).ceil().as_ivec2().clamp(low, edge);
+        Area {
+            low,
+            size: high - low,
+        }
+    }
+
+    /// Casa de menor custo em volta de `p`, em anéis cada vez mais largos. O custo
+    /// nunca é menor que a distância, e por isso dá para parar cedo.
+    pub fn nearest(&self, p: Vec2, cost: impl Fn(usize, f32) -> Option<f32>) -> Option<usize> {
+        let c = (p / CELL).floor().as_ivec2();
+        let edge = IVec2::new(self.w, self.h);
+        let last = c.abs().max((edge - c).abs()).max_element();
+        let mut best: Option<(f32, usize)> = None;
+        for r in 0..=last {
+            if best.is_some_and(|b| b.0 < (r - 1) as f32 * CELL) {
+                break;
+            }
+            for y in (c.y - r).max(0)..=(c.y + r).min(self.h - 1) {
+                // Nas fileiras do meio só contam as duas pontas do anel.
+                let rim = (y - c.y).abs() == r;
+                let step = if rim || r == 0 { 1 } else { 2 * r };
+                for x in (c.x - r..=c.x + r).step_by(step as usize) {
+                    let Some(i) = self.index(x, y) else { continue };
+                    let Some(k) = cost(i, self.spot(i).distance(p)) else {
+                        continue;
+                    };
+                    if best.is_none_or(|b| (k, i) < b) {
+                        best = Some((k, i));
+                    }
+                }
+            }
+        }
+        best.map(|b| b.1)
     }
 
     /// Distância em blocos até a fonte mais perto, para todo mundo andar. O passo
     /// vai do inimigo para a fonte, então a regra de degrau é ao contrário.
     pub fn field(
         &self,
+        area: Area,
         from: impl Iterator<Item = (Vec2, f32)>,
         pass: impl Fn(usize) -> bool,
         up: f32,
         fly: bool,
-    ) -> Vec<f32> {
-        let len = self.cells.len();
-        let mut d = vec![1e4; len * 2];
+    ) -> Field {
+        let len = area.len();
+        let mut d = vec![FAR; len * 2];
         let mut queue = VecDeque::new();
         for (p, abs) in from {
-            if let Some(n) = self.node(p, abs)
-                && d[n] > 0.
+            let Some(i) = self.find(p) else { continue };
+            let (x, y) = self.column(i);
+            let storey = usize::from(self.on_deck(i, abs));
+            if let Some(k) = area.slot(x, y).map(|k| k + storey * len)
+                && d[k] > 0.
             {
-                d[n] = 0.;
-                queue.push_back(n);
+                d[k] = 0.;
+                queue.push_back((x, y, self.height(i + storey * self.cells.len()), k));
             }
         }
-        while let Some(n) = queue.pop_front() {
-            let here = self.height(n);
-            for m in self.near(n) {
-                let there = self.height(m);
-                let step = fly || here - there <= up && there - here <= DROP;
-                if d[m] < 1e4 || !step || m < len && !pass(m) {
+        while let Some((x, y, here, from)) = queue.pop_front() {
+            for (a, b) in FOUR {
+                let (x, y) = (x + a, y + b);
+                let Some(slot) = area.slot(x, y) else {
                     continue;
+                };
+                let i = (y * self.w + x) as usize;
+                for (storey, there) in self.storeys(i) {
+                    let k = slot + storey * len;
+                    let step = fly || here - there <= up && there - here <= DROP;
+                    if d[k] < FAR || !step || storey == 0 && !pass(i) {
+                        continue;
+                    }
+                    d[k] = d[from] + 1.;
+                    queue.push_back((x, y, there, k));
                 }
-                d[m] = d[n] + 1.;
-                queue.push_back(m);
             }
         }
-        d
+        Field { area, d }
     }
 
     /// O vizinho mais perto da fonte, contando as diagonais.
-    pub fn descend(&self, field: &[f32], p: Vec2, abs: f32) -> Option<Vec2> {
-        let n = self.node(p, abs)?;
-        let len = self.cells.len();
-        let (i, j) = self.column(n % len);
+    pub fn descend(&self, field: &Field, p: Vec2, abs: f32) -> Option<Vec2> {
+        let here = self.find(p)?;
+        let storey = usize::from(self.on_deck(here, abs));
+        let level = self.height(here + storey * self.cells.len());
+        let (i, j) = self.column(here);
         let value = |a: i32, b: i32| {
             self.index(i + a, j + b)
                 .map(|k| {
                     self.storeys(k)
-                        .filter(|m| {
-                            let rise = self.height(*m) - self.height(n);
-                            (-DROP..=STEP).contains(&rise)
-                        })
-                        .map(|m| field[m])
-                        .fold(1e4, f32::min)
+                        .filter(|(_, h)| (-DROP..=STEP).contains(&(h - level)))
+                        .map(|(s, _)| field.get(i + a, j + b, s))
+                        .fold(FAR, f32::min)
                 })
-                .unwrap_or(1e4)
+                .unwrap_or(FAR)
         };
-        let (mut best, mut out) = (field[n], None);
+        let (mut best, mut out) = (field.get(i, j, storey), None);
         for a in -1..=1 {
             for b in -1..=1 {
                 if a == 0 && b == 0 {
                     continue;
                 }
                 let slant = a != 0 && b != 0;
-                if slant && (value(a, 0) >= 1e4 || value(0, b) >= 1e4) {
+                if slant && (value(a, 0) >= FAR || value(0, b) >= FAR) {
                     continue;
                 }
                 let q = value(a, b) + if slant { 0.4 } else { 0. };
                 if q < best {
                     best = q;
-                    out = Some(self.spot(n % len) + Vec2::new(a as f32, b as f32) * CELL);
+                    out = Some(self.spot(here) + Vec2::new(a as f32, b as f32) * CELL);
                 }
             }
         }
@@ -455,7 +554,7 @@ impl Land {
     }
 
     /// Caminho a pé até a casa alcançável mais perto do destino. `taken` diz onde há
-    /// algo no meio, como uma máquina parada.
+    /// algo no meio, como uma máquina parada. Só procura até [`REACH`] em volta.
     pub fn route(
         &self,
         from: Vec2,
@@ -464,41 +563,65 @@ impl Land {
         to_abs: f32,
         taken: impl Fn(Vec2) -> bool,
     ) -> Vec<Vec2> {
-        let Some(start) = self.node(from, abs) else {
+        const NONE: u32 = u32::MAX;
+        let Some(i) = self.find(from) else {
             return vec![];
         };
-        let len = self.cells.len();
-        let mut came = vec![usize::MAX; len * 2];
-        came[start] = start;
-        let mut queue = VecDeque::from([start]);
+        // Destino longe demais não estica a área: anda-se até a beirada e procura-se
+        // de novo de lá.
+        let near = from + (to - from).clamp_length_max(REACH);
+        let area = self.area(Rect::from_corners(from, near).inflate(REACH * 0.6));
+        let len = area.len();
+        let (x, y) = self.column(i);
+        let Some(slot) = area.slot(x, y) else {
+            return vec![];
+        };
+        let storey = usize::from(self.on_deck(i, abs));
+        let start = slot + storey * len;
+        let mut came = vec![NONE; len * 2];
+        came[start] = start as u32;
+        let height = self.height(i + storey * self.cells.len());
+        let mut queue = VecDeque::from([(x, y, height, start)]);
         let (mut best, mut least) = (start, f32::INFINITY);
-        while let Some(n) = queue.pop_front() {
-            let gap = (self.height(n) - to_abs).abs();
-            let d = self.spot(n % len).distance(to) + if gap > STEP { gap } else { 0. };
+        while let Some((x, y, here, n)) = queue.pop_front() {
+            let gap = (here - to_abs).abs();
+            let at = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) * CELL;
+            let d = at.distance(to) + if gap > STEP { gap } else { 0. };
             if d < least {
                 (best, least) = (n, d);
             }
             if d < CELL * 0.6 {
                 break;
             }
-            let here = self.height(n);
-            for m in self.near(n) {
-                let there = self.height(m);
-                let safe = m >= len || {
-                    let c = &self.cells[m];
-                    self.walkable(m) && c.fire <= 0. && c.over.is_none_or(|o| o.left >= 2.)
+            for (a, b) in FOUR {
+                let (x, y) = (x + a, y + b);
+                let Some(slot) = area.slot(x, y) else {
+                    continue;
                 };
-                let level = there - here <= STEP && here - there <= DROP;
-                if came[m] == usize::MAX && safe && level && !taken(self.spot(m % len)) {
-                    came[m] = n;
-                    queue.push_back(m);
+                let i = (y * self.w + x) as usize;
+                for (storey, there) in self.storeys(i) {
+                    let k = slot + storey * len;
+                    if came[k] != NONE {
+                        continue;
+                    }
+                    let safe = storey == 1 || {
+                        let c = &self.cells[i];
+                        self.walkable(i) && c.fire <= 0. && c.over.is_none_or(|o| o.left >= 2.)
+                    };
+                    let level = there - here <= STEP && here - there <= DROP;
+                    if safe && level && !taken(self.spot(i)) {
+                        came[k] = n as u32;
+                        queue.push_back((x, y, there, k));
+                    }
                 }
             }
         }
         let mut path = vec![];
         while best != start {
-            path.push(self.spot(best % len));
-            best = came[best];
+            let k = (best % len) as i32;
+            let c = area.low + IVec2::new(k % area.size.x, k / area.size.x);
+            path.push((c.as_vec2() + 0.5) * CELL);
+            best = came[best] as usize;
         }
         path.reverse();
         path
@@ -539,10 +662,38 @@ impl Land {
         })
     }
 
+    // ---------- o que passa com o tempo ----------
+    /// Casas que ainda mudam, em ordem.
+    pub fn live(&self) -> &[usize] {
+        &self.live
+    }
+    /// Faz a casa envelhecer a cada passo, até sossegar.
+    pub fn wake(&mut self, i: usize) {
+        if let Err(k) = self.live.binary_search(&i) {
+            self.live.insert(k, i);
+        }
+    }
+    /// Põe uma travessia no rio. Quem chama avisa a tela, com [`Self::changed`].
+    pub fn lay(&mut self, i: usize, over: Over) {
+        self.cells[i].over = Some(over);
+        self.wake(i);
+    }
+    pub fn chill(&mut self, i: usize, lasts: f32) {
+        self.cells[i].frost = lasts;
+        self.wake(i);
+    }
+    pub fn pour(&mut self, i: usize, e: Effect, lasts: f32) {
+        self.cells[i].puddle = Some((e, lasts));
+        self.wake(i);
+    }
+    pub fn burning(&self) -> bool {
+        self.live.iter().any(|&i| self.cells[i].fire > 0.)
+    }
     /// Fogo passa para os vizinhos na metade da queima.
     pub fn burn(&mut self, i: usize) {
         self.cells[i].fire = 1.35;
         self.cells[i].spread = false;
+        self.wake(i);
         self.changed();
     }
     pub fn catches(&self, i: usize) -> bool {
@@ -551,9 +702,25 @@ impl Land {
     }
     /// Passa o tempo de cada casa. Devolve quem pegou fogo e quem derreteu.
     pub fn age(&mut self, dt: f32) -> (Vec<usize>, Vec<usize>) {
+        let prev = self.time;
         self.time += dt;
+        if let Some((t, end)) = self.lowered {
+            // A ponte desce fileira a fileira. Só interessam as que baixaram agora.
+            let row = |since: f32| end - (since * 10.).floor() as i32;
+            let (first, last) = (row(self.time - t).max(0), row(prev - t).min(self.h - 1));
+            let raised = (first..=last).any(|j| {
+                let delay = (end - j) as f32 * 0.1;
+                prev - t <= delay
+                    && self.time - t > delay
+                    && (0..self.w).any(|i| self.cells[(j * self.w + i) as usize].tile == Tile::Span)
+            });
+            if raised {
+                self.version += 1;
+            }
+        }
         let (mut lit, mut gone) = (vec![], vec![]);
-        for i in 0..self.cells.len() {
+        let mut live = std::mem::take(&mut self.live);
+        for &i in &live {
             let c = &mut self.cells[i];
             if c.fire > 0. {
                 c.fire -= dt;
@@ -585,6 +752,8 @@ impl Land {
             let c = &mut self.cells[i];
             c.frost = (c.frost - dt).max(0.);
         }
+        live.retain(|&i| self.cells[i].restless());
+        self.live = live;
         // Só os vizinhos que ainda queimam.
         let mut next = vec![];
         for i in lit {

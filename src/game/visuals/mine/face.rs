@@ -276,6 +276,8 @@ pub struct Face {
     now: Vec<f32>,
     pub mask: Mask,
     pub line: Option<usize>,
+    /// Olhar dirigido de fora (x: esquerda/direita do personagem, y: cima/baixo).
+    pub gaze: Option<Vec2>,
     beats: Vec<Beat>,
     clock: f32,
     /// Tempo até a próxima piscada e o ponto em que ela está.
@@ -298,6 +300,7 @@ impl Face {
             now: vec![0.; names.len()],
             mask: Mask::Mood(0),
             line: None,
+            gaze: None,
             beats: vec![],
             clock: 0.,
             blink: (1.4, 1.),
@@ -389,16 +392,21 @@ impl Face {
         } else {
             (1. - (b - 0.06) / 0.12).max(0.)
         };
-        // Olhar: pula para um ponto perto e fica lá um tempo.
-        self.glance.0 -= dt;
-        if self.glance.0 <= 0. {
-            let (x, y, wait) = (self.chance(), self.chance(), self.chance());
-            let calm = if speech.is_some() { 0.35 } else { 0.6 };
-            self.glance.2 = Vec2::new((x - 0.5) * calm, (y - 0.5) * calm * 0.5);
-            self.glance.0 = 0.7 + wait * 2.2;
-        }
-        let to = self.glance.2;
-        self.glance.1 = self.glance.1.lerp(to, 1. - (-28. * dt).exp());
+        // Olhar: segue o alvo pedido ou pula para um ponto perto e fica lá um tempo.
+        let to = if let Some(target) = self.gaze {
+            target.clamp(Vec2::splat(-1.), Vec2::splat(1.))
+        } else {
+            self.glance.0 -= dt;
+            if self.glance.0 <= 0. {
+                let (x, y, wait) = (self.chance(), self.chance(), self.chance());
+                let calm = if speech.is_some() { 0.35 } else { 0.6 };
+                self.glance.2 = Vec2::new((x - 0.5) * calm, (y - 0.5) * calm * 0.5);
+                self.glance.0 = 0.7 + wait * 2.2;
+            }
+            self.glance.2
+        };
+        let rate = if self.gaze.is_some() { 20. } else { 28. };
+        self.glance.1 = self.glance.1.lerp(to, 1. - (-rate * dt).exp());
         let look = self.glance.1;
         // O olho fechado do humor já conta. A piscada só completa.
         let lid = lid * (1. - shut);

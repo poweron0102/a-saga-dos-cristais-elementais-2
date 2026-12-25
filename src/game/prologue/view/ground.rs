@@ -1,5 +1,8 @@
 //! Pinta a sala: o terreno esculpido, com a cara de cada tema, e a camada que muda
 //! durante a luta (raízes, rocha rachada, portões, ponte e travessias).
+//!
+//! O mapa é pintado em pedaços de [`PLOT`] blocos, só onde a câmera está olhando. Por
+//! isso o tamanho dele não pesa na placa de vídeo nem na entrada da sala.
 use crate::game::{
     prologue::{
         game::Game,
@@ -15,8 +18,11 @@ use crate::game::{
         surfaces::*,
     },
 };
-use bevy::prelude::*;
-use std::f32::consts::{FRAC_PI_2, PI};
+use bevy::{camera::primitives::Frustum, platform::collections::HashMap, prelude::*};
+use std::{
+    f32::consts::{FRAC_PI_2, PI},
+    sync::Arc,
+};
 
 /// Casa que não se pinta, para a lava de baixo aparecer.
 const LAVA: f32 = VALLEY - 1.;
@@ -120,13 +126,13 @@ fn play(x: f32, z: f32) -> Vec2 {
     Vec2::new(x, z) + MARGIN as f32
 }
 
-struct Relief<'a> {
+struct Relief {
     w: i32,
     h: i32,
-    scape: &'a [Scape],
+    scape: Vec<Scape>,
 }
 
-impl Relief<'_> {
+impl Relief {
     fn at(&self, i: i32, j: i32) -> Option<&Scape> {
         (i >= 0 && j >= 0 && i < self.w && j < self.h)
             .then(|| &self.scape[(j * self.w + i) as usize])
@@ -135,63 +141,267 @@ impl Relief<'_> {
         self.at(p.x.floor() as i32, p.y.floor() as i32)
             .map_or(VALLEY, |c| c.top)
     }
+    /// As casas de um pedaço: coluna, fileira e índice.
+    fn cells(&self, plot: IVec2) -> impl Iterator<Item = (i32, i32, usize)> + use<> {
+        let side = PLOT as i32;
+        let edge = IVec2::new(self.w, self.h);
+        let low = (plot * side).clamp(IVec2::ZERO, edge);
+        let high = ((plot + 1) * side).clamp(IVec2::ZERO, edge);
+        let w = self.w;
+        (low.y..high.y)
+            .flat_map(move |z| (low.x..high.x).map(move |x| (x, z, (z * w + x) as usize)))
+    }
 }
 
-pub fn paint(p: &mut Painter, root: Entity, g: &Game) {
-    let land = &g.world.land;
-    let mut scape = g.scape.clone();
-    if g.theme == Theme::Ember {
-        // Na Forja o fundo do vale e dos buracos some, e a lava aparece.
-        for c in &mut scape {
-            if c.wild && c.top < VALLEY + 2.6 || c.kind == Ground::Pit {
-                c.top = LAVA;
+/// Sombra de quem está logo fora da tela ainda aparece nela.
+const NEEDED: f32 = 8.;
+/// Daqui para dentro o pedaço vai sendo pintado antes de aparecer.
+const SOON: f32 = 26.;
+/// Passou disto, sai da memória.
+const GONE: f32 = 46.;
+
+/// Um pedaço pintado, com a camada que muda separada.
+struct Plot {
+    root: Entity,
+    layer: Option<Entity>,
+    /// Resumo do que muda aqui dentro. Zero é nada.
+    sign: u64,
+}
+
+/// O cenário da sala e os pedaços dele que estão na tela.
+pub struct Terra {
+    root: Entity,
+    theme: Theme,
+    chase: bool,
+    relief: Relief,
+    props: HashMap<IVec2, Vec<(usize, Prop)>>,
+    shade: Shade,
+    /// Primeiro pedaço e o fim deles.
+    low: IVec2,
+    high: IVec2,
+    /// O bloco mais alto, com folga para o que cresce em cima.
+    roof: f32,
+    plots: HashMap<IVec2, Plot>,
+    /// Versão do terreno que a camada viva mostra.
+    version: u32,
+}
+
+impl Terra {
+    /// Anota o relevo, os enfeites e as lâmpadas. Quem pinta é [`Self::follow`].
+    pub fn new(p: &mut Painter, root: Entity, g: &Game) -> Self {
+        let land = &g.world.land;
+        let mut scape = g.scape.clone();
+        if g.theme == Theme::Ember {
+            // Na Forja o fundo do vale e dos buracos some, e a lava aparece.
+            for c in &mut scape {
+                if c.wild && c.top < VALLEY + 2.6 || c.kind == Ground::Pit {
+                    c.top = LAVA;
+                }
+            }
+        }
+        let chase = g.world.fleeing;
+        let shade = shade(land.w, land.h, &scape, land);
+        let relief = Relief {
+            w: land.w,
+            h: land.h,
+            scape,
+        };
+        let mut props: HashMap<IVec2, Vec<(usize, Prop)>> = default();
+        for (k, prop) in g.props.iter().enumerate() {
+            let mut prop = *prop;
+            let (x, z) = prop.place();
+            let plot = plot_of(play(*x, *z));
+            props.entry(plot).or_default().push((k, prop));
+        }
+        p.scout(|p, root| {
+            for (k, prop) in g.props.iter().enumerate() {
+                furnish(p, root, g.theme, &relief, *prop, k, chase);
+            }
+        });
+        // O fundo do vale da Forja é lava, e ela vai além do terreno.
+        let far = match (g.theme, chase) {
+            (Theme::Ember, true) => 6,
+            (Theme::Ember, false) => 4,
+            _ => 0,
+        };
+        let size = (Vec2::new(land.w as f32, land.h as f32) / PLOT)
+            .ceil()
+            .as_ivec2();
+        let roof = relief.scape.iter().map(|c| c.top).fold(0., f32::max) + 8.;
+        Self {
+            root,
+            theme: g.theme,
+            chase,
+            relief,
+            props,
+            shade,
+            low: IVec2::splat(-far),
+            high: size + far,
+            roof,
+            plots: default(),
+            version: land.version,
+        }
+    }
+
+    /// Quanto falta para o pedaço aparecer, em blocos. Zero ou menos é na tela.
+    fn away(&self, view: &Frustum, plot: IVec2) -> f32 {
+        let half = Vec3::new(PLOT, self.roof - LAVA + 1., PLOT) / 2.;
+        let middle = Vec3::new(
+            (plot.x as f32 + 0.5) * PLOT,
+            LAVA - 1. + half.y,
+            (plot.y as f32 + 0.5) * PLOT,
+        );
+        // O plano do fundo da câmera fica muito além de qualquer mapa.
+        view.half_spaces[..5]
+            .iter()
+            .map(|s| {
+                let s = s.normal_d();
+                -(s.truncate().dot(middle) + s.w + s.truncate().abs().dot(half))
+            })
+            .fold(f32::NEG_INFINITY, f32::max)
+    }
+
+    /// Pinta o que entrou na tela, adianta um pedaço por quadro do que vai entrar,
+    /// larga o que ficou longe e refaz a camada viva onde ela mudou.
+    pub fn follow(&mut self, p: &mut Painter, land: &Land, view: &Frustum, eye: Vec3) {
+        let gone: Vec<IVec2> = self
+            .plots
+            .keys()
+            .filter(|plot| self.away(view, **plot) > GONE)
+            .copied()
+            .collect();
+        for plot in gone {
+            let old = self.plots.remove(&plot).unwrap();
+            p.commands.entity(old.root).despawn();
+        }
+        const WIDE: i32 = 14;
+        let here = plot_of(eye.xz());
+        let low = (here - WIDE).max(self.low);
+        let high = (here + WIDE + 1).min(self.high);
+        let mut next: Option<(f32, IVec2)> = None;
+        for z in low.y..high.y {
+            for x in low.x..high.x {
+                let plot = IVec2::new(x, z);
+                if self.plots.contains_key(&plot) {
+                    continue;
+                }
+                let away = self.away(view, plot);
+                if away <= NEEDED {
+                    self.add(p, land, plot);
+                } else if away < SOON && next.is_none_or(|n| away < n.0) {
+                    next = Some((away, plot));
+                }
+            }
+        }
+        if let Some((_, plot)) = next {
+            self.add(p, land, plot);
+        }
+        if self.version != land.version {
+            self.version = land.version;
+            let plots: Vec<IVec2> = self.plots.keys().copied().collect();
+            for plot in plots {
+                self.refresh(p, land, plot);
             }
         }
     }
-    let relief = Relief {
-        w: land.w,
-        h: land.h,
-        scape: &scape,
-    };
-    let chase = g.world.fleeing;
-    shade(p, land.w, land.h, &scape, land);
-    let root = p.stage(root);
-    terrain(p, root, g.theme, &relief, chase);
-    water(p, root, land, &relief, g.theme);
-    for i in 0..land.cells.len() {
-        let c = &land.cells[i];
-        if c.spikes {
-            stakes(p, root, spot(land, i), relief.scape[i].top);
-        }
-        if let Some(d) = c.deck {
-            deck(p, root, land, i, d * SCALE);
-        }
+
+    fn add(&mut self, p: &mut Painter, land: &Land, plot: IVec2) {
+        let root = p
+            .commands
+            .spawn((
+                ChildOf(self.root),
+                Transform::default(),
+                Visibility::default(),
+            ))
+            .id();
+        let at = p.plot(root, plot, Some(&self.shade));
+        self.paint(p, at, land, plot);
+        p.flush();
+        self.plots.insert(
+            plot,
+            Plot {
+                root,
+                layer: None,
+                sign: 0,
+            },
+        );
+        self.refresh(p, land, plot);
     }
-    growth(p, root, g.theme, &relief, chase);
-    for (k, prop) in g.props.iter().enumerate() {
-        furnish(p, root, g.theme, &relief, *prop, k, chase);
+
+    /// Refaz a camada viva do pedaço, se alguma coisa mudou nele.
+    fn refresh(&mut self, p: &mut Painter, land: &Land, plot: IVec2) {
+        let sign = self.sign(land, plot);
+        let old = self.plots.get_mut(&plot).unwrap();
+        if old.sign == sign {
+            return;
+        }
+        old.sign = sign;
+        if let Some(e) = old.layer.take() {
+            p.commands.entity(e).despawn();
+        }
+        if sign == 0 {
+            return;
+        }
+        let layer = p
+            .commands
+            .spawn((
+                ChildOf(old.root),
+                Transform::default(),
+                Visibility::default(),
+            ))
+            .id();
+        old.layer = Some(layer);
+        let at = p.plot(layer, plot, None);
+        self.layer(p, at, land, plot);
+        p.flush();
     }
-    if g.theme == Theme::Ember {
-        // O fundo do vale é lava: é dela que vem a luz de baixo.
-        let far = if chase { 6 } else { 4 };
-        let (w, h) = (land.w as f32, land.h as f32);
-        let (nx, nz) = ((w / 12.).ceil() as i32, (h / 12.).ceil() as i32);
-        for a in -far..nx + far {
-            for b in -far..nz + far {
-                p.piece(
-                    root,
-                    Box,
-                    0xb8562c | MAGMA | GLOW,
-                    v(a as f32 * 12. + 6., VALLEY - 0.4, b as f32 * 12. + 6.),
-                    v(12., 0.2, 12.),
-                );
+
+    fn paint(&self, p: &mut Painter, root: At, land: &Land, plot: IVec2) {
+        let relief = &self.relief;
+        terrain(p, root, self.theme, relief, self.chase, plot);
+        water(p, root, land, relief, self.theme, plot);
+        for (_, _, i) in relief.cells(plot) {
+            let c = &land.cells[i];
+            if c.spikes {
+                stakes(p, root, spot(land, i), relief.scape[i].top);
             }
+            if let Some(d) = c.deck {
+                deck(p, root, land, i, d * SCALE);
+            }
+        }
+        growth(p, root, self.theme, relief, self.chase, plot);
+        for (k, prop) in self.props.get(&plot).into_iter().flatten() {
+            furnish(p, root, self.theme, relief, *prop, *k, self.chase);
+        }
+        if self.theme == Theme::Ember {
+            // O fundo do vale é lava: é dela que vem a luz de baixo.
+            let middle = (plot.as_vec2() + 0.5) * PLOT;
+            p.piece(
+                root,
+                Box,
+                0xb8562c | MAGMA | GLOW,
+                v(middle.x, VALLEY - 0.4, middle.y),
+                v(PLOT, 0.2, PLOT),
+            );
         }
     }
 }
 
 /// Luz assada: canto fica escuro, e o que é mais alto fica um pouco mais claro.
-fn shade(p: &mut Painter, w: i32, h: i32, scape: &[Scape], land: &Land) {
+fn shade(w: i32, h: i32, scape: &[Scape], land: &Land) -> Shade {
+    /// Oito pontos em volta, a um terço de bloco.
+    const D: f32 = 0.34;
+    const S: f32 = D * std::f32::consts::FRAC_1_SQRT_2;
+    const ROUND: [Vec2; 8] = [
+        Vec2::new(D, 0.),
+        Vec2::new(S, S),
+        Vec2::new(0., D),
+        Vec2::new(-S, S),
+        Vec2::new(-D, 0.),
+        Vec2::new(-S, -S),
+        Vec2::new(0., -D),
+        Vec2::new(S, -S),
+    ];
     let tops: Vec<f32> = scape.iter().map(|c| c.top).collect();
     let decks: Vec<f32> = land
         .cells
@@ -206,12 +416,11 @@ fn shade(p: &mut Painter, w: i32, h: i32, scape: &[Scape], land: &Land) {
             list[(j * w + i) as usize]
         }
     };
-    p.shade(move |q, n| {
+    Arc::new(move |q: Vec3, n: Vec3| {
         let level = (0.95 + q.y * 0.014).clamp(0.72, 1.06);
         if n.y > 0.6 {
             let mut near = 0f32;
-            for i in 0..8 {
-                let d = Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * 0.34;
+            for d in ROUND {
                 near += (at(&tops, q.xz() + d) - q.y).clamp(0., 1.);
             }
             let roof = if at(&decks, q.xz()) > q.y + 0.4 {
@@ -225,12 +434,12 @@ fn shade(p: &mut Painter, w: i32, h: i32, scape: &[Scape], land: &Land) {
             let up = ((q.y - foot) / 1.4).clamp(0., 1.);
             level * (0.62 + 0.38 * up)
         }
-    });
+    })
 }
 
-fn terrain(p: &mut Painter, root: At, theme: Theme, relief: &Relief, chase: bool) {
-    for (i, cell) in relief.scape.iter().enumerate() {
-        let (x, z) = (i as i32 % relief.w, i as i32 / relief.w);
+fn terrain(p: &mut Painter, root: At, theme: Theme, relief: &Relief, chase: bool, plot: IVec2) {
+    for (x, z, i) in relief.cells(plot) {
+        let cell = &relief.scape[i];
         if cell.top <= LAVA {
             continue;
         }
@@ -312,22 +521,24 @@ fn litter(p: &mut Painter, root: At, theme: Theme, cell: &Scape, top: Vec3, seed
     }
 }
 
-fn water(p: &mut Painter, root: At, land: &Land, relief: &Relief, theme: Theme) {
+fn water(p: &mut Painter, root: At, land: &Land, relief: &Relief, theme: Theme, plot: IVec2) {
     let blue = match theme {
         Theme::Ember => 0x3f9cc8,
         _ => 0x46b4d6,
     } | WATER
         | GLOW;
     let wet = |i: i32, j: i32| relief.at(i, j).is_some_and(|c| c.kind == Ground::Bed);
-    for j in 0..land.h {
-        let mut i = 0;
-        while i < land.w {
+    let side = PLOT as i32;
+    let end = ((plot.x + 1) * side).min(land.w);
+    for j in (plot.y * side).max(0)..((plot.y + 1) * side).min(land.h) {
+        let mut i = (plot.x * side).max(0);
+        while i < end {
             if !wet(i, j) {
                 i += 1;
                 continue;
             }
             let start = i;
-            while i < land.w && wet(i, j) && i - start < 6 {
+            while i < end && wet(i, j) && i - start < 6 {
                 i += 1;
             }
             let bank = relief.at(start, j).unwrap().top + 2.;
@@ -432,7 +643,7 @@ fn deck(p: &mut Painter, root: At, land: &Land, i: usize, y: f32) {
     }
 }
 
-fn growth(p: &mut Painter, root: At, theme: Theme, relief: &Relief, chase: bool) {
+fn growth(p: &mut Painter, root: At, theme: Theme, relief: &Relief, chase: bool, plot: IVec2) {
     if theme == Theme::Ember {
         return;
     }
@@ -441,8 +652,8 @@ fn growth(p: &mut Painter, root: At, theme: Theme, relief: &Relief, chase: bool)
         Theme::Rust => [0xb8763a, 0xc98f42, 0xa65c36, 0xd2a452],
         _ => LEAVES,
     };
-    for (i, cell) in relief.scape.iter().enumerate() {
-        let (x, z) = (i as i32 % relief.w, i as i32 / relief.w);
+    for (x, z, i) in relief.cells(plot) {
+        let cell = &relief.scape[i];
         let at = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
         let top = v(at.x, cell.top, at.y);
         let seed = noise(x + 311, z + 97);
@@ -631,74 +842,82 @@ fn arch(p: &mut Painter, root: At, look: &crate::game::visuals::dungeon::Theme) 
 }
 
 // ---------- camada viva ----------
-/// Refeita quando o terreno muda. É pouca coisa: raízes, rachaduras, portões,
-/// ponte, placa e o que atravessa a água.
-pub fn layer(p: &mut Painter, root: Entity, g: &Game) {
-    let root = p.stage(root);
-    let land = &g.world.land;
-    let y = |i: usize| land.cells[i].top * SCALE;
-    let mut rows: std::collections::BTreeMap<(Tile2, i32), (i32, i32, f32)> = default();
-    for i in 0..land.cells.len() {
-        let c = &land.cells[i];
-        let q = spot(land, i);
-        let at = v(q.x, y(i), q.y);
-        let (a, b) = land.column(i);
-        let seed = noise(a * 5 + 3, b * 9 + 1);
-        match c.tile {
-            Tile::Root => roots(p, root, at, seed, c.fire),
-            Tile::Cracked => cracked(p, root, at, seed, c.wear.is_some(), g.theme),
-            Tile::Gate | Tile::Hatch => {
-                let kind = if c.tile == Tile::Gate {
-                    Tile2::Gate
-                } else {
-                    Tile2::Hatch
-                };
-                let r = rows.entry((kind, b)).or_insert((a, a, y(i)));
-                (r.0, r.1) = (r.0.min(a), r.1.max(a));
+/// Raízes, rachaduras, portões, ponte, placa e o que atravessa a água. Fica fora da
+/// malha do terreno, e só o pedaço que mudou é refeito.
+impl Terra {
+    /// Tudo o que decide a cara da camada viva do pedaço, num número só.
+    fn sign(&self, land: &Land, plot: IVec2) -> u64 {
+        let mut sign = 0u64;
+        for (_, _, i) in self.relief.cells(plot) {
+            let c = &land.cells[i];
+            let state = match c.tile {
+                Tile::Root => 1 + u64::from(c.fire > 0.),
+                Tile::Cracked => 3 + u64::from(c.wear.is_some()),
+                Tile::Gate => 5,
+                Tile::Hatch => 6,
+                Tile::Span => 7 + u64::from(land.walkable(i)),
+                Tile::Plate => 9 + u64::from(land.lowered.is_some()),
+                _ => 0,
+            };
+            let over = c.over.map_or(0, |o| 1 + o.kind as u64);
+            if state + over > 0 {
+                let word = (i as u64) << 8 | state << 4 | over;
+                sign = (sign ^ word).wrapping_mul(0x0100_0000_01b3).rotate_left(23) | 1;
             }
-            Tile::Span => {
-                let down = land.walkable(i);
-                span(p, root, at, a, b, down);
-            }
-            Tile::Plate => {
-                let pressed = land.lowered.is_some();
-                let h = if pressed { 0.05 } else { 0.18 };
-                p.piece(
-                    root,
-                    Box,
-                    BRASS | PLATE,
-                    at + Vec3::Y * h * 0.5,
-                    v(0.96, h, 0.96),
-                );
-                let c = if pressed { 0x5bff9e } else { 0xffc247 };
-                p.piece(
-                    root,
-                    Box,
-                    c | GLOW,
-                    at + Vec3::Y * (h + 0.02),
-                    v(0.36, 0.04, 0.36),
-                );
-            }
-            _ => {}
         }
-        if let Some(over) = c.over {
-            crossing(p, root, at, over.kind, seed);
-        }
+        sign
     }
-    // Portão levadiço: uma grade na fila da frente.
-    let mut seen = std::collections::BTreeSet::new();
-    for ((kind, b), (a0, a1, y)) in rows.into_iter().rev() {
-        if seen.insert(kind) {
-            let x = (a0 + a1 + 1) as f32 / 2.;
-            gate(p, root, v(x, y, b as f32 + 0.5), (a1 - a0 + 1) as f32);
+
+    fn layer(&self, p: &mut Painter, root: At, land: &Land, plot: IVec2) {
+        for (a, b, i) in self.relief.cells(plot) {
+            let c = &land.cells[i];
+            let q = spot(land, i);
+            let at = v(q.x, c.top * SCALE, q.y);
+            let seed = noise(a * 5 + 3, b * 9 + 1);
+            match c.tile {
+                Tile::Root => roots(p, root, at, seed, c.fire),
+                Tile::Cracked => cracked(p, root, at, seed, c.wear.is_some(), self.theme),
+                Tile::Gate | Tile::Hatch => {
+                    // Portão levadiço: uma grade só, na fila da frente. Quem a pinta é
+                    // o pedaço da ponta oeste.
+                    let same = |x: i32, z: i32| {
+                        land.index(x, z)
+                            .is_some_and(|k| land.cells[k].tile == c.tile)
+                    };
+                    if same(a, b + 1) || same(a - 1, b) {
+                        continue;
+                    }
+                    let wide = (1..).find(|k| !same(a + k, b)).unwrap() as f32;
+                    gate(p, root, v(a as f32 + wide / 2., at.y, q.y), wide);
+                }
+                Tile::Span => span(p, root, at, a, b, land.walkable(i)),
+                Tile::Plate => plate(p, root, at, land.lowered.is_some()),
+                _ => {}
+            }
+            if let Some(over) = c.over {
+                crossing(p, root, at, over.kind, seed);
+            }
         }
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Tile2 {
-    Gate,
-    Hatch,
+fn plate(p: &mut Painter, root: At, at: Vec3, pressed: bool) {
+    let h = if pressed { 0.05 } else { 0.18 };
+    p.piece(
+        root,
+        Box,
+        BRASS | PLATE,
+        at + Vec3::Y * h * 0.5,
+        v(0.96, h, 0.96),
+    );
+    let c = if pressed { 0x5bff9e } else { 0xffc247 };
+    p.piece(
+        root,
+        Box,
+        c | GLOW,
+        at + Vec3::Y * (h + 0.02),
+        v(0.36, 0.04, 0.36),
+    );
 }
 
 pub fn gate(p: &mut Painter, root: impl Into<At>, at: Vec3, wide: f32) {
