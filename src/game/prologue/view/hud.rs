@@ -23,14 +23,17 @@ use crate::game::{
     visuals::art::color,
 };
 use bevy::{asset::LoadedFolder, prelude::*, ui::BackgroundGradient};
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 /// Segundos que os kits ficam depois da última luta ou uso.
 const STAY: f32 = 6.;
 const TITLE: f32 = 2.75;
 /// O anel de vida abre embaixo.
 const SPREAD: f32 = 0.75;
+const RING_START: f32 = PI * 1.25;
 const RAIL: u32 = 0x26374f;
+const CHARGE_INK: u32 = 0xf7c576;
+const MANA_INK: u32 = 0x5fb8ff;
 
 /// O que obriga a montar os kits de novo.
 #[derive(Clone, PartialEq)]
@@ -67,6 +70,7 @@ struct Kit {
     size: Vec2,
     face: Entity,
     ring: Entity,
+    resource: Entity,
     portrait: Entity,
     wait: Entity,
     seals: Entity,
@@ -79,6 +83,7 @@ struct Kit {
     seen: f32,
     lost: f32,
     shake: f32,
+    dry: f32,
     big: f32,
 }
 
@@ -143,6 +148,7 @@ pub struct Hud {
     aim: Entity,
     aim_sign: Option<(usize, u32, Vec<usize>)>,
     last: f32,
+    last_charge: u32,
     clock: f32,
     mark: Option<(Vec2, f32)>,
 }
@@ -260,6 +266,7 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         aim,
         aim_sign: None,
         last: -99.,
+        last_charge: 0,
         clock: 0.,
         mark: None,
     });
@@ -388,19 +395,62 @@ fn kit(ui: &mut Ui, studio: &Studio, root: Entity, who: usize, g: &Game, sign: &
             ))
             .id()
     };
-    let bed = bow(ui, 14.5, 14.);
-    let start = PI * 1.25;
+    let (bed_grow, ring_grow, res_grow) = if left {
+        (14.5, 12., 2.5)
+    } else {
+        (11.5, 9., -0.5)
+    };
+    let bed = bow(ui, bed_grow, 20.5);
+    const CAP: f32 = 0.008;
     ui.cmd.entity(bed).insert(BorderGradient::from(pie(
-        start,
-        &[(SPREAD, color(INK)), (1., Color::NONE)],
+        RING_START - CAP * TAU,
+        &[(SPREAD + CAP * 2., color(INK)), (1., Color::NONE)],
     )));
-    let ring = bow(ui, 12., 9.);
+    let ring = bow(ui, ring_grow, 7.5);
+    let h = &g.world.heroes[who];
+    let life_now = (h.hp / h.max).clamp(0., 1.);
+    ui.cmd.entity(ring).insert(BorderGradient::from(pie(
+        RING_START,
+        &[
+            (life_now * SPREAD, health_ink(life_now)),
+            (SPREAD, color(RAIL)),
+            (1., Color::NONE),
+        ],
+    )));
+    let resource = bow(ui, res_grow, 4.5);
+    let charge_now: u32 = g
+        .world
+        .machines
+        .iter()
+        .filter(|m| m.phase != Phase::Dormant)
+        .map(|m| m.charge)
+        .sum();
+    let stock_now = if left {
+        charge_now as f32 / g.world.limits.field.max(1) as f32
+    } else {
+        g.world.mana / 100.
+    }
+    .clamp(0., 1.);
+    let stock_ink = color(if left { CHARGE_INK } else { MANA_INK });
+    ui.cmd.entity(resource).insert(BorderGradient::from(pie(
+        RING_START,
+        &[
+            (stock_now * SPREAD, stock_ink),
+            (SPREAD, color(RAIL)),
+            (1., Color::NONE),
+        ],
+    )));
     ui.panel(face, circle(104., 0.13), 0x16233a, 1.);
     let name = if left { "r_rudeus" } else { "r_mine" };
     let inset = if left { 0.17 } else { 0.155 };
     let portrait = studio.pic(ui, face, circle(104., inset), Pic::File(name));
     let frame = if left { "m_rudeus" } else { "m_mine" };
-    studio.pic(ui, face, rect(0., 0., 104., 104.), Pic::File(frame));
+    let frame_rect = if left {
+        rect(3., 3., 98., 98.)
+    } else {
+        rect(0., 0., 104., 104.)
+    };
+    studio.pic(ui, face, frame_rect, Pic::File(frame));
     let hold = ui
         .cmd
         .spawn((
@@ -461,6 +511,7 @@ fn kit(ui: &mut Ui, studio: &Studio, root: Entity, who: usize, g: &Game, sign: &
         size,
         face,
         ring,
+        resource,
         portrait,
         wait,
         seals,
@@ -472,6 +523,7 @@ fn kit(ui: &mut Ui, studio: &Studio, root: Entity, who: usize, g: &Game, sign: &
         seen: g.world.heroes[who].hp,
         lost: 0.,
         shake: 0.,
+        dry: 0.,
         big: 1.,
     }
 }
@@ -751,35 +803,36 @@ fn kits(
         let old = hud.kits.take().map(|(_, kits)| {
             kits.map(|k| {
                 ui.cmd.entity(k.root).despawn();
-                (k.out, k.big, k.seen, k.lost)
+                (k.out, k.big, k.seen, k.lost, k.dry)
             })
         });
         let mut fresh = [RUDEUS, MINE].map(|who| kit(ui, studio, hud.root, who, g, &sign));
         if let Some(old) = old {
             for (k, o) in fresh.iter_mut().zip(old) {
-                (k.out, k.big, k.seen, k.lost) = o;
+                (k.out, k.big, k.seen, k.lost, k.dry) = o;
             }
         }
         hud.kits = Some((sign, fresh));
         return;
     }
     // ---------- quando ficam na tela ----------
-    let boss = w.boiler.as_ref().is_some_and(|b| !b.over);
-    let panic = w.machines.iter().any(|m| m.panic > 0.);
-    if w.fighting() || boss && !g.scene || w.fleeing {
-        hud.last = hud.clock;
-    }
-    if g.cast_wait > 0.2 || panic {
-        hud.last = hud.clock;
-    }
-    let teach = matches!(g.hint, Some((Hint::Ask | Hint::Cast | Hint::Flee, _)));
-    let on = see || g.ghost.is_some() || g.teach_summon || teach || hud.clock - hud.last < STAY;
     let charge: u32 = w
         .machines
         .iter()
         .filter(|m| m.phase != Phase::Dormant)
         .map(|m| m.charge)
         .sum();
+    let boss = w.boiler.as_ref().is_some_and(|b| !b.over);
+    let panic = w.machines.iter().any(|m| m.panic > 0.);
+    if w.fighting() || boss && !g.scene || w.fleeing {
+        hud.last = hud.clock;
+    }
+    if g.cast_wait > 0.2 || panic || !g.scene && (g.ghost.is_some() || charge != hud.last_charge) {
+        hud.last = hud.clock;
+    }
+    hud.last_charge = charge;
+    let teach = matches!(g.hint, Some((Hint::Ask | Hint::Cast | Hint::Flee, _)));
+    let on = see || g.ghost.is_some() || g.teach_summon || teach || hud.clock - hud.last < STAY;
     let clock = hud.clock;
     let Some((_, kits)) = &mut hud.kits else {
         return;
@@ -814,6 +867,7 @@ fn kits(
         };
         k.seen = h.hp;
         k.shake = (k.shake - dt).max(0.);
+        k.dry = (k.dry - dt).max(0.);
         let life = (h.hp / h.max).clamp(0., 1.);
         let lost = (k.lost / h.max).clamp(life, 1.);
         let low = h.down <= 0. && life < 0.35;
@@ -823,14 +877,36 @@ fn kits(
         } else {
             0.
         };
-        let jerk = (clock * 70.).sin() * 5. * (k.shake / 0.28);
+        let jerk = (clock * 70.).sin() * 5. * (k.shake / 0.28).min(1.);
         b.place(k.face, Vec2::new(jerk, 0.), 1. + beat, 0.);
         b.ring(
             k.ring,
-            PI * 1.25,
+            RING_START,
             &[
                 (life * SPREAD, health_ink(life)),
                 (lost * SPREAD, color(CREAM)),
+                (SPREAD, color(RAIL)),
+                (1., Color::NONE),
+            ],
+        );
+        let stock = if left {
+            charge as f32 / w.limits.field.max(1) as f32
+        } else {
+            w.mana / 100.
+        }
+        .clamp(0., 1.);
+        let stock_ink = color(if k.dry > 0. {
+            CREAM
+        } else if left {
+            CHARGE_INK
+        } else {
+            MANA_INK
+        });
+        b.ring(
+            k.resource,
+            RING_START,
+            &[
+                (stock * SPREAD, stock_ink),
                 (SPREAD, color(RAIL)),
                 (1., Color::NONE),
             ],
@@ -1778,7 +1854,8 @@ fn signal(
             let n = Text::new((g.world.mana as u32).to_string());
             ui.cmd.entity(e).insert(n);
             if let Some((_, k)) = &mut hud.kits {
-                k[MINE].shake = 0.42;
+                k[MINE].shake = 0.28;
+                k[MINE].dry = 0.42;
             }
         } else if let Some(name) = text
             .strip_prefix("Você perdeu ")
