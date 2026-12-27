@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>HUD de celular: conceitos</title>
+<meta name="claude:search" content="Galeria de conceitos da HUD e dos controles de toque de um jogo de ação e construção para celular deitado. Compara três arranjos de botões e mostra luta, mira, fuga, chefe, oficina e grimório. Tocar numa tela abre em tela cheia, no tamanho real.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Gelasio:wght@700&family=Space+Grotesk:wght@500;700&display=swap");
+:root{color-scheme:dark;--fundo:#1b2433;--faixa:#111927;--creme:#fff2d8;--apoio:#b9c9dc;--ouro:#f7c576}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--fundo);color:var(--creme);font:500 16px/1.5 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Gelasio,Georgia,serif;line-height:1.1;margin:0}
+header,section{padding:40px max(16px,calc(50vw - 620px))}
+section:nth-of-type(even){background:var(--faixa)}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:32px}h3{font-size:22px;margin-bottom:8px}
+header p,section>p{color:var(--apoio);max-width:62ch;margin:10px 0 0}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,540px),1fr));gap:36px 28px;margin-top:26px}
+figure{margin:0}
+.tela{display:block;position:relative;width:100%;aspect-ratio:1600/720;padding:0;border:0;border-radius:3.4%/7.5%;overflow:hidden;background:#05070b;cursor:zoom-in}
+.tela:focus-visible{outline:4px solid var(--ouro);outline-offset:4px}
+.tela img,#cheia img{position:absolute;width:107.5%;max-width:none;left:-3.75%;top:-5.5556%}
+figcaption{padding:14px 4px 0}
+ul{margin:0;padding:0;list-style:none;color:var(--apoio)}li{padding:3px 0}li b{color:var(--creme);font-weight:700}
+#cheia{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#000;overflow:hidden}
+html:has(#cheia[open]){overflow:hidden}
+#quadro{position:absolute;left:50%;top:50%;translate:-50% -50%;overflow:hidden;aspect-ratio:1600/720;width:min(100vw,calc(100dvh*1600/720))}
+@media(orientation:portrait) and (max-width:700px){#quadro{width:min(100dvh,calc(100vw*1600/720));rotate:90deg}}
+#cheia button{position:absolute;min-width:44px;height:44px;border:0;border-radius:22px;background:#070f1ecc;color:var(--creme);font:inherit;padding:0 16px}
+#fecha{top:8px;left:50%;translate:-50%}
+</style></head><body>
+<header><h1>HUD e controles no celular</h1><p>Toque numa tela para abrir em tela cheia. No celular ela fica do tamanho real: ponha os polegares em cima e veja se alcança. O círculo branco é um dedo na tela.</p></header>
+%%telas%%
+<dialog id="cheia" aria-label="Tela cheia"><div id="quadro"><img alt=""></div><button id="fecha">Fechar</button></dialog>
+<script>{
+const d=document.getElementById('cheia'),im=d.querySelector('img'),b=document.getElementById('fecha');let t;
+const some=()=>{b.hidden=false;clearTimeout(t);t=setTimeout(()=>b.hidden=true,2500)};
+document.querySelectorAll('.tela').forEach(e=>e.addEventListener('click',()=>{const i=e.querySelector('img');im.src=i.src;im.alt=i.alt;d.showModal();some();d.requestFullscreen?.().catch(()=>{})}));
+d.addEventListener('click',e=>e.target===b?d.close():some());
+d.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&d.open)d.close()});
+}</script></body></html>

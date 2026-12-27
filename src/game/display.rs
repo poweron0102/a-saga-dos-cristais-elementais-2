@@ -7,10 +7,10 @@ use bevy::{
     window::{MonitorSelection, PresentMode, WindowMode},
 };
 use std::collections::HashMap;
-#[cfg(not(target_arch = "wasm32"))]
-use std::time::{Duration, Instant};
 #[cfg(all(test, target_arch = "wasm32"))]
 use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::{Duration, Instant};
 
 pub struct DisplayPlugin;
 impl Plugin for DisplayPlugin {

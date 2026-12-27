@@ -15,6 +15,9 @@ pub struct Origin {
     /// Ponto mirado. Com `sure`, a forma sobe ou desce até ele.
     pub(super) aim: Vec3,
     pub(super) sure: bool,
+    /// O ponto mirado está embaixo de uma beirada: o Dardo passa por cima dela e
+    /// mergulha.
+    pub(super) dive: bool,
     pub(super) owner: Who,
     /// Quantos gatilhos já passaram.
     pub(super) depth: u8,
@@ -126,6 +129,7 @@ pub(super) fn conjure(w: &mut World, spell: &Arc<Spell>, aim: Vec3, on: Option<W
     // Sem alvo, um ponto do chão bem mais alto ou mais baixo também vale.
     let rise = aim.y - feet;
     let sure = on.is_some() || rise.abs() > STEP * 0.6 && w.land.clear(hand, aim + Vec3::Y * 0.4);
+    let dive = !sure && rise < -STEP * 0.6;
     let aim = if on.is_none() {
         aim + Vec3::Y * 0.4
     } else {
@@ -137,6 +141,7 @@ pub(super) fn conjure(w: &mut World, spell: &Arc<Spell>, aim: Vec3, on: Option<W
         dir,
         aim,
         sure,
+        dive,
         owner: Who::Hero(MINE),
         depth: 0,
         force: 1.,
@@ -248,6 +253,7 @@ impl World {
                 y: at.y,
                 dir,
                 sure: false,
+                dive: false,
                 depth: f.origin.depth + 1,
                 host: body,
                 skip: body.filter(|_| kind != Trigger::Pulse),
@@ -308,8 +314,18 @@ impl World {
         if c.tile == Tile::Floor && e == Effect::Magma {
             self.land.pour(i, e, 2.6);
         }
-        if matches!(e, Effect::Blast | Effect::Shards) && c.tile == Tile::Cracked {
-            self.crumble(i);
+        // Só estouro quebra rocha. Terra ergue.
+        match (e, c.tile) {
+            (Effect::Blast, Tile::Cracked) => self.crumble(i),
+            (Effect::Blast, Tile::Leaning) => self.topple(i),
+            (Effect::Earth, Tile::Loose) => self.heave(i),
+            _ => {}
+        }
+        if matches!(e, Effect::Air | Effect::Blast) && c.tile == Tile::Vane {
+            if self.land.spun.is_none() {
+                self.land.spun = Some(self.time);
+            }
+            self.cue(Cue::Mill(at));
         }
         if e == Effect::Shards {
             if c.tile == Tile::Root {
@@ -576,6 +592,10 @@ impl World {
             return true;
         };
         let e = f.effect();
+        let o = &f.origin;
+        if o.dive && rise.is_none() && f.at.distance(o.at) >= o.aim.xz().distance(o.at) - 0.1 {
+            rise = Some(-3.);
+        }
         if f.node.glyphs.has(Glyph::Guide) {
             let goal = self
                 .foes

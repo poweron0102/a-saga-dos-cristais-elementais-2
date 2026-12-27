@@ -33,6 +33,14 @@ pub struct Buckler {
     face: Vec3,
 }
 
+impl Buckler {
+    /// A mão e a cabeça do martelo, no mundo.
+    pub fn shaft(&self, places: &Query<&GlobalTransform>) -> Option<[Vec3; 2]> {
+        let grip = places.get(self.hammer?).ok()?;
+        Some([grip.translation(), grip.transform_point(Vec3::Y * HEAD)])
+    }
+}
+
 /// Põe o martelo e o escudo nos ossos que os esperam: `pega_D` e `antebraco_E`.
 /// Devolve se pôs algum.
 pub fn equip(p: &mut Painter, rig: Entity, grips: &mut [Option<Entity>; 2]) -> bool {

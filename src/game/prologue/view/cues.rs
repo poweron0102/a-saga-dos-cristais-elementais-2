@@ -8,9 +8,14 @@ use super::{
     ground,
 };
 use crate::game::{
-    prologue::game::Game,
+    prologue::{
+        game::Game,
+        rooms::{self, Theme},
+        sculpt::MARGIN,
+    },
     rules::{
         BLOCK, Cue, Kind, Mark, Notice, RUDEUS, Shape, facing,
+        hammer::SLAM,
         land::{Crossing, SCALE, Tile},
         parts::Part,
         spell::Effect,
@@ -86,6 +91,26 @@ fn voice(e: Effect) -> (&'static str, f32) {
     }
 }
 
+/// O martelo acertou. Os dois primeiros são secos; o terceiro racha o chão.
+fn blow(s: &mut Swarm, sound: &mut Speaker, p: Vec3, n: usize, caught: bool) {
+    if n < SLAM {
+        let k = n as f32;
+        s.sparks(p, 7. + 4. * k, 0xffe9b0);
+        s.ripple(p, 0.8 + 0.5 * k, 0.16, 0.35, Ink::lit(0xfff2c8, 1.4), 0.6);
+        sound.play(if n == 0 { "metal" } else { "impacto" }, 0.32);
+        return;
+    }
+    let floor = p - Vec3::Y * (0.6 * SCALE - 0.08);
+    s.ripple(floor, 2.7, 0.34, 0.55, Ink::lit(0xffd890, 1.3), 0.7);
+    s.ripple(floor, 1.6, 0.22, 0.3, Ink::lit(0xffffff, 1.4), 0.6);
+    s.dust(floor, 9., 0.9, 0xc9b28a);
+    s.chips(floor + Vec3::Y * 0.1, 7., 0xa98a68, 4., floor.y);
+    if caught {
+        s.sparks(p, 14., 0xffd36a);
+    }
+    sound.play_at("impacto", 0.6, 0.72);
+}
+
 fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
     let up = Vec3::Y * 0.1;
     let water = Ink::lit(0xbfe9ff, 0.8);
@@ -141,6 +166,12 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.dust(p, 6., 1., 0xb99a78);
             sound.play("impacto", 0.45);
         }
+        Cue::Heave(p) => {
+            let p = p * SCALE;
+            s.chips(p + up, 5., 0x7a5232, 3.2, p.y);
+            s.dust(p, 2.5, 0.8, 0xa07850);
+            sound.play("impacto", 0.16);
+        }
         Cue::Cut(p) => {
             let p = p * SCALE;
             s.burst(p + Vec3::Y * 0.6, Effect::Roots, 0.8);
@@ -152,9 +183,16 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.dust(p * SCALE, 6., 0.9, 0xc9b28a);
             sound.play("portao", 0.6);
         }
-        Cue::Gate(_, p) => {
+        Cue::Gate(p) => {
             s.dust(p * SCALE, 10., 1.6, 0xb9a48a);
             sound.play("portao", 0.6);
+        }
+        Cue::Mill(p) => {
+            let p = p * SCALE;
+            s.burst(p + Vec3::Y * 3., Effect::Air, 1.6);
+            s.dust(p, 6., 1.2, 0xe6ecf4);
+            sound.play("vento", 0.5);
+            sound.play("metal", 0.4);
         }
         Cue::Splash(p) => {
             let q = ground::surface(&g.world.land, p.xz()).unwrap_or(p.y * SCALE);
@@ -337,6 +375,25 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
         Cue::Whoosh(p) => {
             let _ = p;
             sound.play("esquiva", 0.22);
+        }
+        Cue::Blow(p, n, caught) => blow(s, sound, p * SCALE, n, caught),
+        Cue::Parry(p, dir) => {
+            let d = v(dir.x, 0., dir.y);
+            let side = v(-d.z, 0., d.x);
+            let p = p * SCALE + d * 0.75;
+            let ink = Ink::lit(0x9fecff, 1.9);
+            // Um arco de luz na frente do escudo.
+            let arc = |k: f32| p + side * k + d * (0.3 - k * k * 0.35);
+            for k in -4..4 {
+                let k = k as f32 * 0.25;
+                s.streak([arc(k), arc(k + 0.25)], 0.2, 0.22, ink, [0.8; 2]);
+            }
+            s.sparks(p, 16., 0xffe9a0);
+            s.sparks(p, 8., 0x9fecff);
+            s.ripple(p - Vec3::Y * 0.5, 2., 0.28, 0.4, ink, 0.7);
+            s.blaze(p, 0x9fecff, 1.4, 0.16);
+            sound.play("metal", 0.6);
+            sound.play("impacto", 0.4);
         }
         Cue::Picked(_, p) => {
             let p = p * SCALE;
@@ -560,12 +617,44 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
 }
 
 /// O que dura: fogo, brasa, magia no ar, máquina em pane.
+/// O ar de cada lugar: riscos de vento no passo, poeira na pedreira.
+fn breeze(s: &mut Swarm, g: &Game, eye: Vec3, dt: f32) {
+    if g.room == rooms::BENCH_ROOM {
+        return;
+    }
+    let (from, to, k) = rooms::climate(eye.z - MARGIN as f32);
+    let share = |t: Theme| {
+        let mut much = 0.;
+        if from == t {
+            much += 1. - k;
+        }
+        if to == t {
+            much += k;
+        }
+        much
+    };
+    let spot = |s: &mut Swarm| eye + v(s.rng.swing() * 17., s.rng.next() * 6., s.rng.swing() * 13.);
+    for _ in 0..s.count(30. * dt * share(Theme::Gale)) {
+        let at = spot(s) - Vec3::X * 7.;
+        let vel = v(13. + s.rng.next() * 7., s.rng.swing() * 0.5, 2.5);
+        let ink = Ink::lit(0xffffff, 0.9);
+        s.add(Bit::new(Look::Dash, at, vel, 0.07, 0.8, ink).clear(0.5));
+    }
+    for _ in 0..s.count(7. * dt * share(Theme::Earth)) {
+        let at = spot(s);
+        let vel = v(0.7, 0.12 + s.rng.next() * 0.2, 0.2);
+        let ink = Ink::lit(0xffe2a8, 0.7);
+        s.add(Bit::new(Look::Glow, at, vel, 0.09, 3.2, ink).clear(0.4));
+    }
+}
+
 pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut air: ResMut<Air>) {
     let g = stage.game();
     let dt = time.delta_secs();
     let s = &mut *swarm;
     let w = &g.world;
     let focus = w.heroes[g.who].at;
+    breeze(s, &g, stage.eye, dt);
     for &i in w.land.live() {
         let c = &w.land.cells[i];
         let hot = c.puddle.is_some_and(|p| p.0 == Effect::Magma);

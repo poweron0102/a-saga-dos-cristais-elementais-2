@@ -105,10 +105,7 @@ fn dress(
     let (Ok(mut giant), Some(gltf)) = (giants.get_mut(outer), gltfs.get(&models.boiler)) else {
         return;
     };
-    let mood = {
-        let g = stage.game();
-        ground::mood(g.theme, g.world.fleeing)
-    };
+    let mood = stage.mood;
     let (player, _) = wardrobe.dress(scene.entity, Some(outer), mood, Vec4::new(0., 0., 0., 0.05));
     let mut graph = AnimationGraph::new();
     let mut tips = [None; 2];

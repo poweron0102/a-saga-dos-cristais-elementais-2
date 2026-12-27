@@ -1,30 +1,34 @@
-//! O roteiro de cada sala. Nada na tela diz o que fazer: quem comenta o obstáculo
+//! O roteiro de cada área. Nada na tela diz o que fazer: quem comenta o obstáculo
 //! são os dois.
 use super::{
-    game::{Cx, Game, Hint, Task, Turn},
+    game::{Cx, Game, Hint, Task},
     kit::Good,
-    sculpt::MARGIN,
+    rooms::{self, CANAL, CHASE, GALE, GARAGE, GATE, HEART, QUARRY, SCRAPYARD, spot},
 };
 use crate::game::rules::{
-    Cue, Kind, MINE, Mode, Phase, RUDEUS,
+    Cue, Kind, MINE, Mode, Phase, RUDEUS, TICK,
     boiler::{Act, Boiler, MOUTH},
-    land::{CELL, Crossing, Tile},
+    land::{Area, Crossing, Tile},
     parts::{self, Part},
     spell::{Form, Gem, Rune},
 };
 use bevy::prelude::*;
 
-/// Ponto em blocos da área de jogo, na medida das regras.
-fn at(x: f32, z: f32) -> Vec2 {
-    (Vec2::new(x, z) + MARGIN as f32) * CELL
-}
-/// Alguém da dupla já passou desta linha, indo para o norte?
-fn passed(g: &Game, z: f32) -> bool {
-    let line = at(0., z).y;
+/// Alguém da dupla já passou desta linha da área, indo para o norte?
+fn past(g: &Game, area: usize, z: f32) -> bool {
+    let line = spot(area, 0., z).y;
     g.world
         .heroes
         .iter()
         .any(|h| h.able() && h.sinking <= 0. && h.at.y < line)
+}
+/// Quantas casas deste tipo ainda há na área.
+fn left(g: &Game, area: usize, tile: Tile) -> usize {
+    g.world.land.count(rooms::bounds(area), tile)
+}
+/// Abre os portões da área.
+fn unlock(g: &mut Game, area: usize) {
+    g.world.open(Tile::Gate, rooms::bounds(area));
 }
 fn part(p: Part, n: u32) -> (Good, u32) {
     (Good::Part(p), n)
@@ -38,35 +42,31 @@ fn form(f: Form) -> (Good, u32) {
 
 pub fn room(cx: Cx, n: usize) -> Task {
     match n {
-        0 => Box::pin(gate(cx)),
-        1 => Box::pin(scrapyard(cx)),
-        2 => Box::pin(canal(cx)),
-        3 => Box::pin(garage(cx)),
-        4 => Box::pin(chase(cx)),
-        super::rooms::BENCH_ROOM => Box::pin(super::bench::script(cx)),
+        GATE => Box::pin(gate(cx)),
+        QUARRY => Box::pin(quarry(cx)),
+        SCRAPYARD => Box::pin(scrapyard(cx)),
+        GALE => Box::pin(gale(cx)),
+        CANAL => Box::pin(canal(cx)),
+        GARAGE => Box::pin(garage(cx)),
+        CHASE => Box::pin(chase(cx)),
+        rooms::BENCH_ROOM => Box::pin(super::bench::script(cx)),
         _ => Box::pin(heart(cx)),
     }
 }
 
-/// Baú de segredo, com a fala de quem achou.
-fn secret(
-    cx: &Cx,
-    goods: &[(Good, u32)],
-    name: &'static str,
-    id: &'static str,
-    lines: &'static [&'static str],
-) {
-    let item = cx.with(|g| g.place(g.world.land.mark('9'), true, goods, Some(name)));
-    cx.along(move |cx| async move {
-        cx.taken(item).await;
-        cx.say(id, lines);
-    });
-}
-
-// ---------- 1. Portão da Forja ----------
-async fn gate(cx: Cx) {
+/// O que vale para o mapa inteiro, seja qual for a área em que se começa: os segredos
+/// que faltam e os baús que ninguém alcança ainda. Dá para voltar e buscar.
+pub fn begin(cx: &impl Fn(usize) -> Cx) {
+    if cx(0).with(|g| g.room == rooms::BENCH_ROOM) {
+        return;
+    }
+    for area in [CANAL, GARAGE] {
+        let cx = cx(area);
+        let at = cx.mark(if area == CANAL { '8' } else { '7' });
+        cx.place(at, true, &[]);
+    }
     secret(
-        &cx,
+        cx(GATE),
         &[gem(Gem::Fire)],
         "Canto das raízes",
         "fogo2",
@@ -75,6 +75,87 @@ async fn gate(cx: Cx) {
             "R alegre: Achou nessa.",
         ],
     );
+    secret(
+        cx(QUARRY),
+        &[part(Part::Block, 1), part(Part::Plate, 1)],
+        "Poço da pedreira",
+        "poco",
+        &[
+            "R sorrisao/comemorar: Eu sabia que valia a pena voltar!",
+            "M ironica: Você disse que não valia.",
+        ],
+    );
+    secret(
+        cx(SCRAPYARD),
+        &[part(Part::Block, 2)],
+        "Nicho rachado",
+        "bloco2",
+        &["R sorrisao/comemorar: Dois blocos inteiros! Isso segura muita pancada."],
+    );
+    secret(
+        cx(GALE),
+        &[part(Part::Wheel, 2)],
+        "Beirada do passo",
+        "rodas2",
+        &[
+            "R espanto: Duas rodas. Aqui em cima.",
+            "M pensativa/dar_de_ombros: O resto do carro foi por ali.",
+        ],
+    );
+    secret(
+        cx(GALE),
+        &[gem(Gem::Air)],
+        "Pedra bamba",
+        "ar2",
+        &[
+            "M alegre: Outro cristal de ar. O vento guardou para mim.",
+            "R ironica: E deixou uma pedra tomando conta.",
+        ],
+    );
+    secret(
+        cx(CANAL),
+        &[gem(Gem::Water)],
+        "Ilhota",
+        "agua2",
+        &["M espanto: Outro de água. O canal devolve o que leva."],
+    );
+    secret(
+        cx(GARAGE),
+        &[part(Part::Plate, 2)],
+        "Atrás da parede",
+        "placa",
+        &[
+            "R sorrisao/comemorar: Blindagem! Isso vai na frente de quem eu gosto.",
+            "M ironica: Da Fornalha.",
+            "R tedio: ...Da Fornalha.",
+        ],
+    );
+}
+
+/// Baú de segredo, com a fala de quem achou.
+fn secret(
+    cx: Cx,
+    goods: &[(Good, u32)],
+    name: &'static str,
+    id: &'static str,
+    lines: &'static [&'static str],
+) {
+    if cx.with(|g| g.kit.secrets.contains(name)) {
+        return;
+    }
+    let spot = if name == "Pedra bamba" { '8' } else { '9' };
+    let (at, area) = (cx.mark(spot), cx.1);
+    let item = cx.with(|g| g.place(area, at, true, goods, Some(name)));
+    cx.along(move |cx| async move {
+        cx.taken(item).await;
+        cx.say(id, lines);
+    });
+}
+
+// ---------- 1. Portão da Forja ----------
+async fn gate(cx: Cx) {
+    let at = |x: f32, z: f32| spot(GATE, x, z);
+    let passed = |g: &Game, z: f32| past(g, GATE, z);
     cx.with(|g| g.world.keep_roots = true);
     cx.guard('a', &[(Kind::Automaton, 3)], "1");
     cx.guard('b', &[(Kind::Automaton, 4), (Kind::Thrower, 1)], "34");
@@ -125,9 +206,9 @@ async fn gate(cx: Cx) {
         g.won();
         g.world.keep_roots = false;
         g.mark = Some((at(17., 34.), 0.4));
-        g.world.land.count(Tile::Root)
+        left(g, GATE, Tile::Root)
     });
-    let cut = move |g: &mut Game| g.world.burned || g.world.land.count(Tile::Root) + 4 < whole;
+    let cut = move |g: &mut Game| g.world.burned || left(g, GATE, Tile::Root) + 4 < whole;
     cx.along(move |cx| async move {
         cx.secs(4.).await;
         cx.with(|g| {
@@ -208,7 +289,7 @@ async fn gate(cx: Cx) {
     cx.with(Game::won);
     cx.secs(0.5).await;
     cx.with(|g| {
-        g.world.open('G');
+        unlock(g, GATE);
         g.mark = Some((g.door(), 0.4));
     });
     cx.say(
@@ -220,23 +301,210 @@ async fn gate(cx: Cx) {
     );
 }
 
-// ---------- 2. O ferro-velho ----------
-async fn scrapyard(cx: Cx) {
-    secret(
-        &cx,
-        &[part(Part::Block, 2)],
-        "Nicho rachado",
-        "bloco2",
-        &["R sorrisao/comemorar: Dois blocos inteiros! Isso segura muita pancada."],
+// ---------- 2. A pedreira ----------
+async fn quarry(cx: Cx) {
+    let at = |x: f32, z: f32| spot(QUARRY, x, z);
+    // O lançador fica em cima: de dentro da cava ninguém teria como chegar nele.
+    cx.guard('q', &[(Kind::Automaton, 3), (Kind::Thrower, 1)], "14");
+    cx.guard('s', &[(Kind::Automaton, 5)], "3");
+    let i = cx.mark('i');
+    let crystal = cx.place(i, false, &[gem(Gem::Earth)]);
+    let brink = at(36., 15.);
+    let soft = |g: &Game, a: Area| g.world.land.count(a, Tile::Loose) > 0;
+    // Quem já está do outro lado não precisa ouvir falar da estrada.
+    let across = move |g: &Game| past(g, QUARRY, 4.5);
+    let whole = move |g: &mut Game| (0..3).all(|k| !soft(g, rooms::stretch(k)));
+    cx.secs(1.4).await;
+    cx.say(
+        "pedreira",
+        &[
+            "R espanto: Então foi daqui que saiu a pedra do portão.",
+            "M triste: Abriram a montanha e largaram o buraco.",
+        ],
     );
-    let spot = cx.mark('X');
+    cx.along(move |cx| async move {
+        cx.until(move |g| g.world.near(brink, 5.) || !g.world.lies(crystal))
+            .await;
+        if cx.with(|g| g.world.lies(crystal)) {
+            cx.say(
+                "corte",
+                &[
+                    "R tedio/dar_de_ombros: Cadê a estrada?",
+                    "M pensativa/pensar: Lá embaixo. Afundou com calçamento e tudo.",
+                ],
+            );
+        }
+    });
+    cx.until(move |g| {
+        let edge = g.world.near(at(23., 38.), 5.) || g.world.near(brink, 4.);
+        edge && g.quiet() || !g.world.lies(crystal)
+    })
+    .await;
+    if cx.with(|g| g.world.lies(crystal)) {
+        cx.with(|g| g.mark = Some((i, 1.4)));
+        cx.say(
+            "verde",
+            &[
+                "M espanto/apontar: Tem uma coisa acesa no fundo da cava.",
+                "R alegre: Verde. Coisa verde que brilha é sempre boa.",
+                "M ironica: Ou veneno.",
+            ],
+        );
+    }
+    cx.taken(crystal).await;
+    cx.with(|g| {
+        g.mark = None;
+        g.kit.book = true;
+    });
+    cx.say(
+        "terra",
+        &[
+            "M sorrisao/comemorar: Terra! Cavaram a montanha inteira e deixaram a melhor pedra.",
+            "R pensativa/dar_de_ombros: E o que ela faz?",
+            "M alegre: Vai no lugar do fogo. Ou encostada nele, e os dois viram outra coisa.",
+            "R tedio/dar_de_ombros: Outra coisa boa?",
+            "M ironica: Outra coisa.",
+        ],
+    );
+    cx.secs(3.).await;
+    cx.with(|g| {
+        if g.who == RUDEUS && !g.coop {
+            g.say("troca", &["M neutra: Me dá um minuto com o livro."]);
+        }
+        g.hint(Hint::Book);
+    });
+    // Primeiro a escada por onde se desceu: pequena, sem inimigo e sem queda.
+    let stuck = move |g: &Game| soft(g, rooms::steps());
+    cx.with(|g| {
+        if stuck(g) {
+            g.mark = Some((at(28., 36.5), 1.4));
+        }
+    });
+    cx.clue(
+        "degraus",
+        move |g| !stuck(g),
+        &[
+            (
+                0.6,
+                &[
+                    "R brava/conversa_brava: A escada ia até o fundo. Agora acaba no meio.",
+                    "M pensativa/apontar: Os degraus estão ali. A terra embaixo deles é que cedeu.",
+                ],
+            ),
+            (
+                13.,
+                &[
+                    "R pensativa/dar_de_ombros: E terra que desceu não sobe.",
+                    "M confiante: Não sobe sozinha.",
+                ],
+            ),
+            (
+                18.,
+                &[
+                    "M neutra: O Dardo é o mesmo. Eu só troco o cristal que encosta nele. Sem fogo junto, senão vira lava.",
+                ],
+            ),
+        ],
+    )
+    .await;
+    cx.until(move |g| !stuck(g)).await;
+    let shore = at(33., 38.);
+    let beside = cx.with(|g| g.world.near(shore, 5.));
+    cx.with(|g| {
+        g.mark = None;
+        g.drop_hint(Hint::Book);
+    });
+    cx.secs(0.9).await;
+    cx.say(
+        "subiu",
+        &[
+            "R espanto: Ela... voltou para o lugar.",
+            "M sorrisao/comemorar: Terra fofa obedece. É só chamar.",
+        ],
+    );
+    // O baú da ilha está à vista, e a Terra que acabou de funcionar não serve ali.
+    cx.along(move |cx| async move {
+        let found = |g: &Game| g.kit.secrets.contains("Poço da pedreira");
+        cx.until(move |g| beside || found(g) || g.world.near(shore, 5.) && !g.world.fighting())
+            .await;
+        // Quem já tem como atravessar não precisa ouvir que é para depois.
+        let later = cx.with(|g| {
+            let has = |e| g.kit.has(Good::Rune(Rune::Gem(e))) > 0;
+            !found(g) && !has(Gem::Air) && !has(Gem::Water)
+        });
+        if later {
+            cx.say(
+                "bau_do_poco",
+                &[
+                    "R alegre/apontar: Tem um baú ali no meio.",
+                    "M pensativa/pensar: E água em volta. Terra fofa aqui não tem.",
+                    "R confiante: Então a gente volta.",
+                ],
+            );
+        }
+    });
+    // Depois a estrada, com a mesma terra e três vezes maior.
+    cx.until(move |g| whole(g) || across(g) || g.world.near(brink, 4.))
+        .await;
+    cx.along(move |cx| async move {
+        for (k, z) in [(0, 11.5), (1, 8.5), (2, 6.)] {
+            cx.with(|g| {
+                if soft(g, rooms::stretch(k)) && !across(g) {
+                    g.mark = Some((at(36., z), 1.4));
+                }
+            });
+            cx.until(move |g| !soft(g, rooms::stretch(k)) || across(g))
+                .await;
+        }
+    });
+    let done = move |g: &mut Game| whole(g) || across(g);
+    cx.clue(
+        "estrada",
+        done,
+        &[
+            (
+                0.6,
+                &[
+                    "R triste/apontar: Olha a estrada lá embaixo. Inteirinha.",
+                    "M pensativa/pensar: Em cima de terra fofa. Igual à escada.",
+                ],
+            ),
+            (
+                14.,
+                &[
+                    "R confiante: Descer eu desço. Do outro lado é que eu não subo.",
+                    "M neutra: Então ela é que sobe.",
+                ],
+            ),
+            (20., &["M neutra: Um pedaço de cada vez. É muita estrada."]),
+        ],
+    )
+    .await;
+    cx.until(done).await;
+    cx.with(|g| g.mark = None);
+    cx.secs(0.9).await;
+    cx.say(
+        "devolvida",
+        &[
+            "R sorrisao/comemorar: Estrada nova!",
+            "M ironica: Velha. Eu só devolvi.",
+        ],
+    );
+    cx.with(|g| g.mark = Some((g.door(), 0.4)));
+}
+
+// ---------- 3. O ferro-velho ----------
+async fn scrapyard(cx: Cx) {
+    let at = |x: f32, z: f32| spot(SCRAPYARD, x, z);
+    let passed = |g: &Game, z: f32| past(g, SCRAPYARD, z);
+    let wreck = cx.mark('X');
     let old = cx.with(|g| {
-        let id = g.world.leave(&parts::cart(), spot, 0.25, 0);
-        g.mark = Some((spot, 1.6));
+        let id = g.world.leave(&parts::cart(), wreck, 0.25, 0);
+        g.mark = Some((wreck, 1.6));
         id
     });
     let alive = move |g: &mut Game| g.world.machine(old).is_none_or(|m| m.phase == Phase::Live);
-    cx.until(move |g| g.world.near(spot, 7.)).await;
+    cx.until(move |g| g.world.near(wreck, 7.)).await;
     cx.clue(
         "velha",
         alive,
@@ -305,11 +573,9 @@ async fn scrapyard(cx: Cx) {
             "M ironica: Passou. Só não cortou nada.",
         ],
     );
-    let saw = cx.with(|g| {
-        let p = g.world.land.mark('i');
-        g.mark = Some((p, 1.4));
-        g.place(p, false, &[part(Part::Saw, 1)], None)
-    });
+    let p = cx.mark('i');
+    cx.with(|g| g.mark = Some((p, 1.4)));
+    let saw = cx.place(p, false, &[part(Part::Saw, 1)]);
     cx.taken(saw).await;
     cx.with(|g| g.mark = None);
     cx.say(
@@ -325,7 +591,7 @@ async fn scrapyard(cx: Cx) {
     cx.with(|g| g.drop_hint(Hint::Bench));
     cx.secs(0.6).await;
     cx.with(|g| {
-        g.world.open('G');
+        unlock(g, SCRAPYARD);
         g.teach_summon = true;
         g.mark = Some((at(17., 24.), 0.4));
     });
@@ -349,11 +615,7 @@ async fn scrapyard(cx: Cx) {
         "4",
     )
     .await;
-    let north = |g: &mut Game| {
-        let line = at(0., 8.).y;
-        let land = &g.world.land;
-        !(0..land.cells.len()).any(|i| land.cells[i].tile == Tile::Cracked && land.spot(i).y < line)
-    };
+    let north = |g: &mut Game| g.world.land.count(rooms::alley(), Tile::Cracked) == 0;
     cx.with(|g| {
         g.teach_summon = false;
         g.mark = Some((at(17., 6.), 0.8));
@@ -388,26 +650,182 @@ async fn scrapyard(cx: Cx) {
     });
 }
 
-// ---------- 3. O canal ----------
-async fn canal(cx: Cx) {
-    secret(
-        &cx,
-        &[gem(Gem::Water)],
-        "Ilhota",
-        "agua2",
-        &["M espanto: Outro de água. O canal devolve o que leva."],
-    );
+// ---------- 4. O passo dos ventos ----------
+async fn gale(cx: Cx) {
+    let at = |x: f32, z: f32| spot(GALE, x, z);
+    cx.guard('v', &[(Kind::Automaton, 3), (Kind::Thrower, 1)], "14");
     let i = cx.mark('i');
-    let crystals = cx.with(|g| {
-        g.place(g.world.land.mark('8'), true, &[], None);
-        [
-            (gem(Gem::Water), -1.8),
-            (gem(Gem::Earth), -0.6),
-            (gem(Gem::Air), 0.6),
-            (form(Form::Breath), 1.8),
-        ]
-        .map(|(good, dx)| g.place(i + Vec2::X * dx, false, &[good], None))
+    let crystals = [(gem(Gem::Air), -0.7), (form(Form::Breath), 0.7)]
+        .map(|(good, dx)| cx.place(i + Vec2::X * dx, false, &[good]));
+    let taken = move |g: &mut Game| crystals.iter().all(|c| !g.world.lies(*c));
+    cx.secs(1.4).await;
+    cx.say(
+        "vento",
+        &[
+            "R grito/conversa_brava: QUE VENTO! NÃO TÔ TE OUVINDO!",
+            "M tedio/dar_de_ombros: Eu não falei nada.",
+        ],
+    );
+    cx.along(|cx| async move {
+        cx.until(|g| {
+            let r = &g.world.heroes[RUDEUS];
+            r.airborne && r.ride.is_none() && !past(g, GALE, -4.)
+        })
+        .await;
+        cx.shout(
+            "naFrente",
+            &["R grito/susto: EU ESTAVA NA FRENTE!", "M ironica: Estava."],
+        );
     });
+    cx.until(move |g| g.squad('v') == 0 || taken(g)).await;
+    cx.with(|g| {
+        g.won();
+        if !taken(g) {
+            g.mark = Some((i, 1.4));
+            g.say(
+                "pico",
+                &[
+                    "M espanto/apontar: Ali na ponta. O vento está dando voltas em alguma coisa.",
+                    "R medo: É claro que está na ponta.",
+                ],
+            );
+        }
+    });
+    cx.until(taken).await;
+    cx.with(|g| {
+        g.mark = None;
+        g.back = Some(i - Vec2::X * 1.4);
+    });
+    cx.say(
+        "ar",
+        &[
+            "M sorrisao/comemorar: Ar! E uma página do Conclave. Chama Sopro.",
+            "R pensativa/dar_de_ombros: É igual ao Dardo?",
+            "M alegre: É largo. Pega todo mundo que estiver na frente.",
+        ],
+    );
+    cx.along(leaning_rock);
+    cx.secs(4.).await;
+    cx.with(|g| g.hint(Hint::Book));
+    cx.secs(2.5).await;
+    cx.say(
+        "beirada",
+        &[
+            "M medo: Rudeus. Tem gente na praça.",
+            "R sorrisao/comemorar: Sem parede nenhuma em volta? Coitados.",
+        ],
+    );
+    let drops = |g: &Game| g.world.falls.get(&Mode::Pit).copied().unwrap_or(0);
+    let before = cx.with(|g| drops(g));
+    cx.along(move |cx| async move {
+        cx.until(move |g| drops(g) >= before + 4).await;
+        cx.say("voam", &["R espanto: Eles voam!", "M alegre: Só na ida."]);
+    });
+    cx.fight(
+        &[
+            &[(Kind::Automaton, 5)],
+            &[(Kind::Automaton, 6), (Kind::Rat, 6)],
+        ],
+        "2",
+    )
+    .await;
+    let spun = |g: &mut Game| g.world.land.spun.is_some();
+    cx.with(|g| {
+        g.back = Some(at(20., 24.));
+        if !spun(g) {
+            g.mark = Some((at(17.5, 11.), 1.6));
+        }
+    });
+    cx.clue(
+        "moinho",
+        spun,
+        &[
+            (
+                1.2,
+                &[
+                    "R pensativa/pensar: O moinho é que puxa o portão. Só que travou.",
+                    "M ironica: Tanto vento aqui em cima, e ele escolheu travar.",
+                ],
+            ),
+            (
+                12.,
+                &["R confiante: Falta um tranco. Um empurrão só, bem na pá."],
+            ),
+            (
+                16.,
+                &["M neutra: Um tranco de vento eu sei dar. Vento puro, sem mais nada encostado."],
+            ),
+        ],
+    )
+    .await;
+    cx.until(spun).await;
+    cx.with(|g| {
+        g.mark = None;
+        g.drop_hint(Hint::Book);
+    });
+    cx.secs(1.3).await;
+    cx.with(|g| {
+        unlock(g, GALE);
+        g.mark = Some((g.door(), 0.4));
+    });
+    cx.say(
+        "girou",
+        &[
+            "R sorrisao/comemorar: Pegou! Olha o portão subindo!",
+            "M confiante: Era só pedir com jeito.",
+        ],
+    );
+}
+
+/// Fora do caminho: a pedra alta que tomba e vira passarela até o baú da ilha. É aqui que
+/// se descobre a Explosão.
+async fn leaning_rock(cx: Cx) {
+    let shore = spot(GALE, 14., 25.5);
+    let fell = |g: &Game| g.world.land.leans.iter().any(|l| l.since.is_some());
+    cx.until(move |g| fell(g) || g.world.near(shore, 4.) && g.quiet())
+        .await;
+    if !cx.with(|g| fell(g)) {
+        cx.say(
+            "bamba",
+            &[
+                "R pensativa/apontar: Aquela pedra está torta para o nosso lado. E rachada no pé.",
+                "M ironica: Está só esperando uma desculpa para cair.",
+            ],
+        );
+    }
+    cx.along(move |cx| async move {
+        cx.secs(14.).await;
+        cx.until(move |g| fell(g) || g.world.near(shore, 4.) && g.quiet())
+            .await;
+        if !cx.with(|g| fell(g)) {
+            cx.say(
+                "estouro",
+                &[
+                    "R confiante: Com o martelo era uma pancada só. Se eu chegasse lá.",
+                    "M pensativa/pensar: Vento só empurra. Fogo só queima. Agora, os dois no mesmo Dardo...",
+                    "R sorrisao/comemorar: Faz barulho?",
+                ],
+            );
+        }
+    });
+    cx.until(move |g| fell(g)).await;
+    cx.secs(1.8).await;
+    cx.say(
+        "tombou",
+        &[
+            "R sorrisao/comemorar: Virou ponte!",
+            "M confiante: Exatamente como eu planejei.",
+            "R ironica: Você fechou os olhos.",
+        ],
+    );
+}
+
+// ---------- 5. O canal ----------
+async fn canal(cx: Cx) {
+    let at = |x: f32, z: f32| spot(CANAL, x, z);
+    let passed = |g: &Game, z: f32| past(g, CANAL, z);
+    let i = cx.mark('i');
+    let crystal = cx.place(i, false, &[gem(Gem::Water)]);
     cx.guard('n', &[(Kind::Thrower, 2), (Kind::Automaton, 3)], "34");
     cx.along(|cx| async move {
         cx.until(|g| g.world.near(at(5., 16.5), 2.4) && g.world.living() == 0)
@@ -430,38 +848,43 @@ async fn canal(cx: Cx) {
             "M ironica: Você também não.",
         ],
     );
-    cx.with(|g| g.mark = Some((i, 1.4)));
-    cx.until(move |g| crystals.iter().any(|c| !g.world.lies(*c)))
-        .await;
+    cx.until(|g| g.quiet()).await;
+    cx.secs(0.8).await;
+    if cx.with(|g| g.world.lies(crystal)) {
+        cx.with(|g| g.mark = Some((i, 1.4)));
+        cx.say(
+            "escuta",
+            &[
+                "M pensativa/pensar: Escuta. Esse barulho não é do canal.",
+                "R neutra: Água caindo. Ali pro lado do mato.",
+            ],
+        );
+    }
+    cx.taken(crystal).await;
     cx.with(|g| g.mark = None);
-    cx.until(move |g| crystals.iter().all(|c| !g.world.lies(*c)))
-        .await;
-    cx.with(|g| g.kit.book = true);
     cx.say(
         "quatro",
         &[
-            "M espanto: Água, terra e ar. Quem larga isso no chão?",
-            "R ironica: Quem saiu correndo.",
-            "M alegre: Com o meu fogo são os quatro. E quando dois encostam na mesma magia, viram outra coisa.",
-            "R tedio/dar_de_ombros: Outra coisa boa?",
-            "M ironica: Outra coisa.",
+            "M sorrisao/comemorar: Água, direto da nascente. Com essa são os quatro!",
+            "R alegre: Fogo, terra, ar e água. E agora?",
+            "M piscadela: Agora eu misturo.",
         ],
     );
     cx.secs(3.).await;
-    cx.with(|g| {
-        if g.who == RUDEUS && !g.coop {
-            g.say("troca", &["M neutra: Me dá um minuto com o livro."]);
-        }
-        g.hint(Hint::Book);
-    });
+    cx.with(|g| g.hint(Hint::Book));
     let crossed = |g: &mut Game| passed(g, 30.);
     cx.along(|cx| async move {
-        cx.until(|g| g.world.land.cells.iter().any(|c| c.over.is_some()))
-            .await;
-        let kind = cx.with(|g| {
-            let mut all = g.world.land.cells.iter().filter_map(|c| c.over);
-            all.next().map(|o| o.kind)
-        });
+        // As pedras da pedreira também são travessia, então só conta o rio daqui.
+        let laid = |g: &Game| {
+            let land = &g.world.land;
+            let mut river = land
+                .within(rooms::bounds(CANAL))
+                .map(|i| land.cells[i])
+                .filter(|c| c.tile == Tile::River);
+            river.find_map(|c| c.over)
+        };
+        cx.until(move |g| laid(g).is_some()).await;
+        let kind = cx.with(|g| laid(g)).map(|o| o.kind);
         match kind {
             Some(Crossing::Ice | Crossing::HardIce) => {
                 cx.say("gelo", &["M neutra: Anda. Gelo não espera ninguém."]);
@@ -561,12 +984,12 @@ async fn canal(cx: Cx) {
     });
     cx.fight(&[&[(Kind::Automaton, 9)]], "1").await;
     cx.secs(0.6).await;
-    let page = cx.with(|g| {
-        let p = g.world.land.mark('5');
+    let p = cx.mark('5');
+    cx.with(|g| {
         g.mark = Some((p, 1.));
-        g.world.open('G');
-        g.place(p, true, &[form(Form::Wave)], None)
+        unlock(g, CANAL);
     });
+    let page = cx.place(p, true, &[form(Form::Wave)]);
     cx.taken(page).await;
     cx.say(
         "onda",
@@ -579,30 +1002,18 @@ async fn canal(cx: Cx) {
     cx.with(|g| g.mark = Some((g.door(), 0.4)));
 }
 
-// ---------- 4. A garagem ----------
+// ---------- 6. A garagem ----------
 async fn garage(cx: Cx) {
-    secret(
-        &cx,
-        &[part(Part::Plate, 2)],
-        "Atrás da parede",
-        "placa",
-        &[
-            "R sorrisao/comemorar: Blindagem! Isso vai na frente de quem eu gosto.",
-            "M ironica: Da Fornalha.",
-            "R tedio: ...Da Fornalha.",
-        ],
-    );
-    let chest = cx.with(|g| {
-        g.place(g.world.land.mark('7'), true, &[], None);
-        let p = g.world.land.mark('i');
-        g.mark = Some((p, 1.));
-        let goods = [
-            part(Part::Driver, 1),
-            part(Part::Rider, 1),
-            part(Part::Block, 1),
-        ];
-        g.place(p, true, &goods, None)
-    });
+    let at = |x: f32, z: f32| spot(GARAGE, x, z);
+    let passed = |g: &Game, z: f32| past(g, GARAGE, z);
+    let p = cx.mark('i');
+    cx.with(|g| g.mark = Some((p, 1.)));
+    let goods = [
+        part(Part::Driver, 1),
+        part(Part::Rider, 1),
+        part(Part::Block, 1),
+    ];
+    let chest = cx.place(p, true, &goods);
     cx.along(|cx| async move {
         cx.until(|g| g.world.near(at(33., 26.5), 2.6) && !g.world.fighting())
             .await;
@@ -652,7 +1063,7 @@ async fn garage(cx: Cx) {
     cx.until(ready).await;
     cx.with(|g| {
         g.drop_hint(Hint::Bench);
-        g.world.open('H');
+        g.world.open(Tile::Hatch, rooms::bounds(GARAGE));
         g.teach_summon = true;
     });
     cx.say(
@@ -759,22 +1170,51 @@ async fn garage(cx: Cx) {
         "baixou",
         &["R alegre: Pronto. Agora passa todo mundo. Inclusive as rodas."],
     );
+    // A porta de carga: quem a abre é o peso do carro com os dois dentro.
+    let dock = at(18., -2.6);
     cx.with(|g| {
         g.mind.errand = None;
-        g.together = true;
-        g.mark = Some((g.door(), 0.4));
+        g.mark = Some((dock, 1.6));
     });
-    cx.until(|g| passed(g, 7.) && !g.rider_casts()).await;
+    cx.along(move |cx| async move {
+        cx.until(move |g| g.world.near(dock, 2.2)).await;
+        if cx.with(|g| g.rider_casts()) {
+            return;
+        }
+        cx.say(
+            "peso",
+            &[
+                "R brava/conversa_brava: Placa de carga. Comigo em cima, nem se mexe.",
+                "M ironica: E olha que você se esforça.",
+                "R alegre: Ela quer um carro. Com a gente dentro.",
+            ],
+        );
+    });
+    cx.until(move |g| {
+        let car = g.world.heroes[RUDEUS]
+            .ride
+            .and_then(|id| g.world.machine(id));
+        car.is_some_and(|m| m.at.distance(dock) < 2.4) && g.rider_casts()
+    })
+    .await;
+    cx.with(|g| {
+        unlock(g, GARAGE);
+        g.mark = Some((at(18., -9.), 0.4));
+        let p = g.world.ground(dock, 0.);
+        g.world.cue(Cue::Plate(p));
+    });
     cx.say(
-        "ape",
+        "carga",
         &[
-            "R brava/conversa_brava: Esse corredor não acaba nunca. A pé, eu não vou.",
-            "M ironica: Nem eu. Traz o carro.",
+            "R sorrisao/comemorar: Aí! Peso suficiente.",
+            "M brava: Fale por você.",
         ],
     );
+    cx.until(|g| g.rider_casts() && past(g, GARAGE, -8.)).await;
+    cx.with(|g| g.arrive(CHASE));
 }
 
-// ---------- 5. Corre ----------
+// ---------- 7. Corre ----------
 /// Põe a dupla no carro e a Caldeira atrás, no ponto em que a fuga recomeça.
 fn set_off(g: &mut Game, from: Vec2) -> u32 {
     if let Some(mut b) = g.world.boiler.take() {
@@ -785,6 +1225,21 @@ fn set_off(g: &mut Game, from: Vec2) -> u32 {
     w.notices.clear();
     w.arrivals.clear();
     w.casts.clear();
+    let car = board(g, from);
+    let w = &mut g.world;
+    if let Some(m) = w.machine_mut(car) {
+        m.rush = 1.2;
+    }
+    let mut b = Boiler::new(w, from + Vec2::Y * 10.5, 0.);
+    b.pursue(car);
+    w.boiler = Some(b);
+    w.cues.clear();
+    car
+}
+
+/// Um carro inteiro em `from`, com os dois já sentados.
+fn board(g: &mut Game, from: Vec2) -> u32 {
+    let w = &mut g.world;
     w.restore(from);
     for id in w.machines.iter().map(|m| m.id).collect::<Vec<_>>() {
         w.recall(id, true);
@@ -799,24 +1254,85 @@ fn set_off(g: &mut Game, from: Vec2) -> u32 {
     for i in [RUDEUS, MINE] {
         w.mount(i, car);
     }
-    if let Some(m) = w.machine_mut(car) {
-        m.rush = 1.2;
-    }
-    let mut b = Boiler::new(w, from + Vec2::Y * 10.5, 0.);
-    b.pursue(car);
-    w.boiler = Some(b);
-    w.cues.clear();
     car
 }
 
-async fn chase(cx: Cx) {
-    let stops = cx.with(|g| {
-        let mut all: Vec<Vec2> = g.world.land.all('V').to_vec();
-        all.sort_by(|a, b| b.y.total_cmp(&a.y));
-        g.music = Some("chefe");
-        set_off(g, all[0]);
-        all
+/// O carro com os dois já vem andando: a câmera dá a volta dentro do túnel, e ela
+/// arrebenta a boca dele assim que eles saem do outro lado.
+async fn break_out(cx: &Cx) {
+    cx.with(|g| {
+        g.who = RUDEUS;
+        g.ghost = None;
+        g.music = None;
+        g.hush();
+        let w = &mut g.world;
+        w.foes.retain(|f| f.kind == Kind::Barrel);
+        w.arrivals.clear();
+        let id = w.heroes[RUDEUS].ride.unwrap();
+        // Outra máquina que estivesse em campo fica para trás.
+        for other in w.machines.iter().map(|m| m.id).collect::<Vec<_>>() {
+            if other != id {
+                w.recall(other, true);
+            }
+        }
+        patch_up(g);
     });
+    cx.say(
+        "trovao",
+        &[
+            "M pensativa/dar_de_ombros: Isso foi um trovão?",
+            "R neutra: Estamos embaixo da terra.",
+        ],
+    );
+    let mouth = spot(CHASE, 10., rooms::LONG as f32 + 1.);
+    cx.until(move |g| g.world.heroes[RUDEUS].at.y < mouth.y - 10.5)
+        .await;
+    cx.with(|g| {
+        let car = g.world.heroes[RUDEUS].ride.unwrap();
+        for k in 0..7 {
+            let side = Vec2::new((k as f32 - 3.) * 0.8, 0.);
+            let p = g.world.ground(mouth + side, 0.8 + (k % 3) as f32 * 0.7);
+            g.world.cue(Cue::Crumble(p));
+        }
+        let p = g.world.ground(mouth, 1.);
+        g.world.cue(Cue::Boom {
+            at: p,
+            r: 3.2,
+            effect: None,
+        });
+        let mut b = Boiler::new(&mut g.world, mouth, 0.);
+        b.pursue(car);
+        g.world.boiler = Some(b);
+    });
+}
+
+/// O Rudeus martela o carro sem parar de dirigir.
+fn patch_up(g: &mut Game) {
+    for i in 0..16 {
+        g.world.after(0.2 + i as f32 * 0.09, |w| {
+            if let Some(id) = w.heroes[RUDEUS].ride {
+                w.mend(id);
+            }
+        });
+    }
+}
+
+async fn chase(cx: Cx) {
+    let mut stops = cx.posts("V");
+    stops.sort_by(|a, b| b.y.total_cmp(&a.y));
+    let rolling = cx.with(|g| {
+        g.world.fleeing = true;
+        g.behind = true;
+        g.world.open(Tile::Gate, rooms::threshold());
+        g.rider_casts()
+    });
+    if rolling {
+        break_out(&cx).await;
+    } else {
+        cx.with(|g| set_off(g, stops[0]));
+        cx.secs(0.5).await;
+    }
+    cx.with(|g| g.music = Some("chefe"));
     let behind = move |z: f32| {
         move |g: &mut Game| g.world.heroes[RUDEUS].at.y < z && g.world.heroes[RUDEUS].ride.is_some()
     };
@@ -878,23 +1394,15 @@ async fn chase(cx: Cx) {
         .await;
         cx.shout("engoliu", &["M sorrisao/comemorar: Engoliu essa!"]);
     });
-    cx.secs(0.5).await;
-    cx.say(
-        "segura",
-        &[
-            "M pensativa/dar_de_ombros: Isso foi um trovão?",
-            "R neutra: Estamos embaixo da terra.",
-            "M medo: ...",
-            "R grito/susto: SEGURA!",
-        ],
-    );
+    cx.shout("segura", &["R grito/susto: SEGURA!"]);
     cx.with(|g| {
         g.hint(Hint::Flee);
         g.sound("rugido", 0.8);
     });
     let mut stop = 0;
     let mut hatched: Vec<Vec2> = vec![];
-    let end = at(0., 8.).y;
+    let end = spot(CHASE, 0., 15.).y;
+    let rats = cx.posts("1");
     loop {
         cx.frame().await;
         let over = cx.with(|g| {
@@ -917,15 +1425,9 @@ async fn chase(cx: Cx) {
                         "R alegre: Só enquanto eu martelo!",
                     ],
                 );
-                for i in 0..16 {
-                    g.world.after(0.2 + i as f32 * 0.09, |w| {
-                        if let Some(id) = w.heroes[RUDEUS].ride {
-                            w.mend(id);
-                        }
-                    });
-                }
+                patch_up(g);
             }
-            for p in g.world.land.all('1').to_vec() {
+            for &p in &rats {
                 if car.y - p.y < 13. && car.y > p.y && !hatched.contains(&p) {
                     hatched.push(p);
                     let id = g.world.spawn(Kind::Rat, p);
@@ -937,7 +1439,8 @@ async fn chase(cx: Cx) {
                 .world
                 .foes
                 .iter()
-                .filter(|f| f.limb.is_none() && !f.dead && f.at.y > line)
+                .filter(|f| f.limb.is_none() && !f.dead)
+                .filter(|f| (line..line + 20.).contains(&f.at.y))
                 .map(|f| (f.id, f.kind))
                 .collect();
             for (id, _) in run {
@@ -950,10 +1453,100 @@ async fn chase(cx: Cx) {
         }
     }
     cx.shout("porta", &["R grito/susto: PORTA, PORTA, PORTA!"]);
-    cx.with(|g| g.draw(Turn::Enter(5), 0.45));
+    slam(&cx).await;
+    cx.with(|g| g.arrive(HEART));
 }
 
-// ---------- 6. Coração da Forja ----------
+/// O carro entra sozinho no coração da Forja, a porta cai atrás dele, e ela dá com a
+/// cara na grade. Só depois a câmera volta para o lado de sempre.
+async fn slam(cx: &Cx) {
+    let at = |x: f32, z: f32| spot(HEART, x, z);
+    cx.with(|g| {
+        g.scene = true;
+        g.hint = None;
+        g.world.immortal = true;
+        g.world.notices.clear();
+        // Fornalha em pânico explodiria agora, sem ninguém poder martelar.
+        if let Some(id) = g.world.heroes[RUDEUS].ride {
+            g.world.mend(id);
+        }
+        if let Some(b) = &mut g.world.boiler {
+            b.lag();
+        }
+    });
+    // Sem carro inteiro ele chega mais devagar, mas chega. Se ele se perdeu ou
+    // emperrou, outro aparece dentro do túnel, onde a montanha esconde a troca.
+    let mut late = 0.;
+    cx.until(move |g| {
+        late += TICK;
+        if g.world.heroes[RUDEUS].ride.is_none() || late > 9. {
+            late = 0.;
+            let id = board(g, at(21., 51.));
+            if let Some(c) = g.world.boiler.as_mut().and_then(|b| b.chase.as_mut()) {
+                c.car = id;
+            }
+        }
+        let car = g.world.heroes[RUDEUS].at;
+        let goal = at(21., if car.y > at(0., 46.).y { 44. } else { 26. });
+        let to = goal - car;
+        g.haul = Some(Vec2::new((to.x * 1.2).clamp(-0.8, 0.8), -1.));
+        car.y < at(0., 37.).y
+    })
+    .await;
+    cx.with(|g| {
+        g.world.shut(Tile::Gate, rooms::threshold());
+        let p = g.world.ground(at(21., 41.), 0.);
+        g.world.cue(Cue::Gate(p));
+        g.world.cue(Cue::Stomp(p, 1.8));
+        g.world.fleeing = false;
+        g.music = None;
+        g.focus = Some(at(21., 39.));
+        if let Some(b) = &mut g.world.boiler {
+            b.halt();
+        }
+    });
+    let bars = at(0., 45.6).y;
+    cx.until(move |g| {
+        let car = g.world.heroes[RUDEUS].at;
+        g.haul = (car.y > at(0., 28.).y).then_some(Vec2::new(0., -0.7));
+        acts(g, |b| b.at.y <= bars)
+            || boiler(g, |b| {
+                b.at.x += (at(21., 0.).x - b.at.x) * 0.08;
+                b.at.y -= 5. * TICK;
+                b.pace = 5.;
+                // Na luta ela volta ao tamanho de sempre.
+                b.size += (1. - b.size) * 0.06;
+            })
+            .is_none()
+    })
+    .await;
+    cx.with(|g| {
+        g.haul = None;
+        boiler(g, |b| b.pace = 0.);
+        knock(g, 1.);
+        g.sound("rugido", 0.8);
+    });
+    cx.say(
+        "trancou",
+        &["R alegre: A porta segurou.", "M triste: Por enquanto."],
+    );
+    cx.secs(1.9).await;
+    cx.with(|g| {
+        g.behind = false;
+        g.focus = None;
+    });
+    cx.secs(1.5).await;
+    // Do lado de lá do teto do corredor ninguém mais a vê.
+    cx.with(|g| {
+        if let Some(mut b) = g.world.boiler.take() {
+            b.leave(&mut g.world);
+        }
+        g.world.immortal = false;
+        g.scene = false;
+    });
+}
+
+// ---------- 8. Coração da Forja ----------
 fn boiler<R>(g: &mut Game, f: impl FnOnce(&mut Boiler) -> R) -> Option<R> {
     g.world.boiler.as_mut().map(f)
 }
@@ -962,17 +1555,16 @@ fn acts(g: &Game, f: impl FnOnce(&Boiler) -> bool) -> bool {
 }
 
 fn knock(g: &mut Game, hard: f32) {
-    let p = g.world.ground(at(21., 40.), 0.6);
+    let p = g.world.ground(spot(HEART, 21., 40.6), 0.6);
     g.world.cue(Cue::Dust(p, hard));
     g.world.cue(Cue::Stomp(p, hard));
 }
 
 async fn heart(cx: Cx) {
-    let chest = cx.with(|g| {
-        let p = g.world.land.mark('5');
-        let goods = [part(Part::Saw, 1), part(Part::Plate, 1)];
-        g.place(p, true, &goods, None)
-    });
+    let at = |x: f32, z: f32| spot(HEART, x, z);
+    let supply = cx.mark('5');
+    let goods = [part(Part::Saw, 1), part(Part::Plate, 1)];
+    let chest = cx.place(supply, true, &goods);
     cx.secs(0.8).await;
     cx.say(
         "trancou",
@@ -995,7 +1587,7 @@ async fn heart(cx: Cx) {
             "M confiante: Então arruma essa lata. E eu arrumo o livro.",
         ],
     );
-    cx.with(|g| g.mark = Some((g.world.land.mark('5'), 1.)));
+    cx.with(|g| g.mark = Some((supply, 1.)));
     cx.taken(chest).await;
     cx.with(|g| {
         g.mark = None;
@@ -1013,11 +1605,15 @@ async fn heart(cx: Cx) {
         g.hush();
     });
     cx.secs(0.7).await;
+    let from = cx.mark('B');
     cx.with(|g| {
-        let first =
-            (0..g.world.land.cells.len()).find(|&i| g.world.land.cells[i].tile == Tile::Cracked);
-        if let Some(i) = first {
-            g.world.crumble(i);
+        g.world.open(Tile::Gate, rooms::threshold());
+        for i in g.world.land.within(rooms::threshold()).collect::<Vec<_>>() {
+            if g.world.rng.next() < 0.6 {
+                let p = g.world.land.spot(i);
+                let p = g.world.ground(p, 0.6);
+                g.world.cue(Cue::Crumble(p));
+            }
         }
         let p = g.world.ground(at(21., 41.5), 1.);
         g.world.cue(Cue::Boom {
@@ -1027,13 +1623,12 @@ async fn heart(cx: Cx) {
         });
         g.sound("rugido", 0.9);
         g.music = Some("chefe");
-        let from = g.world.land.mark('B');
         g.world.boiler = Some(Boiler::new(&mut g.world, from, 0.));
     });
     let center = cx.mark('C');
     cx.until(move |g| {
         boiler(g, |b| {
-            b.at.y -= 3.4 * crate::game::rules::TICK;
+            b.at.y -= 3.4 * TICK;
             b.pace = 3.4;
             b.at.y < center.y
         })
@@ -1041,6 +1636,15 @@ async fn heart(cx: Cx) {
     })
     .await;
     cx.with(|g| {
+        // O teto do corredor cede atrás dela. Ninguém mais sai por ali.
+        let hole = rooms::patch(HEART, 17..25, 43..46);
+        g.world.shut(Tile::Rubble, hole);
+        for x in [18., 21., 24.] {
+            let p = g.world.ground(at(x, 43.), 1.);
+            g.world.cue(Cue::Crumble(p));
+        }
+        g.world
+            .cue(Cue::Stomp(g.world.ground(at(21., 43.), 0.), 1.2));
         boiler(g, |b| b.wake(1.2 + 2.));
         g.show_title("Guardião da Antecâmara", "Autômato Caldeira", true);
     });
@@ -1062,14 +1666,15 @@ async fn heart(cx: Cx) {
         }
     });
     cx.secs(1.6).await;
-    let heart = cx.with(|g| {
+    let p = cx.with(|g| {
         g.hush();
         g.sound("vitoria", 0.7);
         let (low, high) = (at(10., 13.), at(32., 34.));
         let p = g.world.boiler.as_ref().unwrap().at.clamp(low, high);
         g.mark = Some((p, 1.4));
-        g.place(p, false, &[part(Part::Reliquary, 1)], None)
+        p
     });
+    let heart = cx.place(p, false, &[part(Part::Reliquary, 1)]);
     cx.say(
         "dentro",
         &["M triste/triste: Tinha uma coisa acesa dentro dela."],
@@ -1087,7 +1692,7 @@ async fn heart(cx: Cx) {
     );
     cx.until(|g| g.quiet()).await;
     cx.with(|g| {
-        g.world.open('G');
+        unlock(g, HEART);
         g.mark = Some((g.door(), 0.4));
         g.last_room = true;
     });
@@ -1095,6 +1700,7 @@ async fn heart(cx: Cx) {
 
 /// Os comentários da luta. É por eles que se aprende a vencer a Caldeira.
 fn boss_talk(cx: &Cx) {
+    let at = |x: f32, z: f32| spot(HEART, x, z);
     cx.along(|cx| async move {
         // Depois de uma queda ela espera no centro até a dupla chegar perto.
         loop {

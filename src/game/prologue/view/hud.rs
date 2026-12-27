@@ -1534,7 +1534,7 @@ fn list(
             (false, false) => {
                 rows.push((vec![Deed::Hammer], "Martelo"));
                 rows.push((vec![Deed::Guard], "Escudo"));
-                rows.push((vec![Deed::Dodge], "Esquiva"));
+                rows.push((vec![Deed::Dodge], "Esquiva. Na hora do golpe, contra-ataca"));
                 rows.push((ask, "Mine lança na mira"));
             }
         }

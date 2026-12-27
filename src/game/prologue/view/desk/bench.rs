@@ -167,12 +167,7 @@ pub fn run(
     if bench.day != on {
         // A bancada tem luz de dia. O mapa, escondido, recebe a dele de volta depois.
         bench.day = on;
-        let mood = if on {
-            DAY
-        } else {
-            let g = stage.game();
-            crate::game::prologue::view::ground::mood(g.theme, g.world.fleeing)
-        };
+        let mood = if on { DAY } else { stage.mood };
         let settings = p.settings.clone();
         p.art.tune(&mut materials, Some(mood), &settings);
     }

@@ -89,6 +89,10 @@ pub struct Chase {
     pub choked: u32,
     /// O carro parou ou quebrou.
     pub caught: bool,
+    /// Já não alcança ninguém. Ver [`Boiler::lag`].
+    weary: bool,
+    /// Largura livre da pista. Pilar no meio dela não conta.
+    sides: Option<(f32, f32)>,
 }
 
 #[derive(Clone, Debug)]
@@ -201,7 +205,28 @@ impl Boiler {
             landing: self.at,
             choked: 0,
             caught: false,
+            weary: false,
+            sides: None,
         });
+    }
+
+    /// Fim da fuga: ela para de atacar e vai ficando para trás.
+    pub fn lag(&mut self) {
+        self.open = false;
+        self.jet = false;
+        self.notice = None;
+        self.wait = f32::INFINITY;
+        if let Some(c) = &mut self.chase {
+            c.throw = 0.;
+            c.fist = 0.;
+            c.slow = 0.;
+            c.weary = true;
+        }
+    }
+    /// Larga a perseguição e fica onde está, à espera do roteiro.
+    pub fn halt(&mut self) {
+        self.chase = None;
+        self.change(Act::Arrive, 0.);
     }
 
     pub fn arms(&self) -> usize {
@@ -962,7 +987,8 @@ impl Boiler {
         let mut c = self.chase.unwrap();
         let car = w.machine(c.car).map(|m| (m.at, m.vel, m.radius, m.panic));
         let Some((at, vel, radius, panic)) = car else {
-            self.chase.as_mut().unwrap().caught = true;
+            // Com a fuga já vencida, perder o carro não é cair.
+            self.chase.as_mut().unwrap().caught = !c.weary;
             return;
         };
         if panic > 0. {
@@ -976,9 +1002,22 @@ impl Boiler {
             0.42 * w.rigor.chase
         };
         c.distance = (c.distance - dt * gain).clamp(3.6, 13.);
-        let (left, right) = self.lane(w, at.y);
+        if c.weary {
+            c.distance = (c.distance + dt * (gain + 3.5)).min(10.);
+            c.caught = false;
+        }
+        let found = self.lane(w, at.y);
+        let wide = |s: (f32, f32)| s.1 - s.0;
+        let known = c
+            .sides
+            .filter(|s| !c.weary && wide(found) < wide(*s) * 0.95);
+        let (left, right) = known.unwrap_or(found);
+        c.sides = Some((left, right));
+        let middle = (left + right) / 2.;
+        let inside =
+            |x: f32, slack: f32| x.clamp((left + slack).min(middle), (right - slack).max(middle));
         let lane = if self.open || self.jet { c.lane } else { at.x };
-        self.at.x = ease(self.at.x, lane.clamp(left + 2.4, right - 2.4), dt * 1.4);
+        self.at.x = ease(self.at.x, inside(lane, 2.4), dt * 1.4);
         self.at.y = ease(self.at.y, at.y + c.distance, dt * 6.);
         self.ground = w.land.floor(self.at, self.ground + STEP);
         self.pace = vel.length().max(3.);
@@ -1022,7 +1061,7 @@ impl Boiler {
         self.turn += 1;
         if !self.turn.is_multiple_of(3) {
             // O jato vem reto, na faixa em que o carro está agora.
-            c.lane = at.x.clamp(left + 2.4, right - 2.4);
+            c.lane = inside(at.x, 2.4);
             self.t = 0.;
             self.open = true;
             self.wait = 4.1;
@@ -1031,7 +1070,7 @@ impl Boiler {
             self.notice = Some(w.notice(Mark::Strip { long, wide: 3.3 }, from, 0., 1.5));
             w.cue(Cue::MouthOpen(self.muzzle(), true));
         } else {
-            c.landing = Vec2::new((at.x + vel.x * 1.2).clamp(left + 1., right - 1.), at.y);
+            c.landing = Vec2::new(inside(at.x + vel.x * 1.2, 1.), at.y);
             c.throw = 1.35;
             self.wait = 3.2;
             let goal = c.landing;
@@ -1077,28 +1116,23 @@ impl Boiler {
 
     /// As paredes dos dois lados da pista, na altura `z`.
     fn lane(&self, w: &World, z: f32) -> (f32, f32) {
-        let free: Vec<f32> = (0..w.land.w)
-            .filter_map(|i| w.land.index(i, (z / CELL).floor() as i32))
-            .filter(|&i| w.land.cells[i].tile != Tile::Wall)
-            .map(|i| w.land.spot(i).x)
-            .collect();
-        match (free.first(), free.last()) {
-            (Some(a), Some(b)) => (a - CELL / 2., b + CELL / 2.),
-            _ => (self.at.x - 3., self.at.x + 3.),
-        }
+        let (x, row) = ((self.at.x / CELL) as i32, (z / CELL).floor() as i32);
+        let edge = |way: i32| {
+            (1..40)
+                .map(|k| x + k * way)
+                .find(|x| {
+                    let i = w.land.index(*x, row);
+                    i.is_none_or(|i| w.land.cells[i].tile == Tile::Wall)
+                })
+                .unwrap_or(x + 5 * way)
+        };
+        ((edge(-1) + 1) as f32 * CELL, edge(1) as f32 * CELL)
     }
 
     /// Nada na pista segura a Caldeira.
     fn trample(&self, w: &mut World) {
-        let row = |y: f32| (y / CELL).floor().clamp(0., w.land.h as f32) as usize;
-        let wide = w.land.w as usize;
-        let cells =
-            row(self.at.y - 3.) * wide..((row(self.at.y) + 1) * wide).min(w.land.cells.len());
-        for i in cells {
-            let z = w.land.spot(i).y;
-            if !(self.at.y - 3. ..self.at.y).contains(&z) {
-                continue;
-            }
+        let track = Rect::new(self.at.x - 9., self.at.y - 3., self.at.x + 9., self.at.y);
+        for i in w.land.within(w.land.area(track)) {
             match w.land.cells[i].tile {
                 Tile::Cracked => w.crumble(i),
                 Tile::Root => w.clear_root(i),

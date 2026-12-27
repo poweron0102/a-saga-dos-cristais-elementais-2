@@ -15,12 +15,16 @@ pub const FOV: f32 = 0.48;
 /// Na fuga a câmera fica mais baixa, para a Caldeira caber em pé.
 const CHASE_TILT: f32 = 0.5;
 
-pub fn turn(chase: bool) -> f32 {
-    if chase { PI - 0.12 } else { ANGLE }
+/// Segundos para a câmera dar a volta e olhar para trás, ou voltar.
+const SWING: f32 = 1.35;
+
+/// Giro da câmera, com `swing` de 0, o de sempre, a 1, o da fuga.
+pub fn turn(swing: f32) -> f32 {
+    ANGLE + (PI - 0.12 - ANGLE) * swing
 }
 /// Até onde vai a sombra do sol.
-pub fn shadows(chase: bool) -> f32 {
-    if chase { 74. } else { 62. }
+pub fn shadows(swing: f32) -> f32 {
+    62. + 12. * swing
 }
 
 /// Onde a câmera está agora, antes do tremor.
@@ -28,8 +32,9 @@ pub fn shadows(chase: bool) -> f32 {
 pub struct Rig {
     at: Vec3,
     height: f32,
-    tilt: f32,
     room: u32,
+    /// Quanto da volta já deu, em tempo.
+    swing: f32,
 }
 
 /// O que precisa caber: centro e altura do quadro, em blocos.
@@ -77,7 +82,7 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
             return (at * SCALE + Vec3::Y * 1.4, 16.5);
         }
         let y = w.ground(p, 0.).y;
-        return (Vec3::new(p.x, y, p.y) * SCALE, g.zoom.min(13.5));
+        return (Vec3::new(p.x, y, p.y) * SCALE, g.zoom().min(13.5));
     }
     let me = hero(if g.coop { RUDEUS } else { g.who });
     let mut points = vec![me];
@@ -118,45 +123,49 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
     }
     let height = (size.y * 0.76)
         .max(size.x / aspect.max(0.5))
-        .clamp(g.zoom, g.zoom + 9.);
+        .clamp(g.zoom(), g.zoom() + 9.);
     (Vec3::new(middle.x, y, middle.y), height)
 }
 
 pub fn follow(
     time: Res<Time>,
-    stage: Res<Stage>,
+    mut stage: ResMut<Stage>,
     settings: Res<Settings>,
     window: Option<Single<&Window>>,
     mut canvas: ResMut<Canvas>,
     mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>,
     mut rig: Local<Rig>,
 ) {
-    let g = stage.game();
+    let shared = stage.shared.clone();
+    let g = shared.lock().unwrap();
     let dt = time.delta_secs();
     let aspect = window.map_or(16. / 9., |w| w.width() / w.height().max(1.));
     let (goal, height) = frame(&stage, &g, aspect);
     let chase = g.world.fleeing;
-    let tilt = if chase { CHASE_TILT } else { TILT };
+    let back = if g.behind { 1. } else { 0. };
     if rig.room != g.serial || rig.height == 0. || rig.at.distance(goal) > 30. {
         *rig = Rig {
             at: goal,
             height,
-            tilt,
             room: g.serial,
+            swing: back,
         };
     }
     let ease = |rate: f32| 1. - (-rate * dt).exp();
     // Atrás do carro a câmera não pode ficar para trás.
+    rig.swing += (back - rig.swing).clamp(-dt / SWING, dt / SWING);
+    let swing = rig.swing * rig.swing * (3. - 2. * rig.swing);
+    let turning = rig.swing > 0. && rig.swing < 1.;
     let rate = match (chase, g.scene, g.world.boiler.is_some()) {
         (true, ..) => 12.,
+        _ if turning => 5.,
         (_, true, _) => 2.6,
         (_, _, true) => 3.6,
         _ => 6.,
     };
     rig.at = rig.at.lerp(goal, ease(rate));
     rig.height += (height - rig.height) * ease(2.4);
-    rig.tilt = tilt;
-    let look = yaw(stage.turn) * pitch(-rig.tilt);
+    let look = yaw(turn(swing)) * pitch(-(TILT + (CHASE_TILT - TILT) * swing));
     let back = look * Vec3::Z;
     let distance = rig.height * 0.5 / (FOV * 0.5).tan();
     let t = time.elapsed_secs();
@@ -177,4 +186,7 @@ pub fn follow(
     canvas.right = look * Vec3::X;
     canvas.up = look * Vec3::Y;
     canvas.toward = back;
+    let here = rig.at;
+    drop(g);
+    (stage.turn, stage.swing, stage.eye) = (turn(swing), swing, here);
 }

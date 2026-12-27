@@ -22,6 +22,11 @@ pub const CURB: f32 = CELL * 0.55;
 pub const DROP: f32 = CELL * 3.05;
 /// A água fica um pouco abaixo de quem pisa na travessia.
 pub const WATER: f32 = 0.08;
+/// Quanto a terra fofa leva para subir, em segundos.
+pub const HEAVE: f32 = 0.55;
+/// Quanto a pedra em pé leva para tombar, e quantos blocos ela mede.
+pub const TUMBLE: f32 = 1.1;
+pub const TALL: i32 = 8;
 /// Altura de onde saem magia e linha de visão.
 pub const EYE: f32 = 0.7;
 /// Até onde o mundo anda em volta da dupla, em passos para cada lado. Qualquer sala
@@ -46,6 +51,40 @@ pub enum Tile {
     Hatch,
     /// Porta de bobina: pede raio, que ninguém tem ainda.
     Coil,
+    /// Parede de moinho. Vento faz as pás girarem.
+    Vane,
+    /// Desabamento, que não se tira do caminho.
+    Rubble,
+    /// Terra fofa. Anda-se nela, e Terra a ergue até onde o chão já foi.
+    Loose,
+    /// Pé rachado de uma pedra alta e inclinada. Quebrou, ela tomba.
+    Leaning,
+}
+
+impl Tile {
+    /// Rocha que quebra com explosão, martelo ou serra.
+    pub fn brittle(self) -> bool {
+        matches!(self, Self::Cracked | Self::Leaning)
+    }
+}
+
+/// Terra fofa: de onde sai, até onde sobe e com quem sobe junto.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Soil {
+    pub low: f32,
+    pub goal: f32,
+    pub patch: u16,
+    /// Quando começa a subir.
+    pub since: Option<f32>,
+}
+
+/// Uma pedra alta em pé na beira de um vão.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lean {
+    pub base: Area,
+    /// Onde ela fica deitada.
+    pub lie: Area,
+    pub since: Option<f32>,
 }
 
 /// O que atravessa o rio.
@@ -105,6 +144,7 @@ pub struct Cell {
     pub puddle: Option<(Effect, f32)>,
     /// Quanto ainda aguenta de pancada.
     pub wear: Option<f32>,
+    pub soil: Option<Soil>,
 }
 
 impl Cell {
@@ -120,6 +160,7 @@ impl Cell {
             frost: 0.,
             puddle: None,
             wear: None,
+            soil: None,
         }
     }
 
@@ -128,6 +169,7 @@ impl Cell {
         self.fire > 0.
             || self.frost > 0.
             || self.puddle.is_some()
+            || self.tile == Tile::Loose && self.soil.is_some_and(|s| s.since.is_some())
             || self
                 .over
                 .is_some_and(|o| o.left.is_finite() || o.strain > 0.)
@@ -135,13 +177,17 @@ impl Cell {
 
     pub fn solid(&self) -> bool {
         use Tile::*;
-        matches!(self.tile, Wall | Root | Cracked | Gate | Hatch | Coil)
+        matches!(
+            self.tile,
+            Wall | Root | Cracked | Gate | Hatch | Coil | Vane | Rubble | Leaning
+        )
     }
 
     /// Até onde a casa tapa a visão e o tiro.
     pub fn barrier(&self) -> f32 {
         match self.tile {
             Tile::Wall => self.top,
+            Tile::Leaning => self.top + TALL as f32 * CELL,
             _ if self.solid() => self.top + 1.2,
             Tile::Void => f32::NEG_INFINITY,
             _ => self.top,
@@ -160,6 +206,12 @@ pub struct Land {
     pub version: u32,
     /// Quando a placa baixou a ponte levadiça, e a primeira fileira dela.
     pub lowered: Option<(f32, i32)>,
+    /// Quando o vento fez o moinho girar.
+    pub spun: Option<f32>,
+    /// Pedras em pé que ainda podem tombar, e as que já tombaram.
+    pub leans: Vec<Lean>,
+    /// Casas de terra que subiram neste passo.
+    pub grown: Vec<usize>,
     pub time: f32,
     /// Casas com fogo, gelo, poça ou travessia que passa, em ordem. Só elas
     /// envelhecem, para o tamanho do mapa não pesar em cada passo.
@@ -180,6 +232,9 @@ impl Area {
     fn len(&self) -> usize {
         (self.size.x * self.size.y) as usize
     }
+    pub fn holds(&self, x: i32, y: i32) -> bool {
+        self.slot(x, y).is_some()
+    }
     fn slot(&self, x: i32, y: i32) -> Option<usize> {
         let (x, y) = (x - self.low.x, y - self.low.y);
         (x >= 0 && y >= 0 && x < self.size.x && y < self.size.y)
@@ -188,7 +243,7 @@ impl Area {
 }
 
 /// Longe demais, ou sem caminho.
-const FAR: f32 = 1e4;
+pub(super) const FAR: f32 = 1e4;
 
 /// Distância em blocos até a fonte mais perto, medida dentro de uma área.
 #[derive(Clone, Debug, Default)]
@@ -198,7 +253,7 @@ pub struct Field {
 }
 
 impl Field {
-    fn get(&self, x: i32, y: i32, storey: usize) -> f32 {
+    pub(super) fn get(&self, x: i32, y: i32, storey: usize) -> f32 {
         self.area
             .slot(x, y)
             .map_or(FAR, |k| self.d[k + storey * self.area.len()])
@@ -326,8 +381,19 @@ impl Land {
     pub fn changed(&mut self) {
         self.version += 1;
     }
-    pub fn count(&self, tile: Tile) -> usize {
-        self.cells.iter().filter(|c| c.tile == tile).count()
+    /// As casas de um pedaço do mapa.
+    pub fn within(&self, area: Area) -> impl Iterator<Item = usize> + use<> {
+        let (low, high) = (
+            area.low.max(IVec2::ZERO),
+            (area.low + area.size).min(IVec2::new(self.w, self.h)),
+        );
+        let w = self.w;
+        (low.y..high.y).flat_map(move |y| (low.x..high.x).map(move |x| (y * w + x) as usize))
+    }
+    pub fn count(&self, area: Area, tile: Tile) -> usize {
+        self.within(area)
+            .filter(|&i| self.cells[i].tile == tile)
+            .count()
     }
 
     pub fn solid(&self, i: usize) -> bool {
@@ -339,7 +405,7 @@ impl Land {
         let c = &self.cells[i];
         !c.solid()
             && match c.tile {
-                Tile::Floor | Tile::Plate => true,
+                Tile::Floor | Tile::Plate | Tile::Loose => true,
                 Tile::Span => self
                     .lowered
                     .is_some_and(|(t, end)| self.time - t > (end - i as i32 / self.w) as f32 * 0.1),
@@ -349,7 +415,8 @@ impl Land {
 
     /// Segura um corpo caído. Raiz e placa também seguram.
     pub fn firm(&self, i: usize) -> bool {
-        matches!(self.cells[i].tile, Tile::Floor | Tile::Plate | Tile::Root)
+        use Tile::*;
+        matches!(self.cells[i].tile, Floor | Plate | Root | Loose)
             || self.cells[i].over.is_some()
             || self.cells[i].tile == Tile::Span && self.walkable(i)
     }
@@ -425,7 +492,6 @@ impl Land {
     }
 
     /// O mapa inteiro.
-    #[cfg(test)]
     pub fn whole(&self) -> Area {
         Area {
             low: IVec2::ZERO,
@@ -686,6 +752,65 @@ impl Land {
         self.cells[i].puddle = Some((e, lasts));
         self.wake(i);
     }
+    /// Tudo o que sobe junto com a casa `i`, e a distância de cada uma até ela.
+    pub fn patch(&self, i: usize) -> Vec<(usize, f32)> {
+        let same = |k: usize| {
+            let c = &self.cells[k];
+            c.soil.filter(|_| c.tile == Tile::Loose).map(|s| s.patch)
+        };
+        let Some(id) = same(i) else { return vec![] };
+        let (mut found, mut next) = (vec![i], 0);
+        while next < found.len() {
+            let (a, b) = self.column(found[next]);
+            next += 1;
+            for (x, y) in FOUR {
+                if let Some(k) = self.index(a + x, b + y)
+                    && same(k) == Some(id)
+                    && !found.contains(&k)
+                {
+                    found.push(k);
+                }
+            }
+        }
+        let from = self.spot(i);
+        found
+            .into_iter()
+            .map(|k| (k, self.spot(k).distance(from)))
+            .collect()
+    }
+    /// A terra fofa desta casa começa a subir daqui a `wait` segundos.
+    pub fn heave(&mut self, i: usize, wait: f32) {
+        let now = self.time;
+        if let Some(s) = &mut self.cells[i].soil {
+            s.since = Some(now + wait);
+            self.wake(i);
+        }
+    }
+    /// A terra fofa desta casa já está no alto.
+    pub fn risen(&mut self, i: usize) {
+        let c = &mut self.cells[i];
+        if let Some(s) = &mut c.soil {
+            s.since.get_or_insert(-9.);
+            (c.top, c.tile) = (s.goal, Tile::Floor);
+        }
+    }
+    /// A pedra `k` está deitada: vira passarela, um bloco acima do chão. Devolve as
+    /// casas em que ela caiu.
+    pub fn lay_down(&mut self, k: usize) -> Vec<usize> {
+        let Lean { base, lie, .. } = self.leans[k];
+        let mut level = 0.;
+        for i in self.within(base) {
+            level = self.cells[i].top;
+            self.cells[i].tile = Tile::Floor;
+        }
+        let under: Vec<usize> = self.within(lie).collect();
+        for &i in &under {
+            (self.cells[i].tile, self.cells[i].top) = (Tile::Floor, level + CELL);
+        }
+        self.leans[k].since.get_or_insert(-9.);
+        self.changed();
+        under
+    }
     pub fn burning(&self) -> bool {
         self.live.iter().any(|&i| self.cells[i].fire > 0.)
     }
@@ -719,6 +844,7 @@ impl Land {
             }
         }
         let (mut lit, mut gone) = (vec![], vec![]);
+        self.grown.clear();
         let mut live = std::mem::take(&mut self.live);
         for &i in &live {
             let c = &mut self.cells[i];
@@ -751,6 +877,17 @@ impl Land {
             }
             let c = &mut self.cells[i];
             c.frost = (c.frost - dt).max(0.);
+            if let Some(s) = c.soil.filter(|_| c.tile == Tile::Loose)
+                && let Some(since) = s.since.filter(|t| self.time >= *t)
+            {
+                let k = ((self.time - since) / HEAVE).min(1.);
+                c.top = s.low + (s.goal - s.low) * k * k * (3. - 2. * k);
+                if k >= 1. {
+                    (c.top, c.tile) = (s.goal, Tile::Floor);
+                }
+                self.grown.push(i);
+                self.version += 1;
+            }
         }
         live.retain(|&i| self.cells[i].restless());
         self.live = live;

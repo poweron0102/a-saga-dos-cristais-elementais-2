@@ -34,3 +34,7 @@ Rode `olhar` no GLB e abra `fotos.png`, `corte_rosto.png` e as fotos das mãos. 
 | Linhas `SOBRA` | Nenhuma | Lascas e bicos: anote o ponto, saem na etapa 6 |
 
 Vista aproximada: acrescente em `"vistas"` no `pecas.json` e rode de novo. Mão esquerda dele, por exemplo: `"mao": [0, 0, 0.24, 0.34, 0.2]`.
+
+## Personagem na versão 3.1
+
+Testado na Íris em 26/12/2026: a aparência é ótima, mas vem num bloco só, com 974 mil triângulos. Cabelo comprido gruda no corpo, a saia é maciça e não há perna dentro dela. Dá para consertar sem crédito: `prototipos/tripo/iris/ferramentas/` separa cabeça e corpo, espelha o lado limpo, abre a saia, faz pernas e pescoço e reduz para 18 mil. As medidas e as sementes são dela; em outro personagem, meça de novo.

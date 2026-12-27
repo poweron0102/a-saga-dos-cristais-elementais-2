@@ -7,6 +7,7 @@
 pub mod boiler;
 mod cast;
 mod foe;
+pub mod hammer;
 mod hero;
 pub mod land;
 pub mod machine;
@@ -193,10 +194,14 @@ pub enum Cue {
     Creak(Vec3),
     Collapse(Vec3),
     Crumble(Vec3),
+    /// A terra fofa sobe.
+    Heave(Vec3),
     Cut(Vec3),
     // Terreno e quedas
     Plate(Vec3),
-    Gate(char, Vec3),
+    Gate(Vec3),
+    /// O moinho pegou vento.
+    Mill(Vec3),
     Splash(Vec3),
     Abyss(Vec3),
     Back(Vec3),
@@ -239,6 +244,10 @@ pub enum Cue {
     Heal(usize, Vec3),
     Dodge(Vec3),
     Whoosh(Vec3),
+    /// Golpe do martelo que acertou: qual dos três, e se pegou em alguém.
+    Blow(Vec3, usize, bool),
+    /// O escudo devolveu um ataque, para este lado.
+    Parry(Vec3, Vec2),
     Picked(u32, Vec3),
     // Máquinas
     Summon(u32),
@@ -394,6 +403,7 @@ pub struct World {
     pub calm: f32,
     /// Na fuga ninguém desce do carro e a Caldeira corre atrás.
     pub fleeing: bool,
+    /// Durante as cenas: nem a dupla nem as máquinas se machucam.
     pub immortal: bool,
     /// Enquanto vale, só magia pedida pelo jogador acende raiz.
     pub keep_roots: bool,
@@ -546,13 +556,11 @@ impl World {
     }
 
     // ---------- terreno ----------
-    pub fn open(&mut self, letter: char) {
-        let tile = match letter {
-            'G' => Tile::Gate,
-            'H' => Tile::Hatch,
-            _ => return,
-        };
-        let cells: Vec<usize> = (0..self.land.cells.len())
+    /// Abre os portões de um tipo num pedaço do mapa.
+    pub fn open(&mut self, tile: Tile, area: Area) {
+        let cells: Vec<usize> = self
+            .land
+            .within(area)
             .filter(|&i| self.land.cells[i].tile == tile)
             .collect();
         let Some(&first) = cells.first() else {
@@ -565,7 +573,14 @@ impl World {
         self.land.changed();
         let middle = (self.land.spot(first) + self.land.spot(last)) / 2.;
         let at = self.ground(middle, 0.);
-        self.cue(Cue::Gate(letter, at));
+        self.cue(Cue::Gate(at));
+    }
+    /// Fecha a passagem com um portão ou um desabamento.
+    pub fn shut(&mut self, tile: Tile, area: Area) {
+        for i in self.land.within(area) {
+            self.land.cells[i].tile = tile;
+        }
+        self.land.changed();
     }
 
     fn cell_at(&self, i: usize, up: f32) -> Vec3 {
@@ -614,6 +629,92 @@ impl World {
         self.land.changed();
     }
 
+    /// Terra fofa sobe, com tudo o que é do mesmo trecho.
+    pub fn heave(&mut self, i: usize) {
+        if self.land.cells[i].soil.is_none_or(|s| s.since.is_some()) {
+            return;
+        }
+        for (k, d) in self.land.patch(i) {
+            let wait = d * 0.09;
+            self.land.heave(k, wait);
+            self.after(wait, move |w| {
+                let at = w.cell_at(k, 0.);
+                w.cue(Cue::Heave(at));
+            });
+        }
+    }
+
+    /// Quebra o pé da pedra alta, e ela tomba sobre o vão.
+    pub fn topple(&mut self, i: usize) {
+        let (x, y) = self.land.column(i);
+        let now = self.land.time;
+        let Some(k) =
+            (self.land.leans.iter()).position(|l| l.since.is_none() && l.base.holds(x, y))
+        else {
+            return;
+        };
+        self.land.leans[k].since = Some(now);
+        for i in self.land.within(self.land.leans[k].base) {
+            let at = self.cell_at(i, 0.3);
+            self.cue(Cue::Crumble(at));
+        }
+        self.after(land::TUMBLE, move |w| {
+            let under = w.land.lay_down(k);
+            let at = w.land.spot(under[under.len() / 2]);
+            let smash = Smash {
+                damage: 20.,
+                wreck: 20.,
+                push: 5.,
+                at,
+                spare: false,
+            };
+            let Lean { lie, .. } = w.land.leans[k];
+            let spot = lie.low.as_vec2() * CELL;
+            let shade = Rect::from_corners(spot, spot + lie.size.as_vec2() * CELL);
+            w.smash(|p| shade.contains(p), smash);
+            w.carry(&under);
+            // O baque é na ponta que bate do lado de cá.
+            let tip = Vec2::new(shade.max.x - CELL, shade.center().y);
+            w.cue(Cue::Stomp(
+                Vec3::new(tip.x, w.land.floor(tip, 99.), tip.y),
+                1.6,
+            ));
+        });
+    }
+
+    /// O chão destas casas subiu: quem estava nelas sobe junto.
+    fn carry(&mut self, cells: &[usize]) {
+        let land = &self.land;
+        let floor = |p: Vec2| {
+            land.find(p)
+                .filter(|i| cells.contains(i))
+                .map(|i| land.cells[i].top)
+        };
+        let lift = |ground: &mut f32, y: &mut f32, top: f32| {
+            (*ground, *y) = (top, (*ground + *y - top).max(0.));
+        };
+        for h in &mut self.heroes {
+            if let Some(top) = floor(h.at).filter(|_| h.ride.is_none() && h.sinking <= 0.) {
+                lift(&mut h.ground, &mut h.y, top);
+            }
+        }
+        for f in &mut self.foes {
+            if let Some(top) = floor(f.at) {
+                lift(&mut f.ground, &mut f.y, top);
+            }
+        }
+        for m in &mut self.machines {
+            if let Some(top) = floor(m.at) {
+                lift(&mut m.ground, &mut m.y, top);
+            }
+        }
+        for it in &mut self.items {
+            if let Some(top) = floor(it.at) {
+                it.y = it.y.max(top);
+            }
+        }
+    }
+
     /// Pancada em rocha rachada ou raiz seca. `hard` é a vida da casa.
     pub(super) fn chip(&mut self, i: usize, damage: f32, hard: f32) {
         let c = &mut self.land.cells[i];
@@ -624,6 +725,7 @@ impl World {
         }
         match c.tile {
             Tile::Cracked => self.crumble(i),
+            Tile::Leaning => self.topple(i),
             Tile::Root => self.clear_root(i),
             _ => {}
         }
@@ -750,6 +852,7 @@ impl World {
         for i in self.around(at.xz(), r + 0.2) {
             match self.land.cells[i].tile {
                 Tile::Cracked => self.crumble(i),
+                Tile::Leaning => self.topple(i),
                 Tile::Root if self.land.cells[i].fire == 0. => self.light(i),
                 _ => {}
             }
@@ -890,6 +993,10 @@ impl World {
 
     fn react(&mut self, dt: f32) {
         let (spread, gone) = self.land.age(dt);
+        if !self.land.grown.is_empty() {
+            let grown = std::mem::take(&mut self.land.grown);
+            self.carry(&grown);
+        }
         for i in spread {
             self.light(i);
         }
@@ -918,6 +1025,14 @@ impl World {
         self.land.changed();
         let at = self.cell_at(i, 0.);
         self.cue(Cue::Plate(at));
+    }
+
+    /// Não há caminho a pé dali até a dupla nem até as máquinas dela.
+    pub fn cut_off(&self, p: Vec2) -> bool {
+        self.land.find(p).is_none_or(|i| {
+            let (x, y) = self.land.column(i);
+            (0..2).all(|storey| self.prey.get(x, y, storey) >= land::FAR)
+        })
     }
 
     /// Refaz os mapas de caminho quatro vezes por segundo.

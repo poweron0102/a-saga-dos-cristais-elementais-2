@@ -15,6 +15,8 @@ struct Mood {
     earth: vec4<f32>,
     sun: vec4<f32>,
     abyss: vec4<f32>,
+    // Altura do chão, de onde a névoa do abismo começa a descer.
+    level: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> mood: Mood;

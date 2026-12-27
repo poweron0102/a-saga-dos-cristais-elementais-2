@@ -1,14 +1,14 @@
 //! Uma partida do prólogo: o mundo das regras, o que a dupla tem, a conversa, as
-//! lutas marcadas pelo roteiro e a troca de salas. A tela só lê daqui.
+//! lutas marcadas pelo roteiro e a passagem de uma área para a outra. O mapa é um só,
+//! e só se refaz quando se continua uma partida salva. A tela só lê daqui.
 use super::{
     companion::Mind,
     kit::{Good, Kit},
-    rooms::{self, Prop, Room},
-    sculpt::MARGIN,
+    rooms::{self, Prop},
+    sculpt::{Marks, Room, Scape},
 };
 use crate::game::rules::{
-    Arrival, Cue, Kind, MINE, Phase, RUDEUS, TICK, Who, World, angle_of,
-    land::CELL,
+    Arrival, Cue, Foe, Kind, MINE, Phase, RUDEUS, TICK, Who, World, angle_of,
     machine::Command,
     parts::{Part, Plan},
     spell::{Circle, Spell},
@@ -108,17 +108,17 @@ pub struct Loot {
     pub item: u32,
     pub goods: Vec<(Good, u32)>,
     pub secret: Option<&'static str>,
+    /// Área em que a coisa está.
+    pub area: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
-    /// Vai para a sala.
-    Enter(usize),
     /// Recomeça a luta de onde a dupla caiu.
     Respawn,
     /// Volta ao último ponto da fuga.
     Rewind,
-    /// Recomeça a sala com o que a dupla tinha ao entrar nela.
+    /// Recomeça a área com o que a dupla tinha ao entrar nela.
     Restart,
     End,
 }
@@ -155,6 +155,8 @@ pub struct Fight {
     pub waves: Vec<Vec<(Kind, usize)>>,
     pub posts: Vec<Vec2>,
     pub at: usize,
+    /// Há quantos segundos alguém da onda está sem caminho até a dupla.
+    astray: f32,
 }
 
 /// O fantasma da máquina, enquanto o número está apertado.
@@ -170,15 +172,17 @@ pub struct Ghost {
 pub struct Game {
     pub world: World,
     pub kit: Kit,
-    /// O que a dupla tinha ao entrar na sala.
+    /// O que a dupla tinha ao entrar na área.
     entry: Kit,
+    /// A área em que a dupla está.
     pub room: usize,
-    pub theme: rooms::Theme,
-    pub scape: Vec<super::sculpt::Scape>,
+    pub scape: Vec<Scape>,
     pub props: Vec<Prop>,
-    pub zoom: f32,
-    /// Muda a cada sala nova, para a tela refazer o cenário.
+    marks: Vec<Marks>,
+    /// Muda a cada mapa refeito, para a tela refazer o cenário.
     pub serial: u32,
+    /// Áreas em que a dupla acabou de entrar andando, à espera do roteiro delas.
+    arrived: Vec<usize>,
     pub spells: [Arc<Spell>; 4],
     /// Os círculos já lidos em `spells`.
     known: [Circle; 4],
@@ -206,6 +210,10 @@ pub struct Game {
     /// Barras pretas e comandos parados.
     pub scene: bool,
     pub focus: Option<Vec2>,
+    /// A câmera olha para trás, como na fuga.
+    pub behind: bool,
+    /// Durante uma cena, para onde o carro anda sozinho.
+    pub haul: Option<Vec2>,
     pub title: Option<(String, String, bool)>,
     pub titles: u32,
     pub hint: Option<(Hint, f32)>,
@@ -221,16 +229,13 @@ pub struct Game {
     /// Onde a dupla volta se cair.
     pub back: Option<Vec2>,
     start: Vec2,
-    pub door_open: bool,
-    /// Sem isto, sai quem chegar à porta. Com isto, só com os dois no carro.
-    pub together: bool,
     pub curtain: Option<Curtain>,
     lost: f32,
     /// A tela deve ensinar a chamar máquina.
     pub teach_summon: bool,
     pub fresh_part: bool,
     pub fresh_rune: bool,
-    /// Os dois já podem sair: a sala é a última.
+    /// Os dois já podem sair: acabou o prólogo.
     pub last_room: bool,
     pub ended: bool,
     pub rewind: bool,
@@ -243,21 +248,19 @@ pub struct Game {
 
 impl Game {
     pub fn new(kit: Kit, coop: bool) -> Self {
-        let room = kit.room;
         let spells = kit.spells();
-        let r = rooms::room(room);
-        let world = World::new(r.land.clone(), kit.level.rigor());
+        let (world, room) = found(&kit);
         let mut g = Self {
             world,
             known: kit.circles.clone(),
             entry: kit.clone(),
+            room: kit.room,
             kit,
-            room,
-            theme: r.theme,
             scape: vec![],
             props: vec![],
-            zoom: r.zoom,
+            marks: vec![],
             serial: 0,
+            arrived: vec![],
             spells,
             who: RUDEUS,
             coop,
@@ -278,6 +281,8 @@ impl Game {
             mark: None,
             scene: false,
             focus: None,
+            behind: false,
+            haul: None,
             title: None,
             titles: 0,
             hint: None,
@@ -292,8 +297,6 @@ impl Game {
             last_wave: false,
             back: None,
             start: Vec2::ZERO,
-            door_open: false,
-            together: false,
             curtain: None,
             lost: 0.,
             teach_summon: false,
@@ -306,63 +309,108 @@ impl Game {
             shake: 0.,
             freeze: 0.,
         };
-        g.furnish(r);
+        g.furnish(room);
         g
     }
 
     fn furnish(&mut self, r: Room) {
-        self.theme = r.theme;
         self.scape = r.scape;
         self.props = r.props;
-        self.zoom = r.zoom;
-        self.world.fleeing = r.chase;
+        self.marks = r.marks;
         self.start = (self.world.heroes[0].at + self.world.heroes[1].at) / 2.;
         self.serial += 1;
-        if !r.chase {
-            self.show_title(r.over, r.name, false);
+        self.announce();
+    }
+
+    fn announce(&mut self) {
+        if self.room != rooms::CHASE
+            && let Some(a) = rooms::AREAS.get(self.room)
+        {
+            self.show_title(a.over, a.name, false);
         }
     }
 
-    pub fn enter(&mut self, n: usize) {
-        let r = rooms::room(n);
-        let hp = [0, 1].map(|i| self.world.heroes[i].max);
-        self.world = World::new(r.land.clone(), self.kit.level.rigor());
-        for (h, hp) in self.world.heroes.iter_mut().zip(hp) {
-            (h.max, h.hp) = (hp, hp);
-        }
-        self.room = n;
-        self.kit.room = n;
-        self.fresh.clear();
-        self.lines.clear();
-        self.guards.clear();
-        self.loot.clear();
-        self.found.clear();
-        self.line = None;
+    /// Esquece o que é só do momento: roteiro da área passada, avisos e esperas.
+    fn settle(&mut self) {
         self.mark = None;
         self.scene = false;
         self.focus = None;
+        self.haul = None;
         self.hint = None;
-        self.fight = None;
         self.last_wave = false;
         self.back = None;
-        self.door_open = false;
-        self.together = false;
+        self.guards.clear();
         self.teach_summon = false;
         self.last_room = false;
         self.rewind = false;
+    }
+
+    /// Refaz o mapa e põe a dupla no começo da área em que ela estava.
+    fn rebuild(&mut self) {
+        let hp = [0, 1].map(|i| self.world.heroes[i].max);
+        let (world, room) = found(&self.kit);
+        self.world = world;
+        for (h, hp) in self.world.heroes.iter_mut().zip(hp) {
+            (h.max, h.hp) = (hp, hp);
+        }
+        self.settle();
+        self.behind = false;
+        self.fresh.clear();
+        self.arrived.clear();
+        self.lines.clear();
+        self.loot.clear();
+        self.found.clear();
+        self.line = None;
+        self.fight = None;
         self.ghost = None;
         self.waits = [0.; 4];
         self.cast_wait = 0.;
         self.mind = Mind::default();
-        if r.chase {
-            self.who = RUDEUS;
-        }
-        self.furnish(r);
-        self.entry = self.kit.clone();
-        self.save();
+        self.furnish(room);
     }
 
-    /// O que vale guardar no meio da sala: ela recomeça do início, então o que se
+    /// A dupla entrou andando na área `n`. Nada some e nada se refaz: só o roteiro,
+    /// o título e o ponto de volta passam a ser os de lá.
+    pub fn arrive(&mut self, n: usize) {
+        self.room = n;
+        self.kit.room = n;
+        self.settle();
+        self.fight = None;
+        self.start = (self.spot('r') + self.spot('m')) / 2.;
+        // Quem ficou acordado lá para trás desiste.
+        let us = self.world.heroes[self.who].at;
+        self.world
+            .foes
+            .retain(|f| !f.fights() || f.at.distance(us) < 24.);
+        self.entry = self.kit.clone();
+        self.save();
+        self.announce();
+        self.arrived.push(n);
+    }
+
+    /// Primeira marca com esta letra na área em que a dupla está.
+    pub fn spot(&self, c: char) -> Vec2 {
+        self.spots(self.room, c)
+            .first()
+            .copied()
+            .unwrap_or_default()
+    }
+    pub fn spots(&self, area: usize, c: char) -> &[Vec2] {
+        // O mapa de benchmark é uma área só.
+        let area = if self.room == rooms::BENCH_ROOM {
+            0
+        } else {
+            area
+        };
+        let marks = self.marks.get(area).and_then(|m| m.get(&c));
+        marks.map_or(&[], Vec::as_slice)
+    }
+    /// Altura do enquadramento, em blocos.
+    pub fn zoom(&self) -> f32 {
+        rooms::AREAS.get(self.room).map_or(17., |a| a.zoom)
+    }
+
+    /// O que vale guardar no meio da área: ela recomeça do início, então o que se
     /// achou nela fica para trás. Projetos e magias ficam, se as peças de antes dão.
     pub fn memory(&self) -> Kit {
         let old = &self.entry;
@@ -393,7 +441,9 @@ impl Game {
         for h in &mut self.world.heroes {
             h.hp = h.max;
         }
-        self.enter(self.room);
+        self.rebuild();
+        self.entry = self.kit.clone();
+        self.save();
     }
     pub fn set_level(&mut self, level: super::kit::Level) {
         self.kit.level = level;
@@ -545,6 +595,7 @@ impl Game {
     /// Coisa solta no chão ou baú. Devolve o item, para o roteiro esperar por ele.
     pub fn place(
         &mut self,
+        area: usize,
         at: Vec2,
         chest: bool,
         goods: &[(Good, u32)],
@@ -556,6 +607,7 @@ impl Game {
             item,
             goods: goods.to_vec(),
             secret,
+            area,
         });
         item
     }
@@ -564,8 +616,13 @@ impl Game {
             return;
         };
         let loot = self.loot.remove(k);
+        // Segredo de uma área já vencida não se perde ao recomeçar a de agora.
+        let kept = loot.area != self.room;
         for (g, n) in loot.goods {
             self.kit.gain(g, n);
+            if kept {
+                self.entry.gain(g, n);
+            }
             self.found.push((g, n, 3.6));
             match g {
                 Good::Part(_) => self.fresh_part = true,
@@ -577,6 +634,10 @@ impl Game {
         if let Some(s) = loot.secret {
             self.kit.secrets.insert(s.into());
             self.sound("janela", 0.45);
+            if kept {
+                self.entry.secrets.insert(s.into());
+                self.save();
+            }
         }
     }
 
@@ -693,7 +754,7 @@ impl Game {
         }
         if let Some(mut b) = self.world.boiler.take() {
             if !b.over {
-                let at = self.world.land.mark('C');
+                let at = self.spot('C');
                 b.reset(&mut self.world, at);
             }
             self.world.boiler = Some(b);
@@ -705,7 +766,10 @@ impl Game {
         let Some(mut f) = self.fight.take() else {
             return true;
         };
-        let n = self.world.living() + self.world.arrivals.len();
+        self.regroup(&mut f);
+        // Quem ficou longe não segura a luta.
+        let near = self.world.around_us().filter(|f| f.fights()).count();
+        let n = near + self.world.arrivals.len();
         if f.at + 1 < f.waves.len() {
             if n <= 2 {
                 f.at += 1;
@@ -722,6 +786,38 @@ impl Game {
         self.last_wave = false;
         self.won();
         true
+    }
+
+    /// Quem foi arremessado para trás de um portão ou para cima de um muro não volta
+    /// nem é alcançado, e a luta não acabaria: entra de novo por onde a onda entrou.
+    /// Se dali também não há caminho, a separação é da sala, como o rio do canal.
+    fn regroup(&mut self, f: &mut Fight) {
+        let w = &self.world;
+        let stray =
+            |x: &&Foe| x.fights() && x.squad.is_none() && x.limb.is_none() && w.cut_off(x.at);
+        let lost: Vec<_> = w
+            .around_us()
+            .filter(stray)
+            .map(|x| (x.id, x.kind))
+            .collect();
+        let doors: Vec<Vec2> = f.posts.iter().copied().filter(|p| !w.cut_off(*p)).collect();
+        if lost.is_empty() || doors.is_empty() {
+            f.astray = 0.;
+            return;
+        }
+        f.astray += TICK;
+        if f.astray < 8. {
+            return;
+        }
+        f.astray = 0.;
+        for (n, (id, kind)) in lost.into_iter().enumerate() {
+            self.world.foes.retain(|x| x.id != id);
+            self.world.arrivals.push(Arrival {
+                t: n as f32 * 0.06,
+                kind,
+                at: doors[n % doors.len()],
+            });
+        }
     }
 
     // ---------- a dupla ----------
@@ -902,7 +998,7 @@ impl Game {
                 h.walk = Vec2::ZERO;
                 h.guard = false;
             }
-            self.drive(Vec2::ZERO);
+            self.drive(self.haul.unwrap_or(Vec2::ZERO));
             return;
         }
         if o.swap {
@@ -922,7 +1018,7 @@ impl Game {
             }
             if let Some(a) = o.aim[i].filter(|_| held(i) || i == MINE && mine_too) {
                 let to = a.xz() - h.at;
-                if to.length() > 0.3 && !(i == RUDEUS && h.ride.is_some()) {
+                if to.length() > 0.3 && h.parry <= 0. && !(i == RUDEUS && h.ride.is_some()) {
                     h.dir = to.normalize();
                 }
             }
@@ -938,8 +1034,12 @@ impl Game {
         }
         if held(RUDEUS) {
             let h = &mut self.world.heroes[RUDEUS];
-            h.guard =
-                o.guard && self.ghost.is_none() && h.dash <= 0. && h.able() && h.ride.is_none();
+            h.guard = o.guard
+                && self.ghost.is_none()
+                && h.dash <= 0.
+                && h.parry <= 0.
+                && h.able()
+                && h.ride.is_none();
             if o.hammer && !o.guard && self.ghost.is_none() {
                 self.world.hammer(RUDEUS);
             }
@@ -1062,7 +1162,6 @@ impl Game {
         }
         (c.done, c.t) = (true, 0.);
         match c.turn {
-            Turn::Enter(n) => self.enter(n),
             Turn::Respawn => self.respawn(),
             Turn::Rewind => self.rewind = true,
             Turn::Restart => self.restart(),
@@ -1095,6 +1194,7 @@ impl Game {
                 Cue::Picked(item, _) => self.take(*item),
                 Cue::Boom { r, .. } => self.shake = self.shake.max((r * 0.22).min(0.8)),
                 Cue::Stomp(_, r) => self.shake = self.shake.max((r * 0.3).min(0.7)),
+                Cue::Heave(_) => self.shake = self.shake.max(0.16),
                 Cue::HeroHurt(..) => self.shake = self.shake.max(0.35),
                 Cue::BossDown(_) => self.shake = 1.,
                 Cue::PartLost(..) => {
@@ -1125,14 +1225,14 @@ impl Game {
         {
             self.fell();
         }
-        let leads = self.room != rooms::BENCH_ROOM;
-        if leads && self.curtain.is_none() && !self.world.fleeing && self.at_door() {
-            let next = if self.last_room {
-                Turn::End
-            } else {
-                Turn::Enter(self.room + 1)
-            };
-            self.draw(next, if self.last_room { 0.8 } else { 0.45 });
+        let us = self.leader();
+        // Na fuga e na porta do fim, quem diz a hora de passar é o roteiro.
+        let next = self.room + 1;
+        if next < rooms::CHASE && us.y < rooms::doorstep(next) {
+            self.arrive(next);
+        }
+        if self.last_room && self.at_door(us) {
+            self.draw(Turn::End, 0.8);
         }
         if self.world.boiler.is_none() && !self.world.fleeing {
             self.music = Some(if self.world.fighting() {
@@ -1143,24 +1243,20 @@ impl Game {
         }
     }
 
-    /// Meio do arco de saída, em passos.
-    pub fn door(&self) -> Vec2 {
-        let x = self.props.iter().find_map(|p| match p {
-            Prop::Arch(x, _) => Some(*x),
-            _ => None,
-        });
-        (Vec2::new(x.unwrap_or(0.), 1.) + MARGIN as f32) * CELL
+    /// Onde está quem o jogador controla.
+    fn leader(&self) -> Vec2 {
+        self.world.heroes[if self.coop { RUDEUS } else { self.who }].at
     }
 
-    fn at_door(&self) -> bool {
-        let i = if self.coop { RUDEUS } else { self.who };
-        let h = &self.world.heroes[i];
-        let ride = h.ride.and_then(|id| self.world.machine(id));
-        let (at, r) = ride.map_or((h.at, 0.), |m| (m.at, m.radius * 0.7));
+    /// A saída da área, em passos.
+    pub fn door(&self) -> Vec2 {
+        rooms::exit(self.room)
+    }
+
+    fn at_door(&self, us: Vec2) -> bool {
         let door = self.door();
-        let there = at.y < door.y + CELL + r && (at.x - door.x).abs() < 4. * CELL + r;
-        let both = self.rider_casts();
-        there && h.sinking <= 0. && (!self.together || both)
+        let able = self.world.heroes.iter().any(|h| h.sinking <= 0.);
+        able && us.y < door.y + 1. && (us.x - door.x).abs() < 3.4
     }
 
     /// Projeto que tem os dois bancos e rodas, para a fuga.
@@ -1173,6 +1269,29 @@ impl Game {
             .unwrap_or(0);
         (slot, self.kit.plans[slot].clone())
     }
+}
+
+/// O mundo com o mapa inteiro, e a dupla no começo da área em que parou.
+fn found(kit: &Kit) -> (World, Room) {
+    let mut room = if kit.room == rooms::BENCH_ROOM {
+        super::bench::map()
+    } else {
+        rooms::map()
+    };
+    let n = kit.room.min(rooms::COUNT - 1);
+    let mut land = std::mem::take(&mut room.land);
+    if kit.room == rooms::BENCH_ROOM {
+        land.marks = room.marks[0].clone();
+    } else {
+        rooms::settle(&mut land, n);
+        for c in ['r', 'm'] {
+            land.marks.insert(c, room.marks[n][&c].clone());
+        }
+        // Barril de área já vencida não volta.
+        let barrels = room.marks[n..].iter().filter_map(|m| m.get(&'E'));
+        land.marks.insert('E', barrels.flatten().copied().collect());
+    }
+    (World::new(land, kit.level.rigor()), room)
 }
 
 /// Uma partida com o roteiro rodando junto.
@@ -1192,20 +1311,23 @@ impl Session {
     }
 
     pub fn tick(&mut self) {
-        let start = {
+        let (whole, starts) = {
             let mut g = self.game.lock().unwrap();
             if self.serial != g.serial {
                 self.serial = g.serial;
                 self.tasks.clear();
-                Some(g.room)
+                (true, vec![g.room])
             } else {
                 g.tick();
-                None
+                (false, std::mem::take(&mut g.arrived))
             }
         };
-        if let Some(room) = start {
-            let cx = Cx(self.game.clone());
-            self.tasks.push(super::script::room(cx, room));
+        let cx = |n: usize| Cx(self.game.clone(), n);
+        if whole {
+            super::script::begin(&cx);
+        }
+        for n in starts {
+            self.tasks.push(super::script::room(cx(n), n));
         }
         // Atrás da cortina o roteiro espera.
         let closed = {
@@ -1223,9 +1345,9 @@ impl Session {
     }
 }
 
-/// O que o roteiro usa para mexer na partida e esperar por ela.
+/// O que o roteiro de uma área usa para mexer na partida e esperar por ela.
 #[derive(Clone)]
-pub struct Cx(pub Shared);
+pub struct Cx(pub Shared, pub usize);
 
 impl Cx {
     pub fn with<R>(&self, f: impl FnOnce(&mut Game) -> R) -> R {
@@ -1261,7 +1383,21 @@ impl Cx {
         self.with(|g| g.shout(id, lines));
     }
     pub fn mark(&self, c: char) -> Vec2 {
-        self.with(|g| g.world.land.mark(c))
+        let area = self.1;
+        self.with(|g| g.spots(area, c).first().copied().unwrap_or_default())
+    }
+    /// Todas as marcas destas letras, na ordem delas.
+    pub fn posts(&self, marks: &str) -> Vec<Vec2> {
+        let area = self.1;
+        self.with(|g| {
+            let all = marks.chars().flat_map(|c| g.spots(area, c).to_vec());
+            all.collect()
+        })
+    }
+    /// Põe uma coisa no chão desta área.
+    pub fn place(&self, at: Vec2, chest: bool, goods: &[(Good, u32)]) -> u32 {
+        let area = self.1;
+        self.with(|g| g.place(area, at, chest, goods, None))
     }
 
     /// Conversa que vai ficando mais clara se a dupla demora. Só conta o tempo em
@@ -1275,7 +1411,7 @@ impl Cx {
         for (k, (secs, lines)) in steps.iter().enumerate() {
             let (secs, mut t) = (*secs, 0.);
             self.until(move |g| {
-                if g.quiet() && g.world.living() == 0 {
+                if g.quiet() && !g.world.fighting() {
                     t += TICK;
                 }
                 done(g) || t >= secs
@@ -1290,11 +1426,8 @@ impl Cx {
 
     /// Luta em levas. A próxima entra quando sobram dois.
     pub async fn fight(&self, waves: &[&[(Kind, usize)]], marks: &str) {
+        let posts = self.posts(marks);
         self.with(|g| {
-            let posts: Vec<Vec2> = marks
-                .chars()
-                .flat_map(|c| g.world.land.all(c).to_vec())
-                .collect();
             let waves: Vec<Vec<_>> = waves.iter().map(|w| w.to_vec()).collect();
             g.last_wave = waves.len() == 1;
             g.call(&waves[0].clone(), &posts);
@@ -1302,6 +1435,7 @@ impl Cx {
                 waves,
                 posts,
                 at: 0,
+                astray: 0.,
             });
         });
         self.until(|g| g.fought()).await;
@@ -1309,11 +1443,8 @@ impl Cx {
 
     /// Turma que já está na sala, dormindo.
     pub fn guard(&self, squad: char, groups: &[(Kind, usize)], marks: &str) {
+        let posts = self.posts(marks);
         let guard = self.with(|g| {
-            let posts = marks
-                .chars()
-                .flat_map(|c| g.world.land.all(c).to_vec())
-                .collect();
             let guard = Guard {
                 squad,
                 groups: groups.to_vec(),

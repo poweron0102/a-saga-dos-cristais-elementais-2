@@ -122,7 +122,7 @@ fn title(
                 } else {
                     let kit = lobby.kit.as_ref();
                     let (room, secs) = kit.map_or((0, 0.), |k| (k.room, k.seconds));
-                    format!("{}   ·   {}", rooms::room(room).name, clock(secs as u32))
+                    format!("{}   ·   {}", rooms::name(room), clock(secs as u32))
                 },
             ),
             Choice::New => ("Novo jogo", String::new()),
@@ -242,9 +242,9 @@ fn choose(
         Choice::Continue if progress.tutorial => {
             "Volta para a vila com tudo que vocês já conquistaram."
         }
-        Choice::Continue => "Volta para o começo da sala em que vocês pararam.",
+        Choice::Continue => "Volta para o começo da área em que vocês pararam.",
         Choice::New if lobby.sure => "Isso apaga o progresso atual. Confirme de novo.",
-        Choice::New => "O prólogo de seis salas, depois a vila e os quatro setores.",
+        Choice::New => "O prólogo, depois a vila e os quatro setores.",
         Choice::Mode if lobby.coop => "Teclado e controle, ou dois controles.",
         Choice::Mode => "Troque entre Rudeus e Mine a qualquer momento.",
         Choice::Options => "Gráficos, som e conforto visual.",

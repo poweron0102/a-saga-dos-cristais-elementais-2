@@ -208,6 +208,23 @@ fn beirada_segura_acima_de_tres_blocos() {
 }
 
 #[test]
+fn quem_para_logo_abaixo_do_degrau_nao_fica_preso() {
+    let plan = ["########", "#......#", "#rm....#", "#......#", "########"];
+    let relief = ["--------", "-4444000", "-4444000", "-4444000", "--------"];
+    for way in [Vec2::X, Vec2::Y, Vec2::NEG_Y] {
+        let mut w = world(&plan, &relief);
+        while w.heroes[MINE].ground > 0.1 {
+            walk(&mut w, MINE, Vec2::X, TICK * 1.5);
+        }
+        run(&mut w, 1.);
+        let from = w.heroes[MINE].at;
+        walk(&mut w, MINE, way, 0.25);
+        let gone = (w.heroes[MINE].at - from).dot(way);
+        assert!(gone > 0.4, "andou {gone} para {way}");
+    }
+}
+
+#[test]
 fn receitas_do_rio() {
     type Recipe<'a> = (&'a [((i8, i8), &'a str)], Option<Crossing>);
     let recipes: [Recipe; 6] = [
@@ -429,6 +446,168 @@ fn martelo_acorda_a_maquina_velha() {
         run(&mut w, 0.5);
     }
     assert_eq!(w.machine(id).unwrap().phase, Phase::Live);
+}
+
+/// Um autômato parado logo à frente do Rudeus, sem pressa de bater.
+fn facing_foe(w: &mut World) -> u32 {
+    let at = w.heroes[RUDEUS].at - Vec2::Y * 1.1;
+    let id = w.spawn(Kind::Automaton, at);
+    let f = w.foe_mut(id).unwrap();
+    (f.born, f.hp, f.max, f.wait) = (0., 1e4, 1e4, 9.);
+    w.heroes[RUDEUS].dir = Vec2::NEG_Y;
+    id
+}
+
+/// Bate `blows` vezes seguidas segurando o botão, até o último acertar.
+fn combo(w: &mut World, blows: usize) {
+    for n in 0..blows {
+        while w.heroes[RUDEUS].swing > 0. {
+            w.step(TICK);
+        }
+        w.heroes[RUDEUS].dir = Vec2::NEG_Y;
+        w.hammer(RUDEUS);
+        assert_eq!(w.heroes[RUDEUS].blow, n % 3);
+        while w.heroes[RUDEUS].due > 0. {
+            w.step(TICK);
+        }
+    }
+}
+
+/// Os dois primeiros golpes seguram, o terceiro arremessa. As sortes são as pedidas:
+/// 30% trava e outros 30% só tonto, 90% as duas coisas, 80% arremessa.
+#[test]
+fn o_combo_do_martelo() {
+    let chance = |blows: usize| {
+        let (mut halts, mut dazes, mut throws) = (0, 0, 0);
+        for seed in 0..600 {
+            let mut w = arena(16, 14);
+            w.rng = Rng::new(seed * 7919 + 13);
+            let id = facing_foe(&mut w);
+            combo(&mut w, blows - 1);
+            let f = w.foe_mut(id).unwrap();
+            // Um golpe armado que não chega a sair.
+            (f.stunned, f.windup, f.wait, f.vel) = (0., 5., 0., Vec2::ZERO);
+            let at = f.at;
+            while w.heroes[RUDEUS].swing > 0. {
+                w.step(TICK);
+            }
+            w.heroes[RUDEUS].dir = Vec2::NEG_Y;
+            w.hammer(RUDEUS);
+            while w.heroes[RUDEUS].due > 0. {
+                w.step(TICK);
+            }
+            let f = w.foe(id).unwrap();
+            halts += u32::from(f.windup == 0. && f.floored == 0.);
+            dazes += u32::from(f.stunned > 0.);
+            if f.floored > 0. {
+                throws += 1;
+                assert_eq!(f.windup, 0.);
+            } else {
+                assert!(f.at.distance(at) < 0.3, "só o arremesso tira do lugar");
+            }
+        }
+        [halts, dazes, throws].map(|n| n as f32 / 600.)
+    };
+    let near = |got: [f32; 3], want: [f32; 3]| {
+        let ok = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.06);
+        assert!(ok, "{got:?} e não {want:?}");
+    };
+    near(chance(1), [0.3, 0.3, 0.]);
+    near(chance(2), [0.9, 0.9, 0.]);
+    near(chance(3), [0., 0., 0.8]);
+}
+
+#[test]
+fn o_combo_recomeca_com_a_pausa_e_segue_na_esquiva() {
+    let mut w = arena(16, 14);
+    combo(&mut w, 2);
+    run(&mut w, 0.5);
+    w.dodge(RUDEUS);
+    run(&mut w, 0.4);
+    w.hammer(RUDEUS);
+    assert_eq!(w.heroes[RUDEUS].blow, 2, "a esquiva não zera");
+    run(&mut w, 1.5);
+    w.hammer(RUDEUS);
+    assert_eq!(w.heroes[RUDEUS].blow, 0, "a pausa zera");
+    // Toque adiantado puxa o próximo sozinho.
+    run(&mut w, 0.22);
+    w.hammer(RUDEUS);
+    run(&mut w, 0.2);
+    assert_eq!(w.heroes[RUDEUS].blow, 1);
+    // Esquivar antes de acertar devolve o golpe.
+    run(&mut w, 0.4);
+    w.hammer(RUDEUS);
+    run(&mut w, 0.1);
+    w.dodge(RUDEUS);
+    run(&mut w, 0.3);
+    w.hammer(RUDEUS);
+    assert_eq!(w.heroes[RUDEUS].blow, 2);
+}
+
+#[test]
+fn passo_do_golpe_nao_cai_no_buraco() {
+    let mut w = world(&["#######", "#mr   #", "#######"], &["-------"; 3]);
+    let me = w.heroes[RUDEUS].at;
+    let id = w.spawn(Kind::Automaton, me + Vec2::X * 1.6);
+    let f = w.foe_mut(id).unwrap();
+    (f.born, f.afloat) = (0., 9.);
+    for _ in 0..3 {
+        w.heroes[RUDEUS].dir = Vec2::X;
+        w.hammer(RUDEUS);
+        run(&mut w, 0.6);
+        assert!(w.heroes[RUDEUS].able(), "caiu no buraco");
+    }
+}
+
+#[test]
+fn esquiva_na_hora_do_golpe_contra_ataca() {
+    let mut w = arena(16, 14);
+    let id = facing_foe(&mut w);
+    let hp = w.heroes[RUDEUS].hp;
+    // Cedo demais é só esquiva.
+    w.foe_mut(id).unwrap().windup = 0.29;
+    w.dodge(RUDEUS);
+    assert!(w.heroes[RUDEUS].dash > 0. && w.heroes[RUDEUS].parry <= 0.);
+
+    let mut w = arena(16, 14);
+    let id = facing_foe(&mut w);
+    let from = w.foe(id).unwrap().at;
+    w.foe_mut(id).unwrap().windup = 0.15;
+    w.dodge(RUDEUS);
+    assert!(w.heroes[RUDEUS].parry > 0. && w.heroes[RUDEUS].dash <= 0.);
+    run(&mut w, 1.);
+    assert!(w.foe(id).unwrap().at.distance(from) > 3., "foi longe");
+    assert_eq!(w.heroes[RUDEUS].hp, hp);
+
+    // A Mine não tem escudo.
+    let mut w = arena(16, 14);
+    let at = w.heroes[MINE].at - Vec2::Y;
+    let id = w.spawn(Kind::Automaton, at);
+    let f = w.foe_mut(id).unwrap();
+    (f.born, f.windup) = (0., 0.15);
+    w.dodge(MINE);
+    assert!(w.heroes[MINE].dash > 0. && w.heroes[MINE].parry <= 0.);
+}
+
+#[test]
+fn contra_ataque_devolve_a_pedra() {
+    let mut w = arena(20, 18);
+    let me = w.heroes[RUDEUS].at;
+    let id = w.spawn(Kind::Thrower, me - Vec2::Y * 6.);
+    w.foe_mut(id).unwrap().born = 0.;
+    let hp = w.foe(id).unwrap().hp;
+    let mut waited = 0.;
+    while !w.stones.iter().any(|s| s.at.distance(me) < 1.4) {
+        w.heroes[MINE].at = me + Vec2::Y * 2.;
+        w.step(TICK);
+        waited += TICK;
+        assert!(waited < 9., "nenhuma pedra veio");
+    }
+    w.dodge(RUDEUS);
+    assert!(w.heroes[RUDEUS].parry > 0. && w.stones[0].back);
+    run(&mut w, 1.);
+    assert!(w.foe(id).is_none_or(|f| f.dead || f.hp < hp));
+    assert_eq!(w.heroes[RUDEUS].hp, w.heroes[RUDEUS].max);
 }
 
 #[test]
@@ -658,4 +837,70 @@ fn roda_rola_para_a_frente_e_vira_com_o_espelho() {
         .attach(CORE, FRONT, Part::Wheel, None, true, Limits::PROLOGUE)
         .unwrap();
     assert!(one.get(new[0]).unwrap().rolls());
+}
+
+/// Terra ergue terra fofa inteira, com quem estiver nela, e não quebra pedra.
+#[test]
+fn terra_ergue_e_so_estouro_quebra() {
+    let shots = |gem: &[&str]| {
+        let mut pieces = vec![((1, 0), "dardo")];
+        pieces.extend([(0, 1), (1, -1)].into_iter().zip(gem.iter().copied()));
+        spell(&pieces)
+    };
+    let shoot = |w: &mut World, s: &Arc<Spell>, to: Vec2| {
+        let aim = w.ground(to, 0.);
+        w.mana = 100.;
+        cast::conjure(w, s, aim, None, false);
+        run(w, 2.);
+    };
+    let rows = [
+        "############",
+        "#..........#",
+        "#m.....CC..#",
+        "#.r....CC..#",
+        "#..........#",
+        "############",
+    ];
+    for (gems, breaks) in [
+        (&["terra"][..], false),
+        (&["terra", "fogo"], false),
+        (&["terra", "ar"], false),
+        (&["fogo", "ar"], true),
+    ] {
+        let mut w = world(&rows, &["------------"; 6]);
+        let to = Vec2::new(7.5, 2.5) * CELL;
+        shoot(&mut w, &shots(gems), to);
+        let left = w.land.count(w.land.whole(), Tile::Cracked);
+        assert_eq!(left == 0, breaks, "{gems:?}");
+    }
+
+    let mut w = arena(16, 8);
+    for i in 0..w.land.cells.len() {
+        let (x, y) = w.land.column(i);
+        if (6..9).contains(&x) && (2..5).contains(&y) {
+            let c = &mut w.land.cells[i];
+            c.tile = Tile::Loose;
+            c.soil = Some(Soil {
+                low: c.top,
+                goal: c.top + 3. * CELL,
+                patch: 1,
+                since: None,
+            });
+        }
+    }
+    let low = w.land.floor(Vec2::splat(3.5) * CELL, 99.);
+    let on = Vec2::new(7.5, 3.5) * CELL;
+    w.heroes[MINE].place(Vec2::new(3.5, 3.5) * CELL, low);
+    w.heroes[RUDEUS].place(on, low);
+    shoot(&mut w, &shots(&["fogo"]), on);
+    assert_eq!(
+        w.land.count(w.land.whole(), Tile::Loose),
+        9,
+        "fogo não ergue"
+    );
+    shoot(&mut w, &shots(&["terra"]), on);
+    assert_eq!(w.land.count(w.land.whole(), Tile::Loose), 0);
+    let r = &w.heroes[RUDEUS];
+    assert!((r.feet() - low - 3. * CELL).abs() < 0.05, "{}", r.feet());
+    assert!(r.sinking <= 0. && r.at.distance(on) < 1.);
 }

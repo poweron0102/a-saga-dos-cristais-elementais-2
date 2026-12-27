@@ -4,7 +4,10 @@ use super::Stage;
 use crate::game::{
     camera::MainCamera,
     prologue::game::{Game, Orders},
-    rules::{MINE, RUDEUS, Who, land::SCALE},
+    rules::{
+        MINE, RUDEUS, Who,
+        land::{SCALE, Tile},
+    },
 };
 use bevy::prelude::*;
 
@@ -57,7 +60,12 @@ fn ground_at(g: &Game, ray: Ray3d) -> Option<Vec3> {
         let q = p / SCALE;
         if let Some(c) = land.cell(q.xz()) {
             let deck = c.deck.map(|d| d * SCALE);
-            if p.y <= c.top * SCALE || deck.is_some_and(|d| p.y <= d && p.y > d - 0.5) {
+            // A pedra em pé se mira pelo corpo inteiro.
+            let top = match c.tile {
+                Tile::Leaning => c.barrier(),
+                _ => c.top,
+            };
+            if p.y <= top * SCALE || deck.is_some_and(|d| p.y <= d && p.y > d - 0.5) {
                 return Some(q);
             }
         }
@@ -200,6 +208,10 @@ pub fn read(
     }
     if coop && let Some(pad) = pads.iter().nth(1) {
         gamepad(pad, RUDEUS, riding, &mut o, &g, &ground);
+    }
+    #[cfg(feature = "lab")]
+    {
+        o.hammer |= stage.pound;
     }
     g.orders = o;
 }

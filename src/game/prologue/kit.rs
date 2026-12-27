@@ -12,11 +12,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 const SAVE: &str = "save/prologo.ron";
+/// Número do mapa de hoje, que fica no save.
+const MAP: u32 = 1;
 /// O livro do prólogo tem um anel só: sete casas com a Mine no meio.
 pub const RINGS: i8 = 1;
-pub const SECRETS: [&str; 4] = [
+pub const SECRETS: [&str; 7] = [
     "Canto das raízes",
+    "Poço da pedreira",
     "Nicho rachado",
+    "Beirada do passo",
+    "Pedra bamba",
     "Ilhota",
     "Atrás da parede",
 ];
@@ -70,7 +75,10 @@ impl Level {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kit {
+    /// Área em que se recomeça.
     pub room: usize,
+    /// De que mapa é este save. Zero é o de antes, com uma sala separada por área.
+    pub map: u32,
     pub level: Level,
     pub stock: BTreeMap<Good, u32>,
     pub plans: [Plan; 4],
@@ -88,7 +96,24 @@ pub struct Kit {
 
 impl Kit {
     pub fn load() -> Option<Self> {
-        read(SAVE)
+        let kit: Self = read(SAVE)?;
+        Some(kit.moved())
+    }
+    /// Save do tempo das seis salas: vai para a mesma sala no mapa novo. O que se
+    /// ganha em outro lugar agora vem pronto.
+    fn moved(self) -> Self {
+        if self.map == MAP {
+            return self;
+        }
+        use super::rooms::{CANAL, CHASE, GARAGE, GATE, HEART, SCRAPYARD};
+        let old = [GATE, SCRAPYARD, CANAL, GARAGE, CHASE, HEART];
+        Self {
+            seconds: self.seconds,
+            falls: self.falls,
+            secrets: self.secrets,
+            seen: self.seen,
+            ..Self::arriving(old.get(self.room).copied().unwrap_or(GATE), self.level)
+        }
     }
     pub fn save(&self) {
         // O robô de teste não mexe no save de quem joga.
@@ -173,25 +198,32 @@ impl Kit {
         std::array::from_fn(|i| std::sync::Arc::new(Spell::read(&self.circles[i])))
     }
 
-    /// O que a dupla teria ao chegar na sala `n`, para começar dali.
+    /// O que a dupla teria ao chegar na área `n`, para começar dali.
     pub fn arriving(n: usize, level: Level) -> Self {
+        use super::rooms::{CANAL, CHASE, GALE, GARAGE, GATE, SCRAPYARD};
         use crate::game::rules::parts::{duo_cart, saw_cart};
         use Good::{Part as P, Rune as R};
         let mut kit = Self {
             level,
             room: n,
+            map: MAP,
             ..Self::default()
         };
         let form = |f| R(Rune::Form(f));
         let gem = |g| R(Rune::Gem(g));
         for i in 0..=n {
             match i {
-                0 => {
+                GATE => {
                     kit.gain(form(Form::Dart), 1);
                     kit.gain(gem(Gem::Fire), 1);
                     kit.circles[0] = circle(&[((1, 0), "dardo"), ((0, 1), "fogo")]);
                 }
-                2 => {
+                SCRAPYARD => {
+                    kit.gain(gem(Gem::Earth), 1);
+                    kit.circles[1] = circle(&[((1, 0), "dardo"), ((0, 1), "terra")]);
+                    kit.book = true;
+                }
+                GALE => {
                     for (g, n) in [
                         (Part::Furnace, 1),
                         (Part::Block, 1),
@@ -203,17 +235,18 @@ impl Kit {
                     kit.plans[0] = saw_cart();
                     kit.bench = true;
                 }
-                3 => {
-                    for g in [Gem::Water, Gem::Earth, Gem::Air] {
-                        kit.gain(gem(g), 1);
-                    }
+                CANAL => {
+                    kit.gain(gem(Gem::Air), 1);
                     kit.gain(form(Form::Breath), 1);
-                    kit.gain(form(Form::Wave), 1);
-                    kit.circles[1] =
-                        circle(&[((1, 0), "sopro"), ((0, 1), "agua"), ((1, -1), "ar")]);
-                    kit.book = true;
+                    kit.circles[2] = circle(&[((1, 0), "sopro"), ((0, 1), "ar")]);
                 }
-                4 => {
+                GARAGE => {
+                    kit.gain(gem(Gem::Water), 1);
+                    kit.gain(form(Form::Wave), 1);
+                    kit.circles[2] =
+                        circle(&[((1, 0), "sopro"), ((0, 1), "agua"), ((1, -1), "ar")]);
+                }
+                CHASE => {
                     // O segundo bloco vem do baú, e o terceiro do segredo.
                     kit.gain(P(Part::Block), 1);
                     kit.gain(P(Part::Driver), 1);
@@ -243,10 +276,10 @@ mod tests {
 
     #[test]
     fn a_conta_e_uma_so() {
-        let mut kit = Kit::arriving(3, Level::Normal);
+        let mut kit = Kit::arriving(super::super::rooms::GARAGE, Level::Normal);
         let air = Good::Rune(Rune::Gem(Gem::Air));
         assert_eq!((kit.has(air), kit.left(air)), (1, 0), "o sopro já usa o Ar");
-        kit.circles[1].clear();
+        kit.circles[2].clear();
         assert_eq!(kit.left(air), 1);
         let wheel = Good::Part(Part::Wheel);
         assert_eq!((kit.has(wheel), kit.left(wheel)), (4, 0));
@@ -254,7 +287,7 @@ mod tests {
 
     #[test]
     fn projeto_com_peca_que_falta_nao_vale() {
-        let mut kit = Kit::arriving(4, Level::Normal);
+        let mut kit = Kit::arriving(super::super::rooms::CHASE, Level::Normal);
         assert!(kit.sound());
         kit.stock.insert(Good::Part(Part::Wheel), 3);
         assert!(!kit.sound());
@@ -262,9 +295,19 @@ mod tests {
 
     #[test]
     fn save_vai_e_volta() {
-        let kit = Kit::arriving(5, Level::Hard);
+        let kit = Kit::arriving(super::super::rooms::HEART, Level::Hard);
         let text = ron::to_string(&kit).unwrap();
         assert_eq!(ron::from_str::<Kit>(&text).unwrap(), kit);
+        assert_eq!(kit.clone().moved(), kit);
         assert!(kit.built(&[Part::Driver, Part::Rider]).is_some());
+    }
+
+    #[test]
+    fn save_das_seis_salas_ainda_abre() {
+        let old = "(room: 3, level: Hard, seconds: 90.0, falls: 2, secrets: [\"Ilhota\"])";
+        let kit = ron::from_str::<Kit>(old).unwrap().moved();
+        assert_eq!(kit.room, super::super::rooms::GARAGE);
+        assert_eq!((kit.level, kit.falls), (Level::Hard, 2));
+        assert!(kit.sound() && kit.secrets.contains("Ilhota"));
     }
 }

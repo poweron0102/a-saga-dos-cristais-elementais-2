@@ -79,11 +79,19 @@ impl Plugin for PrologueView {
                     cues::hear,
                     cues::linger,
                     camera::follow,
+                    climate,
                     scenery_plots,
                     cues::paint,
                     pics::shoot,
                     hud::refresh,
-                    (scenery::turn, dungeon::flicker, liquids::animate, music),
+                    (
+                        scenery::turn,
+                        actors::sails,
+                        actors::tumble,
+                        dungeon::flicker,
+                        liquids::animate,
+                        music,
+                    ),
                 )
                     .chain()
                     .run_if(resource_exists::<Stage>),
@@ -150,7 +158,7 @@ pub struct Stage {
     past: HashMap<Body, Pose>,
     /// Raiz de tudo o que some ao sair do prólogo.
     pub root: Entity,
-    /// O cenário, com a sala a que ele pertence.
+    /// O cenário, com o mapa a que ele pertence.
     room: Option<(u32, Entity)>,
     terra: Option<ground::Terra>,
     /// Menu, pausa ou Oficina abertos: o mundo espera.
@@ -159,6 +167,11 @@ pub struct Stage {
     pub see: bool,
     /// Giro da câmera, que decide para onde é "cima" no direcional.
     pub turn: f32,
+    /// Quanto a câmera já virou para trás, de 0 a 1, e o ponto que ela olha.
+    pub swing: f32,
+    pub eye: Vec3,
+    /// A luz de onde a câmera está.
+    pub mood: Mood,
     #[cfg(feature = "lab")]
     robot: Option<super::bot::Bot>,
     /// Câmera de perto, para filmar: altura do quadro e se olha a Caldeira.
@@ -168,6 +181,9 @@ pub struct Stage {
     /// andou.
     #[cfg(feature = "lab")]
     glide: Option<(f32, f32)>,
+    /// O Rudeus bate sem parar.
+    #[cfg(feature = "lab")]
+    pub pound: bool,
     #[cfg(feature = "lab")]
     pub meter: Meter,
 }
@@ -260,6 +276,65 @@ impl Stage {
                     let at = Vec2::new(x + i as f32 * 1.1, z);
                     let y = g.world.ground(at, 0.).y;
                     g.world.heroes[i].place(at, y);
+                }
+            }
+            // pista <z>: na fuga, o carro salta para esta fileira da pista.
+            ["pista", z] => {
+                let Ok(z) = z.parse::<f32>() else { return };
+                let mut g = self.game();
+                if let Some(id) = g.world.heroes[0].ride {
+                    g.world
+                        .ready_car(id, super::rooms::spot(super::rooms::CHASE, 10., z), 0.);
+                }
+            }
+            // ir <área 1..8> <x> <z>: a dupla aparece ali, em blocos da área.
+            ["ir", n, x, z] => {
+                let n: Vec<f32> = [n, x, z].iter().filter_map(|w| w.parse().ok()).collect();
+                let &[n, x, z] = n.as_slice() else { return };
+                let mut g = self.game();
+                g.world.immortal = true;
+                for i in 0..2 {
+                    let at = super::rooms::spot(n as usize - 1, x + i as f32 * 1.6, z);
+                    let y = g.world.land.floor(at, 99.);
+                    g.world.heroes[i].place(at, y);
+                }
+            }
+            // luta <n>: n autômatos duros de quebrar em volta da frente do Rudeus.
+            ["luta", n] => {
+                let n: usize = n.parse().unwrap_or(1);
+                let mut g = self.game();
+                g.world.immortal = true;
+                g.world.foes.clear();
+                let me = g.world.heroes[0].at;
+                let front = Vec2::from_angle(PI / 2. - crate::game::camera::ANGLE + 1.4);
+                g.world.heroes[0].dir = front;
+                for k in 0..n {
+                    let side = (k as f32 - (n - 1) as f32 / 2.) * 0.75;
+                    let at = me + Vec2::from_angle(side).rotate(front) * 1.2;
+                    let id = g.world.spawn(crate::game::rules::Kind::Automaton, at);
+                    let f = g.world.foe_mut(id).unwrap();
+                    (f.born, f.hp, f.max) = (0., 900., 900.);
+                }
+            }
+            // martela: o Rudeus bate sem parar, até outro `martela`.
+            ["martela"] => self.pound = !self.pound,
+            // contra: todos armam o golpe, e ele esquiva na hora.
+            ["contra"] => {
+                let mut g = self.game();
+                for f in &mut g.world.foes {
+                    (f.windup, f.stunned) = (0.12, 0.);
+                }
+                g.world.dodge(0);
+            }
+            // ergue <área> <x> <z>: a terra fofa dali sobe, ou a pedra em pé dali tomba.
+            ["ergue", n, x, z] => {
+                let n: Vec<f32> = [n, x, z].iter().filter_map(|w| w.parse().ok()).collect();
+                let &[n, x, z] = n.as_slice() else { return };
+                let mut g = self.game();
+                let at = super::rooms::spot(n as usize - 1, x, z);
+                if let Some(i) = g.world.land.find(at) {
+                    g.world.heave(i);
+                    g.world.topple(i);
                 }
             }
             // A dupla vai para o lado da câmera, e ela vira a barriga para a tela.
@@ -390,12 +465,17 @@ fn begin(
         halted: false,
         see: false,
         turn: crate::game::camera::ANGLE,
+        swing: 0.,
+        eye: Vec3::ZERO,
+        mood: art::DAY,
         #[cfg(feature = "lab")]
         robot: opening.robot.then(default),
         #[cfg(feature = "lab")]
         close: None,
         #[cfg(feature = "lab")]
         glide: None,
+        #[cfg(feature = "lab")]
+        pound: false,
         #[cfg(feature = "lab")]
         meter,
     });
@@ -474,7 +554,7 @@ fn advance(time: Res<Time>, mut stage: ResMut<Stage>) {
         if let Some((pace, gone)) = &mut stage.glide {
             *gone += *pace * TICK / SCALE;
             let mut g = stage.shared.lock().unwrap();
-            let stops = g.world.land.all('W').to_vec();
+            let stops = g.spots(g.room, 'W').to_vec();
             let mut left = *gone;
             let mut at = *stops.last().unwrap();
             for leg in stops.windows(2) {
@@ -504,16 +584,8 @@ fn advance(time: Res<Time>, mut stage: ResMut<Stage>) {
     stage.alpha = stage.clock / TICK;
 }
 
-/// Troca de sala: luz, sol e o que o cenário novo precisa saber.
-fn scenery_room(
-    mut p: Painter,
-    mut stage: ResMut<Stage>,
-    mut materials: ResMut<Assets<Gloss>>,
-    mut skins: ResMut<Assets<mine::Skin>>,
-    mut clear: ResMut<ClearColor>,
-    mut swarm: ResMut<Swarm>,
-    mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
-) {
+/// Mapa refeito: larga o cenário velho e anota o que o novo precisa saber.
+fn scenery_room(mut p: Painter, mut stage: ResMut<Stage>, mut swarm: ResMut<Swarm>) {
     let stage = &mut *stage;
     let g = stage.shared.lock().unwrap();
     if stage.room.is_some_and(|r| r.0 == g.serial) {
@@ -521,27 +593,6 @@ fn scenery_room(
     }
     if let Some((_, old)) = stage.room {
         p.commands.entity(old).despawn();
-    }
-    let chase = g.world.fleeing;
-    stage.turn = camera::turn(chase);
-    p.art.eye = stage.turn;
-    let mood = ground::mood(g.theme, chase);
-    let settings = p.settings.clone();
-    p.art.tune(&mut materials, Some(mood), &settings);
-    let a = mood.abyss;
-    clear.0 = Color::linear_rgb(a.x * 0.5, a.y * 0.5, a.z * 0.5);
-    *sun.0 = Transform::from_translation(yaw(mood.sun.w) * Vec3::new(-6., 10., -4.))
-        .looking_at(Vec3::ZERO, Vec3::Y);
-    *sun.1 = CascadeShadowConfigBuilder {
-        num_cascades: 1,
-        minimum_distance: 12.,
-        maximum_distance: camera::shadows(chase),
-        ..default()
-    }
-    .build();
-    // Os personagens com ossos têm material próprio, com a mesma luz.
-    for (_, skin) in skins.iter_mut() {
-        skin.mood = mood;
     }
     p.lamps.clear();
     swarm.clear();
@@ -562,6 +613,47 @@ fn scenery_room(
         .paints
         .push(("sala", began.elapsed().as_secs_f32() * 1000.));
     stage.room = Some((g.serial, room));
+    // Obriga a luz a se acertar neste quadro.
+    stage.mood.level = f32::INFINITY;
+}
+
+/// A luz segue a câmera: no caminho entre duas áreas ela muda aos poucos, e na fuga o
+/// sol gira junto com o olhar.
+fn climate(
+    p: Painter,
+    mut stage: ResMut<Stage>,
+    mut materials: ResMut<Assets<Gloss>>,
+    mut skins: ResMut<Assets<mine::Skin>>,
+    mut clear: ResMut<ClearColor>,
+    mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
+) {
+    let z = stage.eye.z - super::sculpt::MARGIN as f32;
+    let (mood, haze) = {
+        let g = stage.game();
+        (ground::climate(&g, z, stage.swing), ground::haze(&g, z))
+    };
+    let mut art = p.art;
+    art.eye = stage.turn;
+    if !mood.differs(stage.mood) {
+        return;
+    }
+    stage.mood = mood;
+    art.tune(&mut materials, Some(mood), &p.settings);
+    let a = mood.abyss.truncate() * haze;
+    clear.0 = Color::linear_rgb(a.x, a.y, a.z);
+    *sun.0 = Transform::from_translation(yaw(mood.sun.w) * Vec3::new(-6., 10., -4.))
+        .looking_at(Vec3::ZERO, Vec3::Y);
+    *sun.1 = CascadeShadowConfigBuilder {
+        num_cascades: 1,
+        minimum_distance: 12.,
+        maximum_distance: camera::shadows(stage.swing),
+        ..default()
+    }
+    .build();
+    // Os personagens com ossos têm material próprio, com a mesma luz.
+    for (_, skin) in skins.iter_mut() {
+        skin.mood = mood;
+    }
 }
 
 /// Pinta o cenário onde a câmera está, e o que mudou nele durante a luta.

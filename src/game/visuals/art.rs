@@ -420,6 +420,7 @@ pub const DAY: Mood = Mood {
     earth: Vec4::new(0.16, 0.16, 0.24, 0.),
     sun: Vec4::new(0.86, 0.95, 1.12, 0.),
     abyss: Vec4::new(0.012, 0.024, 0.06, 0.34),
+    level: 0.,
 };
 
 impl Art {

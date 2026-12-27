@@ -118,7 +118,7 @@ pub struct Foe {
     pub swing: f32,
     /// Armando o golpe.
     pub windup: f32,
-    wait: f32,
+    pub(super) wait: f32,
     pub pace: f32,
     ice_resist: i32,
     ice_until: f32,
@@ -147,6 +147,10 @@ impl Foe {
     /// Já nasceu e ainda está de pé.
     pub fn ready(&self) -> bool {
         !self.dead && self.born <= 0.
+    }
+    /// Dono de si: um golpe armado agora sai mesmo.
+    pub(super) fn awake(&self) -> bool {
+        self.stunned <= 0. && self.frozen <= 0. && self.floored <= 0. && self.afloat <= 0.
     }
     /// Marca a pancada e diz se ela vale.
     pub(super) fn again(&mut self, key: Again, now: f32, wait: f32) -> bool {
@@ -849,6 +853,16 @@ impl World {
                 f.settle(&self.land);
             }
         }
+    }
+
+    /// O golpe que ele está armando vai pegar este herói? Pedra ainda não conta.
+    pub(super) fn threatens(&self, f: &Foe, i: usize) -> bool {
+        let level = |t: &Target| t.d < f.r + 1.3 && (t.feet - f.feet()).abs() <= STEP;
+        f.kind.sheet().far.is_none()
+            && f.limb.is_none()
+            && self
+                .target_of(f)
+                .is_some_and(|t| t.who == Who::Hero(i) && level(&t))
     }
 
     fn strike(&mut self, id: u32, s: &Sheet, a: Target) {

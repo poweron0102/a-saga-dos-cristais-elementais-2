@@ -282,14 +282,14 @@ fn scenery(e: Effect) -> &'static [&'static str] {
         Effect::Arcane => &[],
         Effect::Fire => &["Queima raízes", "Derrete gelo", "Acende braseiro"],
         Effect::Water => &["Apaga fogo", "Empurra de leve"],
-        Effect::Earth => &["Banco de terra no rio, por 8 s"],
+        Effect::Earth => &["Ergue terra fofa", "Com 2, faz banco de areia no rio"],
         Effect::Air => &["Empurra quem estiver perto", "Espalha fogo"],
         Effect::Steam => &["Faz flutuar por 1,6 s", "Derrete gelo"],
         Effect::Magma => &["Vira pedra no rio, para sempre", "Queima raízes"],
         Effect::Blast => &["Quebra rocha rachada", "Queima raízes"],
         Effect::Ice => &["Congela o rio por 10 s", "Chão escorregadio"],
         Effect::Roots => &["Ponte viva no rio", "A ponte pega fogo"],
-        Effect::Shards => &["Corta raízes", "Quebra rocha rachada"],
+        Effect::Shards => &["Corta raízes"],
     }
 }
 

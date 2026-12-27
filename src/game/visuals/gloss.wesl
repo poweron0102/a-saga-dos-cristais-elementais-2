@@ -21,6 +21,8 @@ struct Mood {
     sun: vec4<f32>,
     // rgb: cor do abismo. a: densidade por unidade abaixo do chão.
     abyss: vec4<f32>,
+    // Altura do chão, de onde a névoa do abismo começa a descer.
+    level: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> mood: Mood;
@@ -114,7 +116,7 @@ fn vertex(raw: Vertex) -> Varying {
     // mapa de sombras, senão a copa se sombrearia sozinha.
     out.clip = position_world_to_clip(world + bend);
     out.normal = normal;
-    out.uv = vec4<f32>(uv, kind, saturate(-(world.y + 0.35) * mood.abyss.a));
+    out.uv = vec4<f32>(uv, kind, saturate((mood.level - world.y - 0.35) * mood.abyss.a));
     out.tint = vec4<f32>(v.color.rgb, v.color.a * mood.sky.a);
     out.glow = vec4<f32>(
         mix(mood.earth.rgb, mood.sky.rgb, up) + v.tangent.rgb * flicker + rgb565(state) * 1.6,

@@ -90,6 +90,10 @@ pub struct Speaker<'w, 's> {
 
 impl Speaker<'_, '_> {
     pub fn play(&mut self, name: &'static str, volume: f32) {
+        self.play_at(name, volume, 1.);
+    }
+    /// Com `speed` abaixo de 1, o som sai mais grave.
+    pub fn play_at(&mut self, name: &'static str, volume: f32, speed: f32) {
         let now = self.time.elapsed_secs();
         let Some(library) = &mut self.library else {
             return;
@@ -105,6 +109,7 @@ impl Speaker<'_, '_> {
         self.commands.spawn((
             AudioPlayer(source.clone()),
             PlaybackSettings::DESPAWN
+                .with_speed(speed)
                 .with_volume(Volume::Linear(volume * self.settings.volume as f32 / 100.)),
         ));
     }

@@ -1,5 +1,9 @@
 //! Quem anda pela sala: a dupla, os inimigos, as máquinas e o que se acha no chão.
-use super::{Body, Pose, Stage};
+use super::{
+    Body, Pose, Stage,
+    canvas::Ink,
+    fx::{Swarm, glow_of},
+};
 use crate::game::{
     prologue::{
         game::{Game, Voice},
@@ -7,7 +11,8 @@ use crate::game::{
     },
     rules::{
         BLOCK, Cue, Foe, Hero, Kind, MINE, Machine, Phase, RUDEUS, Who, angle_of, facing,
-        land::SCALE,
+        hammer::{BLOWS, SLAM},
+        land::{SCALE, TUMBLE},
         parts::{FRONT, Key, Part, Piece, SIDES},
         spell::{Effect, Form, Rune},
         turn,
@@ -182,7 +187,10 @@ pub fn reels(graph: &mut AnimationGraph, gltf: &Gltf, names: &[&str], split: boo
         let nodes = names
             .iter()
             .map(|n| {
-                let clip = gltf.named_animations[*n].clone();
+                // Cada um só tem os golpes que usa.
+                let found = gltf.named_animations.get(*n);
+                let clip = found.unwrap_or_else(|| &gltf.named_animations["guarda"]);
+                let clip = clip.clone();
                 graph.add_clip_with_mask(clip, mask, 1., root)
             })
             .collect();
@@ -211,11 +219,35 @@ pub struct Lead {
     pace: Vec2,
     last: Vec3,
     fall: f32,
-    was: [f32; 4],
+    was: [f32; 5],
     down: bool,
     line: u32,
     /// Ossos à espera do martelo e do escudo.
     grips: [Option<Entity>; 2],
+    /// Onde a mão e a cabeça do martelo estavam, para o rastro do golpe.
+    trail: Option<[Vec3; 2]>,
+}
+
+/// Os três golpes do martelo.
+const STRIKES: [&str; 3] = ["golpe_1", "golpe_2", "golpe_3"];
+/// Trecho de cada golpe em que o martelo deixa rastro, em volta do acerto.
+const SWISH: [(f32, f32); 3] = [(-0.08, 0.08), (-0.11, 0.1), (-0.09, 0.02)];
+
+/// Rastro da cabeça do martelo entre dois quadros, em arco em volta da mão.
+fn swish(swarm: &mut Swarm, a: [Vec3; 2], b: [Vec3; 2], wide: f32, ink: Ink) {
+    let (from, to) = (a[1] - a[0], b[1] - b[0]);
+    let arc = Quat::from_rotation_arc(from.normalize_or(Vec3::Y), to.normalize_or(Vec3::Y));
+    let steps = (a[1].distance(b[1]) / 0.14).ceil().clamp(1., 12.);
+    let point = |k: f32| {
+        let k = k / steps;
+        a[0].lerp(b[0], k) + Quat::IDENTITY.slerp(arc, k) * from
+    };
+    for k in 0..steps as usize {
+        let k = k as f32;
+        // O começo do quadro é mais velho, e some antes.
+        let life = 0.1 + 0.05 * k / steps;
+        swarm.streak([point(k), point(k + 1.)], wide, life, ink, [0.6; 2]);
+    }
 }
 
 fn low(name: &str) -> bool {
@@ -247,10 +279,11 @@ fn raise(
                 pace: Vec2::ZERO,
                 last: Vec3::ZERO,
                 fall: 0.,
-                was: [0.; 4],
+                was: [0.; 5],
                 down: false,
                 line: 0,
                 grips: [None; 2],
+                trail: None,
             },
         ))
         .id();
@@ -284,10 +317,7 @@ fn dress_hero(
     let Some(gltf) = gltfs.get(&models.heroes[lead.who]) else {
         return;
     };
-    let mood = {
-        let g = stage.game();
-        super::ground::mood(g.theme, g.world.fleeing)
-    };
+    let mood = stage.mood;
     let lit = Vec4::new(0., 0., 0., 0.08);
     let (player, face) = wardrobe.dress(scene.entity, Some(outer), mood, lit);
     let mut graph = AnimationGraph::new();
@@ -345,7 +375,7 @@ impl Lead {
     /// Escolhe os gestos pelo que mudou desde o último quadro.
     fn react(&mut self, g: &Game, h: &Hero) {
         let was = self.was;
-        self.was = [h.pain, h.swing, h.dash, h.heal_wait];
+        self.was = [h.pain, h.swing, h.dash, h.heal_wait, h.parry];
         let down = h.down > 0.;
         if down != self.down {
             self.down = down;
@@ -354,12 +384,19 @@ impl Lead {
         if down {
             return;
         }
-        if h.dash > was[2] {
+        if h.parry > was[4] {
+            self.act("contra", 0.04, 1.2, true);
+        } else if h.dash > was[2] {
             self.act("esquiva", 0.02, 1.5, true);
         } else if h.pain > was[0] {
             self.act("dano", 0., 1., false);
         } else if h.swing > was[1] {
-            self.act("onda", 0.2, 1.75, false);
+            // O martelo chega embaixo junto com o golpe das regras.
+            const PACE: f32 = 1.3;
+            let name = STRIKES[h.blow];
+            let hit = mine::clips()[mine::clip(name)].hit;
+            let from = (hit - BLOWS[h.blow].lands * PACE).max(0.);
+            self.act(name, from, PACE, h.blow == SLAM);
         } else if h.heal_wait > was[3] {
             self.act("curar", 0.2, 1.2, false);
         }
@@ -382,6 +419,16 @@ impl Lead {
                 }
             }
         }
+    }
+
+    /// O martelo está no meio de um golpe?
+    fn swishing(&self, h: &Hero) -> bool {
+        let clip = mine::clip(STRIKES[h.blow]);
+        let (from, to) = SWISH[h.blow];
+        self.gesture.is_some_and(|x| {
+            let t = x.t - mine::clips()[clip].hit;
+            x.clip == clip && (from..to).contains(&t)
+        })
     }
 
     /// Fala no ar: gesto de quem fala, se ele não está ocupado.
@@ -416,6 +463,8 @@ pub fn heroes(
     mut players: Query<&mut AnimationPlayer>,
     mut faces: Query<(&mut MorphWeights, &mut Face)>,
     mut shields: Query<&mut Buckler>,
+    bones: Query<&GlobalTransform>,
+    mut swarm: ResMut<Swarm>,
 ) {
     let g = stage.game();
     let dt = time.delta_secs().max(1e-4);
@@ -436,7 +485,19 @@ pub fn heroes(
         let h = &g.world.heroes[i];
         for mut shield in &mut shields {
             if shield.rig == e {
-                shield.raised = h.guard;
+                shield.raised = h.guard && h.swing <= 0. && h.parry <= 0.;
+                let shaft = shield.shaft(&bones);
+                let near = lead.trail.zip(shaft).filter(|_| lead.swishing(h));
+                if let Some((a, b)) = near.filter(|(a, b)| a[0].distance(b[0]) < 1.6) {
+                    let ink = match h.infused {
+                        Some(e) => Ink::lit(glow_of(e), 1.6),
+                        None if h.blow == SLAM => Ink::lit(0xffd890, 1.5),
+                        None => Ink::lit(0xe4f6ff, 1.2),
+                    };
+                    let wide = [0.14, 0.2, 0.28][h.blow];
+                    swish(&mut swarm, a, b, wide, ink);
+                }
+                lead.trail = shaft;
             }
         }
         let now = Pose {
@@ -607,10 +668,7 @@ fn dress_rat(
     let (Ok(mut rat), Some(gltf)) = (critters.get_mut(outer), gltfs.get(&models.rat)) else {
         return;
     };
-    let mood = {
-        let g = stage.game();
-        super::ground::mood(g.theme, g.world.fleeing)
-    };
+    let mood = stage.mood;
     let (player, _) = wardrobe.dress(scene.entity, Some(outer), mood, Vec4::ZERO);
     let (graph, nodes) = shared
         .get_or_insert_with(|| {
@@ -949,6 +1007,65 @@ pub fn trace(
     }
     // Boneco recém-criado ainda não tem malha: tenta de novo no próximo quadro.
     shown.0 = target.filter(|_| found);
+}
+
+/// Pás de moinho: o ângulo e a pressa delas.
+#[derive(Component, Default)]
+pub struct Sails {
+    turn: f32,
+    pace: f32,
+}
+
+/// Travadas, só tremem no vento. Depois do tranco disparam e sossegam num giro calmo.
+pub fn sails(time: Res<Time>, stage: Res<Stage>, mut all: Query<(&mut Transform, &mut Sails)>) {
+    let (spun, now) = {
+        let g = stage.game();
+        (g.world.land.spun, g.world.time)
+    };
+    let dt = time.delta_secs();
+    for (mut place, mut s) in &mut all {
+        let goal = match spun {
+            Some(t) if now - t < 1.4 => 7.,
+            Some(_) => 1.1,
+            None => 0.,
+        };
+        s.pace += (goal - s.pace) * (1. - (-dt * 2.2).exp());
+        s.turn -= s.pace * dt;
+        let shiver = if spun.is_none() {
+            (time.elapsed_secs() * 5.3).sin() * 0.012
+        } else {
+            0.
+        };
+        place.rotation = roll(s.turn + shiver);
+    }
+}
+
+/// Pedra alta em pé, pelo número dela no terreno.
+#[derive(Component)]
+pub struct Slab(pub usize);
+
+/// Em pé, ela pende para o vão. Sem o pé, tomba cada vez mais depressa e assenta com um
+/// tranco.
+pub fn tumble(stage: Res<Stage>, mut all: Query<(&mut Transform, &Slab)>) {
+    const LEAN: f32 = 0.16;
+    let g = stage.game();
+    let land = &g.world.land;
+    for (mut place, slab) in &mut all {
+        let Some(lean) = land.leans.get(slab.0) else {
+            continue;
+        };
+        let angle = lean.since.map_or(LEAN, |since| {
+            let k = (land.time - since) / TUMBLE;
+            if k < 1. {
+                let creep = (k * 60.).sin() * 0.008 * (1. - k * 2.).max(0.);
+                LEAN + (FRAC_PI_2 - LEAN) * k.powi(3) + creep
+            } else {
+                let after = (k - 1.) * TUMBLE;
+                FRAC_PI_2 - (after * 22.).sin().abs() * 0.035 * (-after * 7.).exp()
+            }
+        });
+        place.rotation = roll(-angle);
+    }
 }
 
 /// Quem está atrás de morro ou parede aparece como silhueta: azul e rosa a dupla,

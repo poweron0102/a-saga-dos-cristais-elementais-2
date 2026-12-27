@@ -138,6 +138,7 @@ pub fn theme(room: u8) -> Theme {
             earth: rgb(0x5a5a80, 0.9, 0.),
             sun: rgb(0xffe9c8, 1.25, 0.),
             abyss: rgb(0x0b2438, 1., 0.3),
+            level: 0.,
         },
     };
     match room {
@@ -156,6 +157,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x54428a, 1., 0.),
                 sun: rgb(0xd9d2ff, 1.02, 0.),
                 abyss: rgb(0x0d1140, 1., 0.3),
+                level: 0.,
             },
             ..base
         },
@@ -172,6 +174,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x6a4a4a, 1., 0.),
                 sun: rgb(0xffdcb8, 1.12, 0.),
                 abyss: rgb(0x0c2024, 1., 0.3),
+                level: 0.,
             },
             ..base
         },
@@ -190,6 +193,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x7a6a70, 0.9, 0.),
                 sun: rgb(0xffe2ae, 1.4, 0.),
                 abyss: rgb(0x14405c, 1., 0.22),
+                level: 0.,
             },
         },
         10..=13 => Theme {
@@ -206,6 +210,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0xd0522a, 0.85, 0.),
                 sun: rgb(0xffcfa0, 1.05, 0.),
                 abyss: rgb(0x7c2208, 1., 0.18),
+                level: 0.,
             },
             ..base
         },
@@ -224,6 +229,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x2f6f86, 1., 0.),
                 sun: rgb(0xdff6ff, 1.05, 0.),
                 abyss: rgb(0x06283c, 1., 0.3),
+                level: 0.,
             },
         },
         30..=33 => Theme {
@@ -241,6 +247,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x5c5a34, 1., 0.),
                 sun: rgb(0xffeebc, 1.05, 0.),
                 abyss: rgb(0x14160c, 1., 0.34),
+                level: 0.,
             },
         },
         40..=43 => Theme {
@@ -258,6 +265,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x8fb0cc, 0.9, 0.),
                 sun: rgb(0xfff6e0, 1.2, 0.),
                 abyss: rgb(0xa8cbe6, 0.9, 0.42),
+                level: 0.,
             },
         },
         REACTOR | THRONE => Theme {
@@ -274,6 +282,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x6a3fa0, 1., 0.),
                 sun: rgb(0xf2dcff, 1.05, 0.),
                 abyss: rgb(0x1c0c48, 1., 0.26),
+                level: 0.,
             },
             ..base
         },
@@ -291,6 +300,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0xb4452a, 0.9, 0.),
                 sun: rgb(0xffc9a4, 0.98, 0.),
                 abyss: rgb(0x8a2408, 1., 0.2),
+                level: 0.,
             },
             ..base
         },

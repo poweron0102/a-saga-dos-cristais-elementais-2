@@ -651,10 +651,8 @@ fn base_pose(hero: &TitleHero, cue: &MenuCue) -> (&'static str, &'static str) {
     if hero.hovered && cue.choice != MenuChoice::Quit && !cue.sure {
         mood = if hero.annoyance > 0 {
             "ironica"
-        } else if hero.id == HeroId::Rudeus {
-            "sorrisao"
         } else {
-            "piscadela"
+            "sorrisao"
         };
     }
     (clip, mood)

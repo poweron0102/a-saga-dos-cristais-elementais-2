@@ -1,4 +1,4 @@
-//! A Mine e o Rudeus: andar, esquivar, martelar, cair e subir em máquina.
+//! A Mine e o Rudeus: andar, esquivar, cair e subir em máquina.
 use super::*;
 
 /// Espera da cura, em segundos.
@@ -27,6 +27,16 @@ pub struct Hero {
     pub pain: f32,
     /// Golpe de martelo em andamento.
     pub swing: f32,
+    /// Qual dos golpes é, qual vem depois e até quando a sequência vale.
+    pub blow: usize,
+    pub(super) next: usize,
+    pub(super) chain: f32,
+    /// Segundos até o golpe acertar.
+    pub(super) due: f32,
+    /// Pediu outro antes de este acabar.
+    pub(super) again: bool,
+    /// Contra-ataque com o escudo em andamento.
+    pub parry: f32,
     pub guard: bool,
     /// Caiu no abismo ou na água.
     pub sinking: f32,
@@ -62,6 +72,12 @@ impl Hero {
             dash_wait: 0.,
             pain: 0.,
             swing: 0.,
+            blow: 0,
+            next: 0,
+            chain: 0.,
+            due: 0.,
+            again: false,
+            parry: 0.,
             guard: false,
             sinking: 0.,
             paid: false,
@@ -105,11 +121,20 @@ impl Hero {
     }
 }
 
+/// Os cantos do corpo, a partir do meio dele.
+const CORNERS: [Vec2; 4] = [
+    vec2(-0.2, -0.2),
+    vec2(0.2, -0.2),
+    vec2(-0.2, 0.2),
+    vec2(0.2, 0.2),
+];
+
 impl World {
     pub fn hurt_hero(&mut self, i: usize, damage: f32, way: Vec2) {
         let damage = damage * self.rigor.damage;
         let h = &mut self.heroes[i];
-        if h.down > 0. || h.dash > 0. || h.pain > 0. || h.ride.is_some() || self.immortal {
+        let safe = h.dash > 0. || h.pain > 0. || h.parry > 0.;
+        if h.down > 0. || safe || h.ride.is_some() || self.immortal {
             return;
         }
         let at = h.pos();
@@ -132,10 +157,15 @@ impl World {
     }
 
     pub fn dodge(&mut self, i: usize) {
-        let h = &mut self.heroes[i];
+        let h = &self.heroes[i];
         if h.dash_wait > 0. || !h.able() || h.ride.is_some() {
             return;
         }
+        if i == RUDEUS && self.parry(i) {
+            return;
+        }
+        self.break_off(i);
+        let h = &mut self.heroes[i];
         let way = if h.walk == Vec2::ZERO {
             h.dir
         } else {
@@ -175,6 +205,8 @@ impl World {
             &mut h.dash_wait,
             &mut h.pain,
             &mut h.swing,
+            &mut h.chain,
+            &mut h.parry,
             &mut h.heal_wait,
             &mut h.infusion,
         ] {
@@ -183,6 +215,8 @@ impl World {
         if h.infusion <= 0. {
             h.infused = None;
         }
+        self.step_hammer(i, dt);
+        let h = &mut self.heroes[i];
         if let Some(id) = h.ride {
             return self.keep_seat(i, id);
         }
@@ -226,8 +260,10 @@ impl World {
         let speed = h.vel.length();
         let air = speed > 3.2 || h.afloat > 0.;
         h.airborne = air;
+        self.slip_off(i, dt);
+        let h = &mut self.heroes[i];
         h.pace = 0.;
-        if h.walk != Vec2::ZERO && speed < 2. {
+        if h.walk != Vec2::ZERO && speed < 2. && !h.planted() {
             let force = h.walk.length();
             h.pace = if h.guard { 1.7 } else { 3.7 } * force.min(1.);
             let step = h.walk / force * h.pace * dt;
@@ -286,14 +322,8 @@ impl World {
     }
 
     pub(super) fn fits(&self, h: &Hero, to: Vec2, fly: bool) -> bool {
-        const R: f32 = 0.2;
         let feet = h.feet();
-        let corners = [(-R, -R), (R, -R), (-R, R), (R, R)];
-        if corners.iter().any(|&(x, y)| {
-            self.land
-                .find(to + Vec2::new(x, y))
-                .is_none_or(|i| self.land.bars(i, feet, STEP))
-        }) {
+        if CORNERS.iter().any(|&c| self.barred(to + c, feet)) {
             return false;
         }
         let here = self
@@ -304,6 +334,33 @@ impl World {
             self.land.stands(i, feet) && h.ground - self.land.floor_of(i, feet) <= DROP
         });
         fly || there || !here
+    }
+
+    fn barred(&self, p: Vec2, feet: f32) -> bool {
+        let cell = self.land.find(p);
+        cell.is_none_or(|i| self.land.bars(i, feet, STEP))
+    }
+
+    /// Quem desce um degrau alto e para logo na beirada fica com meio corpo dentro da
+    /// pedra, e dali nenhum passo caberia. Escorrega para fora dela.
+    fn slip_off(&mut self, i: usize, dt: f32) {
+        let h = &self.heroes[i];
+        let feet = h.feet();
+        let inside = CORNERS.iter().filter(|&&c| self.barred(h.at + c, feet));
+        let out = -inside.sum::<Vec2>();
+        if out == Vec2::ZERO {
+            return;
+        }
+        let to = h.at + out.normalize() * 3. * dt;
+        if self
+            .land
+            .find(to)
+            .is_some_and(|k| self.land.stands(k, feet) && !self.land.bars(k, feet, STEP))
+        {
+            let floor = self.land.floor(to, feet);
+            let h = &mut self.heroes[i];
+            (h.at, h.y, h.ground) = (to, (feet - floor).max(0.), floor);
+        }
     }
 
     pub(super) fn slide(&mut self, i: usize, by: Vec2, fly: bool) {
@@ -405,81 +462,6 @@ impl World {
             let (at, ground) = (self.land.spot(k), self.land.cells[k].top);
             self.heroes[i].place(at, ground);
         }
-    }
-
-    // ---------- martelo ----------
-    pub fn hammer(&mut self, i: usize) {
-        let h = &mut self.heroes[i];
-        if h.swing > 0. || !h.able() || h.ride.is_some() {
-            return;
-        }
-        h.swing = 0.38;
-        let (at, dir, feet, effect) = (h.at + h.dir * 0.8, h.dir, h.feet(), h.infused);
-        let mut caught = false;
-        let reach: Vec<(u32, Kind)> = self
-            .foes
-            .iter()
-            .filter(|f| {
-                !f.dead
-                    && (-1.1..1.3).contains(&(f.feet() - feet))
-                    && f.at.distance(at) < 0.85 + f.r
-            })
-            .map(|f| (f.id, f.kind))
-            .collect();
-        for (id, kind) in reach {
-            caught = true;
-            if kind == Kind::Barrel {
-                self.fling(id, dir, 11., 4.);
-                continue;
-            }
-            self.hurt(id, Hit::new(15., Mode::Impact).along(dir));
-            self.fling(id, dir, 7.5, 4.5);
-            if let Some(e) = effect {
-                self.gauge(id, e, 1., dir);
-            }
-        }
-        for c in self.around(at, 0.5) {
-            let tile = self.land.cells[c].tile;
-            if tile == Tile::Cracked {
-                let p = self.cell_at(c, 0.6);
-                self.cue(Cue::Spark(p));
-                self.chip(c, 1., 5.);
-            } else if tile == Tile::Root && self.land.cells[c].fire == 0. {
-                self.chip(c, 1., 6.);
-            }
-        }
-        if let Some(id) = self.machine_near(at, 0.78, feet) {
-            caught = true;
-            self.mend(id);
-            if let Some(e) = effect
-                && self.machine(id).is_some_and(|m| m.phase == Phase::Live)
-            {
-                self.temper(id, e, dir);
-                self.heroes[i].infused = None;
-                self.heroes[i].infusion = 0.;
-            }
-        }
-        let p = Vec3::new(at.x, feet + 0.6, at.y);
-        self.cue(if caught {
-            Cue::Thump(p, 7.)
-        } else {
-            Cue::Whoosh(p)
-        });
-        if let Some(e) = effect.filter(|_| !caught) {
-            self.cue(Cue::Burst(p, e));
-        }
-    }
-
-    /// Máquina com alguma peça perto do ponto.
-    fn machine_near(&self, at: Vec2, r: f32, feet: f32) -> Option<u32> {
-        self.machines
-            .iter()
-            .find(|m| {
-                matches!(m.phase, Phase::Live | Phase::Dormant)
-                    && (m.ground - feet).abs() < 1.1
-                    && m.blocks.iter().any(|b| b.at.distance(at) < r)
-            })
-            .map(|m| m.id)
     }
 
     /// A dupla volta inteira para `at`, um de cada lado.

@@ -307,7 +307,7 @@ fn advance(world: &mut World) {
                 script.wait = 5;
                 script.steps.push_front(format!("room {arg}"));
             }
-            // prologo <sala 1..6> [leve|normal|dificil] [robo]: abre o prólogo ali,
+            // prologo <área 1..8> [leve|normal|dificil] [robo]: abre o prólogo ali,
             // com o que a dupla teria. O robô joga no lugar de quem joga.
             // prologo bench [vezes]: o mapa gigante, com o prólogo repetido.
             "prologo" => {

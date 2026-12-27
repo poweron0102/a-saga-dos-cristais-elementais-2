@@ -45,13 +45,37 @@ pub fn noise(x: i32, y: i32) -> u32 {
     n ^ (n >> 15)
 }
 
-/// Luz geral da sala, trocada só na entrada.
+/// Luz geral do lugar.
 #[derive(Debug, Clone, Copy, ShaderType, PartialEq)]
 pub struct Mood {
     pub sky: Vec4,
     pub earth: Vec4,
     pub sun: Vec4,
     pub abyss: Vec4,
+    /// Altura do chão, abaixo da qual começa a névoa do abismo.
+    pub level: f32,
+}
+
+impl Mood {
+    /// A caminho de outra luz: 0 é esta, 1 é a outra.
+    pub fn toward(self, to: Self, k: f32) -> Self {
+        Self {
+            sky: self.sky.lerp(to.sky, k),
+            earth: self.earth.lerp(to.earth, k),
+            sun: self.sun.lerp(to.sun, k),
+            abyss: self.abyss.lerp(to.abyss, k),
+            level: self.level + (to.level - self.level) * k,
+        }
+    }
+    /// Já dá para ver a diferença?
+    pub fn differs(self, to: Self) -> bool {
+        let far = |a: Vec4, b: Vec4| (a - b).abs().max_element() > 0.002;
+        far(self.sky, to.sky)
+            || far(self.earth, to.earth)
+            || far(self.sun, to.sun)
+            || far(self.abyss, to.abyss)
+            || (self.level - to.level).abs() > 0.02
+    }
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]

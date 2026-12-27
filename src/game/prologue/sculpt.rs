@@ -1,20 +1,28 @@
-//! Esculpe uma sala em blocos, no jeito aprovado do protótipo de relevo. Aqui tudo
-//! se mede em blocos, com altura em meias lajes; [`Sculptor::finish`] entrega o
-//! terreno das regras e o que a tela pinta.
+//! Esculpe o mapa em blocos, no jeito aprovado do protótipo de relevo. Aqui tudo se
+//! mede em blocos, com altura em meias lajes; [`Sculptor::finish`] entrega o terreno
+//! das regras e o que a tela pinta.
+//!
+//! Cada área é desenhada na conta dela, a partir do canto em que a [`Sculptor::pen`]
+//! pousou. Por isso uma área muda de lugar no mapa sem mudar de desenho.
 //!
 //! O mapa sobe para longe da câmera: a oeste e ao norte da área de jogo nasce
 //! morro, a leste e ao sul o chão despenca no vale. Nenhuma borda fica reta.
+use super::rooms::{Prop, Theme};
 use crate::game::{
-    rules::land::{CELL, Cell, Land, Tile},
+    rules::land::{self, CELL, Cell, Land, Lean, Soil, TALL, Tile},
     visuals::surfaces::noise,
 };
 use bevy::prelude::*;
-use std::ops::Range;
+use std::{collections::HashMap, ops::Range};
 
 /// Paisagem em volta da área de jogo.
-pub const MARGIN: i32 = 11;
-/// Fundo do vale e dos buracos, em relação ao chão da sala.
+pub const MARGIN: i32 = 24;
+/// Até onde a paisagem vai além do último chão. Depois disto é só névoa.
+const SIGHT: f32 = 20.;
+/// Fundo do vale e dos buracos, em relação ao chão da área.
 pub const VALLEY: f32 = -10.;
+/// Onde fica a lava, no fundo do vale da Forja.
+pub const LAVA: f32 = VALLEY - 0.4;
 /// Quanto a água fica abaixo da margem.
 pub const POOL: f32 = 0.66;
 
@@ -33,6 +41,9 @@ pub enum Ground {
     /// Chapa de metal da garagem e da Forja.
     Iron,
     Plank,
+    /// Terra fofa, escura e revirada, com pedaços do calçamento em cima. É a que a
+    /// magia de Terra ergue.
+    Slabs,
     /// Fundo do rio, com água por cima.
     Bed,
     /// Fundo de buraco.
@@ -46,6 +57,38 @@ pub struct Scape {
     pub kind: Ground,
     /// Fora da área de jogo: só paisagem.
     pub wild: bool,
+    /// Nada para pintar aqui: névoa, ou a lava de baixo.
+    pub bare: bool,
+    /// Longe o bastante para uma árvore não tapar ninguém.
+    pub free: bool,
+    pub theme: Theme,
+}
+
+/// O que a paisagem precisa saber de cada lugar do mapa.
+#[derive(Clone, Copy, Debug)]
+pub struct Lay {
+    pub theme: Theme,
+    /// Altura do chão da área, de onde se mede o vale.
+    pub level: f32,
+    /// Crista de montanha: não há morro, só abismo para todo lado.
+    pub airy: bool,
+    /// Paisagem de blocos largos, para passar depressa. A câmera olha ao contrário.
+    pub calm: bool,
+    /// Montanha que atravessa o mapa aqui, com esta altura acima do chão.
+    pub ridge: f32,
+}
+
+/// Marcas da planta: onde nasce gente, item e luta.
+pub type Marks = HashMap<char, Vec<Vec2>>;
+
+/// O mapa pronto.
+#[derive(Clone)]
+pub struct Room {
+    pub land: Land,
+    pub scape: Vec<Scape>,
+    pub props: Vec<Prop>,
+    /// As marcas de cada área.
+    pub marks: Vec<Marks>,
 }
 
 /// Ruído contínuo de 0 a 1, com manchas do tamanho de `span`.
@@ -72,18 +115,34 @@ struct Spot {
     kind: Ground,
     tile: Tile,
     spikes: bool,
+    /// Onde a regra põe o chão, quando não é onde se pinta.
+    foot: Option<f32>,
 }
 
 type Span = Range<i32>;
+
+/// Um bloco de paisagem, e a quantos blocos ele está do chão mais perto.
+struct Wild {
+    top: f32,
+    kind: Ground,
+    tile: Tile,
+    d: f32,
+}
 
 pub struct Sculptor {
     w: i32,
     h: i32,
     cells: Vec<Option<Spot>>,
-    decks: Vec<(i32, i32, f32)>,
-    marks: Vec<(char, Vec2)>,
-    /// Paisagem de blocos largos.
-    pub calm: bool,
+    decks: Vec<(usize, f32)>,
+    /// Até onde cada casa de terra fofa sobe, e com quais outras.
+    soils: Vec<(usize, f32, u16)>,
+    leans: Vec<Lean>,
+    marks: Vec<Marks>,
+    props: Vec<Prop>,
+    /// Canto e altura da área que se desenha agora, e o número dela.
+    pen: IVec2,
+    rise: f32,
+    area: usize,
 }
 
 impl Sculptor {
@@ -95,17 +154,32 @@ impl Sculptor {
             h,
             cells: vec![None; (w * h) as usize],
             decks: vec![],
+            soils: vec![],
+            leans: vec![],
             marks: vec![],
-            calm: false,
+            props: vec![],
+            pen: IVec2::ZERO,
+            rise: 0.,
+            area: 0,
         }
     }
 
+    /// Daqui em diante, tudo se mede a partir deste canto e desta altura.
+    pub fn pen(&mut self, area: usize, at: IVec2, rise: f32) -> &mut Self {
+        (self.area, self.pen, self.rise) = (area, at, rise);
+        self
+    }
+
     fn index(&self, x: i32, z: i32) -> Option<usize> {
-        let (x, z) = (x + MARGIN, z + MARGIN);
+        let (x, z) = (x + self.pen.x + MARGIN, z + self.pen.y + MARGIN);
         (x >= 0 && z >= 0 && x < self.w && z < self.h).then(|| (z * self.w + x) as usize)
     }
     fn get(&self, x: i32, z: i32) -> Option<Spot> {
-        self.index(x, z).and_then(|i| self.cells[i])
+        let spot = self.index(x, z).and_then(|i| self.cells[i])?;
+        Some(Spot {
+            top: spot.top - self.rise,
+            ..spot
+        })
     }
     pub fn top(&self, x: i32, z: i32) -> f32 {
         self.get(x, z).map_or(0., |c| c.top)
@@ -113,7 +187,11 @@ impl Sculptor {
 
     fn set(&mut self, x: i32, z: i32, spot: Spot) {
         if let Some(i) = self.index(x, z) {
-            self.cells[i] = Some(spot);
+            self.cells[i] = Some(Spot {
+                top: spot.top + self.rise,
+                foot: spot.foot.map(|f| f + self.rise),
+                ..spot
+            });
         }
     }
 
@@ -128,6 +206,7 @@ impl Sculptor {
                         kind,
                         tile,
                         spikes: false,
+                        foot: None,
                     },
                 );
             }
@@ -176,6 +255,76 @@ impl Sculptor {
         self
     }
 
+    /// Caminho que segue uma linha quebrada e sobe ou desce por ela, em meias lajes. A
+    /// beirada come um pouco aqui e ali. Cada ponto é `(x, z, altura)`.
+    pub fn trail(&mut self, line: &[(f32, f32, f32)], wide: f32, kind: Ground) -> &mut Self {
+        let points: Vec<Vec3> = line.iter().map(|(x, z, h)| Vec3::new(*x, *h, *z)).collect();
+        let low = points.iter().copied().reduce(Vec3::min).unwrap() - wide;
+        let high = points.iter().copied().reduce(Vec3::max).unwrap() + wide;
+        for j in low.z.floor() as i32..=high.z.ceil() as i32 {
+            for i in low.x.floor() as i32..=high.x.ceil() as i32 {
+                let p = Vec2::new(i as f32 + 0.5, j as f32 + 0.5);
+                let near = points
+                    .windows(2)
+                    .map(|w| {
+                        let way = w[1].xz() - w[0].xz();
+                        let to = p - w[0].xz();
+                        let t = (to.dot(way) / way.length_squared()).clamp(0., 1.);
+                        let d = p.distance(w[0].xz() + way * t);
+                        // Degrau em fileira reta, mesmo quando o caminho vai de viés.
+                        let k = if way.y.abs() > way.x.abs() {
+                            to.y / way.y
+                        } else {
+                            to.x / way.x
+                        };
+                        let h = w[0].y + (w[1].y - w[0].y) * k.clamp(0., 1.);
+                        (d, h, w[0].y != w[1].y)
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                let Some((d, h, slope)) = near else { continue };
+                if d > wide / 2. + (drift(p, 2.3, 5) - 0.6) * 0.9 {
+                    continue;
+                }
+                let kind = if slope { Ground::Stair } else { kind };
+                self.floor(i..i + 1, j..j + 1, snap(h, 0.5), kind);
+            }
+        }
+        self
+    }
+
+    /// Praça redonda, com a beirada roída.
+    pub fn disc(&mut self, x: f32, z: f32, r: f32, top: f32, kind: Ground) -> &mut Self {
+        for j in (z - r) as i32 - 1..=(z + r) as i32 + 1 {
+            for i in (x - r) as i32 - 1..=(x + r) as i32 + 1 {
+                let p = Vec2::new(i as f32 + 0.5, j as f32 + 0.5);
+                if p.distance(Vec2::new(x, z)) < r - drift(p, 2.6, 15) * (r * 0.16).min(1.6) {
+                    self.floor(i..i + 1, j..j + 1, top, kind);
+                }
+            }
+        }
+        self
+    }
+
+    /// Parede de um engenho que o vento empurra. `foot` é o chão em frente dela.
+    pub fn vane(&mut self, x: Span, z: Span, top: f32, foot: f32) -> &mut Self {
+        for j in z {
+            for i in x.clone() {
+                self.set(
+                    i,
+                    j,
+                    Spot {
+                        top,
+                        kind: Ground::Brick,
+                        tile: Tile::Vane,
+                        spikes: false,
+                        foot: Some(foot),
+                    },
+                );
+            }
+        }
+        self
+    }
+
     /// Bloco alto que barra passagem e tiro.
     pub fn block(&mut self, x: Span, z: Span, top: f32, kind: Ground) -> &mut Self {
         self.put(&x, &z, top, kind, Tile::Wall)
@@ -216,6 +365,7 @@ impl Sculptor {
                         kind: Ground::Brick,
                         tile: Tile::Wall,
                         spikes: true,
+                        foot: None,
                     },
                 );
             }
@@ -291,15 +441,92 @@ impl Sculptor {
     pub fn deck(&mut self, x: Span, z: Span, top: f32) -> &mut Self {
         for j in z {
             for i in x.clone() {
-                self.decks.push((i, j, top));
+                if let Some(k) = self.index(i, j) {
+                    self.decks.push((k, top + self.rise));
+                }
             }
         }
         self
     }
 
     pub fn mark(&mut self, c: char, at: &[(f32, f32)]) -> &mut Self {
-        self.marks
-            .extend(at.iter().map(|(x, z)| (c, Vec2::new(*x, *z))));
+        if self.marks.len() <= self.area {
+            self.marks.resize(self.area + 1, default());
+        }
+        let corner = self.pen.as_vec2() + MARGIN as f32;
+        let spots = at.iter().map(|(x, z)| (Vec2::new(*x, *z) + corner) * CELL);
+        self.marks[self.area].entry(c).or_default().extend(spots);
+        self
+    }
+
+    pub fn props(&mut self, all: impl IntoIterator<Item = Prop>) -> &mut Self {
+        let corner = self.pen.as_vec2();
+        for mut prop in all {
+            let (x, z) = prop.place();
+            (*x, *z) = (*x + corner.x, *z + corner.y);
+            self.props.push(prop);
+        }
+        self
+    }
+
+    /// O chão `was` daqui cedeu até `low` e virou terra fofa, pintada de `kind`. A
+    /// Terra o devolve, tudo de uma vez, à altura que ele tinha.
+    pub fn sink(
+        &mut self,
+        x: Span,
+        z: Span,
+        was: Ground,
+        kind: Ground,
+        low: impl Fn(i32, i32) -> f32,
+    ) -> &mut Self {
+        let patch = 1 + self.soils.last().map_or(0, |s| s.2);
+        for j in z {
+            for i in x.clone() {
+                let (Some(c), Some(k)) = (self.get(i, j), self.index(i, j)) else {
+                    continue;
+                };
+                let low = low(i, j);
+                if c.kind != was || c.tile != Tile::Floor || c.top <= low {
+                    continue;
+                }
+                self.soils.push((k, c.top + self.rise, patch));
+                self.put(&(i..i + 1), &(j..j + 1), low, kind, Tile::Loose);
+            }
+        }
+        self
+    }
+
+    /// Barranco que só se vê: quem pisa ali cai.
+    pub fn slope(&mut self, x: Span, z: Span, top: f32, kind: Ground) -> &mut Self {
+        for j in z {
+            for i in x.clone() {
+                let h = snap(
+                    top - drift(Vec2::new(i as f32, j as f32), 2.1, 33) * 2.4,
+                    0.5,
+                );
+                self.put(&(i..i + 1), &(j..j + 1), h, kind, Tile::Void);
+            }
+        }
+        self
+    }
+
+    /// Pedra alta de um bloco de fundura, com o pé rachado, na coluna `x`. Quando o pé
+    /// quebra, ela tomba para o leste e fica deitada.
+    pub fn lean(&mut self, x: i32, z: Span) -> &mut Self {
+        self.tile(x..x + 1, z.clone(), Tile::Leaning);
+        let low = IVec2::new(x, z.start) + self.pen + MARGIN;
+        let wide = z.end - z.start;
+        self.leans.push(Lean {
+            base: land::Area {
+                low,
+                size: IVec2::new(1, wide),
+            },
+            lie: land::Area {
+                low: low + IVec2::X,
+                size: IVec2::new(TALL, wide),
+            },
+            since: None,
+        });
         self
     }
 
@@ -332,84 +559,275 @@ impl Sculptor {
         self
     }
 
-    /// Morro atrás, vale na frente. A altura parte do chão mais perto.
-    fn wild(&self, x: i32, z: i32) -> (f32, Ground, Tile) {
-        // Na pista da fuga o morro passa depressa: pilares largos, sem picotado.
-        let (x, z) = if self.calm {
-            (x.div_euclid(3) * 3 + 1, z.div_euclid(3) * 3 + 1)
-        } else {
-            (x, z)
-        };
-        let p = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
-        let mut near = (f32::INFINITY, 0., Vec2::ZERO);
-        for r in 1..=MARGIN + 6 {
-            let ring = (-r..=r).flat_map(|k| [(k, -r), (k, r), (-r, k), (r, k)]);
-            for (a, b) in ring {
-                if let Some(c) = self.get(x + a, z + b).filter(|c| c.tile != Tile::Void) {
-                    let d = Vec2::new(a as f32, b as f32);
-                    if d.length() < near.0 {
-                        near = (d.length(), c.top, d);
-                    }
+    /// De cada casa vazia, o chão mais perto.
+    fn nearest(&self) -> Vec<Option<usize>> {
+        let (w, h) = (self.w, self.h);
+        let at = |i: usize| Vec2::new((i as i32 % w) as f32, (i as i32 / w) as f32);
+        let mut near: Vec<Option<usize>> = (0..self.cells.len())
+            .map(|i| self.cells[i].filter(|c| c.tile != Tile::Void).map(|_| i))
+            .collect();
+        let mut pull = |x: i32, z: i32, around: &[(i32, i32)]| {
+            let i = (z * w + x) as usize;
+            for (a, b) in around {
+                let (x, z) = (x + a, z + b);
+                if x < 0 || z < 0 || x >= w || z >= h {
+                    continue;
+                }
+                let Some(k) = near[(z * w + x) as usize] else {
+                    continue;
+                };
+                let d = |k: usize| at(k).distance_squared(at(i));
+                if near[i].is_none_or(|old| d(k) < d(old)) {
+                    near[i] = Some(k);
                 }
             }
-            if near.0 <= r as f32 {
-                break;
+        };
+        for z in 0..h {
+            for x in 0..w {
+                pull(x, z, &[(-1, 0), (0, -1), (-1, -1), (1, -1)]);
+            }
+            for x in (0..w).rev() {
+                pull(x, z, &[(1, 0)]);
             }
         }
-        let (d, here, way) = near;
+        for z in (0..h).rev() {
+            for x in (0..w).rev() {
+                pull(x, z, &[(1, 0), (0, 1), (1, 1), (-1, 1)]);
+            }
+            for x in 0..w {
+                pull(x, z, &[(-1, 0)]);
+            }
+        }
+        near
+    }
+
+    /// Até que altura a paisagem pode ir sem tapar o chão que está atrás dela. A
+    /// câmera olha do sudeste.
+    fn ceiling(&self, lay: &impl Fn(IVec2) -> Lay) -> Vec<f32> {
+        let mut cap = vec![f32::INFINITY; self.cells.len()];
+        for z in 0..self.h {
+            let back = lay(IVec2::new(0, z - MARGIN)).calm;
+            for x in 0..self.w {
+                let i = (z * self.w + x) as usize;
+                for (a, b, rise) in [(1, 0, 0.3), (0, 1, 0.4), (1, 1, 0.6)] {
+                    if x >= a && z >= b {
+                        let from = cap[((z - b) * self.w + x - a) as usize];
+                        cap[i] = cap[i].min(from + rise);
+                    }
+                }
+                if let Some(c) = self.cells[i]
+                    && !back
+                    && !matches!(c.tile, Tile::Wall | Tile::Void | Tile::Vane)
+                {
+                    cap[i] = cap[i].min(c.top - 0.6);
+                }
+            }
+        }
+        cap
+    }
+
+    /// Morro atrás, vale na frente. A altura parte do chão mais perto, em `near`.
+    fn wild(&self, p: IVec2, near: Option<usize>, cap: f32, lay: Lay) -> Option<Wild> {
+        let near = near?;
+        let q = IVec2::new(near as i32 % self.w, near as i32 / self.w) - MARGIN;
+        let here = self.cells[near].unwrap().top;
+        let way = (q - p).as_vec2();
+        let d = way.length();
+        let p = p.as_vec2() + 0.5;
         let rough = drift(p, 5.5, 2) * 0.65 + drift(p, 2.1, 3) * 0.35;
+        if d > SIGHT + rough * 6. - 3. {
+            return None;
+        }
         // `way` aponta para a área de jogo: positivo quer dizer que ela fica a
         // leste ou ao sul daqui, então este bloco está atrás dela.
-        let behind = way.x + way.y;
+        let behind = if lay.airy { -d } else { way.x + way.y };
         // Entre o morro e o vale a encosta desce em leque, sem virar paredão.
         let lean = (behind.abs() / d.max(0.1) / 0.9).min(1.);
-        if behind > 0. {
-            let rise = (1.6 + d * 0.8 + rough * 3.6).min(8. + rough * 3.);
-            let h = here + 1. + (rise - 1.).max(0.) * lean;
+        let hill = |h: f32| {
             let kind = if rough > 0.6 {
                 Ground::Rock
             } else {
                 Ground::Grass
             };
-            (snap(h, if d < 3. { 0.5 } else { 1. }), kind, Tile::Wall)
-        } else {
-            let shelf = if d < 2. + rough * 2. { 0.5 } else { 1.9 };
-            let deep = VALLEY + rough * 2.;
-            let fall = (0.8 + d * shelf + rough * 1.5) * (0.25 + 0.75 * lean);
-            let h = (here - fall).max(deep);
-            let kind = if h > deep + 0.5 && rough < 0.45 {
-                Ground::Rock
+            // Morro que taparia o chão de trás baixa até sair da frente.
+            let h = snap(
+                h.min(cap.max(lay.level + VALLEY)),
+                if d < 3. { 0.5 } else { 1. },
+            );
+            let tile = if h < here - 0.6 {
+                Tile::Void
             } else {
-                Ground::Grass
+                Tile::Wall
             };
-            (snap(h, 1.), kind, Tile::Void)
+            Wild {
+                top: h,
+                kind,
+                tile,
+                d,
+            }
+        };
+        if lay.ridge > 0. {
+            let h = lay.level + lay.ridge + rough * 4.;
+            return Some(hill(h.min(here + 1. + d * 2.2)));
+        }
+        if behind > 0. {
+            let rise = (1.6 + d * 0.8 + rough * 3.6).min(8. + rough * 3.);
+            return Some(hill(here + 1. + (rise - 1.).max(0.) * lean));
+        }
+        let shelf = if d < 2. + rough * 2. { 0.5 } else { 1.9 };
+        let shelf = if lay.airy { shelf + 0.9 } else { shelf };
+        let deep = lay.level + VALLEY + rough * 2.;
+        let fall = (0.8 + d * shelf + rough * 1.5) * (0.25 + 0.75 * lean);
+        let h = (here - fall).max(deep);
+        let kind = if h > deep + 0.5 && (rough < 0.45 || lay.airy) {
+            Ground::Rock
+        } else {
+            Ground::Grass
+        };
+        Some(Wild {
+            top: snap(h, 1.),
+            kind,
+            tile: Tile::Void,
+            d,
+        })
+    }
+
+    /// Altura da margem da água encostada nesta casa, se houver.
+    fn shore(&self, i: usize) -> Option<f32> {
+        self.sides(i)
+            .filter_map(|k| self.cells[k])
+            .filter(|c| c.kind == Ground::Bed)
+            .map(|c| c.top)
+            .reduce(f32::max)
+    }
+    fn sides(&self, i: usize) -> impl Iterator<Item = usize> + use<> {
+        let (w, h) = (self.w, self.h);
+        let (x, z) = (i as i32 % w, i as i32 / w);
+        [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            .into_iter()
+            .map(move |(a, b)| (x + a, z + b))
+            .filter(move |(x, z)| (0..w).contains(x) && (0..h).contains(z))
+            .map(move |(x, z)| (z * w + x) as usize)
+    }
+
+    /// A beirada comida de um pátio não pode deixar vão entre o chão e a água: o chão
+    /// se estende até ela.
+    fn banks(&mut self) {
+        let mut found = vec![];
+        for i in 0..self.cells.len() {
+            if self.cells[i].is_some() {
+                continue;
+            }
+            let Some(bank) = self.shore(i) else { continue };
+            let ground = self
+                .sides(i)
+                .filter_map(|k| self.cells[k])
+                .find(|c| c.tile == Tile::Floor && c.foot.is_none() && (c.top - bank).abs() <= 0.5);
+            found.extend(ground.map(|c| (i, c)));
+        }
+        for (i, c) in found {
+            self.cells[i] = Some(c);
         }
     }
 
-    pub fn finish(self) -> (Land, Vec<Scape>) {
+    /// Onde a água encosta na paisagem, uma beira de pedra a segura. Mais baixa que
+    /// ela, a paisagem deixaria a água solta no ar.
+    fn rims(&self, hills: &mut [Option<Wild>]) {
+        for (i, hill) in hills.iter_mut().enumerate() {
+            let (Some(hill), Some(bank)) = (hill, self.shore(i)) else {
+                continue;
+            };
+            if hill.top < bank + 0.5 {
+                let (x, z) = (i as i32 % self.w, i as i32 / self.w);
+                hill.top = bank + 0.5 + 0.5 * (noise(x, z) % 2) as f32;
+                hill.kind = Ground::Rock;
+                hill.tile = Tile::Wall;
+            }
+        }
+    }
+
+    /// Buraco de um ou dois blocos no meio do morro parece poço, e não pedra: sobe
+    /// até o vizinho mais baixo dos que o cercam.
+    fn fill_wells(&self, hills: &mut [Option<Wild>]) {
+        for _ in 0..3 {
+            let tops: Vec<Option<f32>> = hills.iter().map(|w| w.as_ref().map(|w| w.top)).collect();
+            for i in 0..hills.len() {
+                let Some(here) = tops[i] else { continue };
+                let mut high: Vec<f32> = self
+                    .sides(i)
+                    .filter_map(|k| tops[k])
+                    .filter(|t| *t > here)
+                    .collect();
+                if high.len() >= 3 {
+                    high.sort_by(f32::total_cmp);
+                    hills[i].as_mut().unwrap().top = high[0];
+                }
+            }
+        }
+    }
+
+    /// `lay` diz o que é cada lugar do mapa, em blocos da área de jogo.
+    pub fn finish(mut self, lay: impl Fn(IVec2) -> Lay) -> Room {
+        self.banks();
+        let near = self.nearest();
+        let cap = self.ceiling(&lay);
+        let mut hills: Vec<Option<Wild>> = (0..self.cells.len())
+            .map(|i| {
+                let p = IVec2::new(i as i32 % self.w, i as i32 / self.w) - MARGIN;
+                let place = lay(p);
+                // Na pista da fuga o morro passa depressa: pilares largos, sem picotado.
+                let wide = p.div_euclid(IVec2::splat(3)) * 3 + 1;
+                let k = ((wide.y + MARGIN) * self.w + wide.x + MARGIN) as usize;
+                if self.cells[i].is_some() {
+                    None
+                } else if place.calm && self.cells.get(k).is_some_and(Option::is_none) {
+                    self.wild(wide, near[k], cap[i], place)
+                } else {
+                    self.wild(p, near[i], cap[i], place)
+                }
+            })
+            .collect();
+        self.fill_wells(&mut hills);
+        self.rims(&mut hills);
         let mut land = Land::empty(self.w, self.h);
         let mut scape = Vec::with_capacity(self.cells.len());
         for i in 0..self.cells.len() {
-            let (x, z) = (i as i32 % self.w - MARGIN, i as i32 / self.w - MARGIN);
+            let p = IVec2::new(i as i32 % self.w, i as i32 / self.w) - MARGIN;
+            let place = lay(p);
+            let (level, theme) = (place.level, place.theme);
+            // Na Forja o fundo do vale e dos buracos some, e a lava aparece.
+            let molten =
+                |top: f32, pit: bool| theme == Theme::Ember && (pit || top < level + VALLEY + 2.6);
             let Some(c) = self.cells[i] else {
-                let (top, kind, tile) = self.wild(x, z);
-                let floor = if tile == Tile::Void { 0. } else { top };
+                let found = hills[i].take();
+                let bare = found.as_ref().is_none_or(|w| molten(w.top, false));
+                let Wild { top, kind, tile, d } = found.unwrap_or(Wild {
+                    top: level + VALLEY,
+                    kind: Ground::Grass,
+                    tile: Tile::Void,
+                    d: 0.,
+                });
+                let free = d > 4.5 && !place.calm && cap[i] - top > 8.;
+                let floor = if tile == Tile::Void { level } else { top };
                 land.cells[i] = Cell::new(tile, floor * CELL);
                 scape.push(Scape {
-                    top,
+                    top: if bare { level + LAVA - 0.6 } else { top },
                     kind,
                     wild: true,
+                    bare,
+                    free,
+                    theme,
                 });
                 continue;
             };
             let walk = match c.tile {
                 Tile::River => c.top - 0.5,
-                _ => c.top,
+                _ => c.foot.unwrap_or(c.top),
             };
             land.cells[i] = Cell::new(c.tile, walk * CELL);
             land.cells[i].spikes = c.spikes;
             let (top, kind) = if c.tile == Tile::Span {
-                (VALLEY, Ground::Pit)
+                (level + VALLEY, Ground::Pit)
             } else {
                 (
                     match c.kind {
@@ -420,16 +838,29 @@ impl Sculptor {
                     c.kind,
                 )
             };
+            let bare = molten(f32::INFINITY, kind == Ground::Pit);
             scape.push(Scape {
-                top,
+                top: if bare { level + LAVA - 0.6 } else { top },
                 kind,
                 wild: false,
+                bare,
+                free: false,
+                theme,
             });
         }
-        for (x, z, top) in &self.decks {
-            let i = ((z + MARGIN) * self.w + x + MARGIN) as usize;
-            land.cells[i].deck = Some(top * CELL);
+        for (i, top) in &self.decks {
+            land.cells[*i].deck = Some(top * CELL);
         }
+        for &(i, goal, patch) in &self.soils {
+            let c = &mut land.cells[i];
+            c.soil = Some(Soil {
+                low: c.top,
+                goal: goal * CELL,
+                patch,
+                since: None,
+            });
+        }
+        land.leans = self.leans;
         // Do vale, quem voa vê a beirada no nível dela.
         for i in 0..land.cells.len() {
             if land.cells[i].tile == Tile::Void {
@@ -445,10 +876,11 @@ impl Sculptor {
                 }
             }
         }
-        for (c, at) in self.marks {
-            let p = (at + MARGIN as f32) * CELL;
-            land.marks.entry(c).or_default().push(p);
+        Room {
+            land,
+            scape,
+            props: self.props,
+            marks: self.marks,
         }
-        (land, scape)
     }
 }

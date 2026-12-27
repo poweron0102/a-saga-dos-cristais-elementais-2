@@ -28,6 +28,7 @@ O prólogo usa os modelos animados de `assets/modelos/`: a dupla e os ratos em `
 - **Filmar a Caldeira de perto:** `prologo 6 normal robo; ritmo 12; wait 400; filma solo; filma perto caldeira 11; filma frente; filma fogo; filme 95 pasta` em `CRISTAIS_LAB`. Vale também `beber`, `vapor`, `soco`, `mao` e `gelo`.
 
 - **Tabela de movimentos:** `mine/clips.rs` é gerado por `prototipos/tripo/mine/ferramentas/tabela_rust.py` a partir do `clipes.json`. Não edite à mão. O código pede pelo nome `parada`, `guarda`, `correr`, `cair` e `pousar`: todo personagem precisa deles.
+- **Movimento de um personagem só** (os golpes do Rudeus) vai no fim da tabela. Quem não o tem no GLB usa `guarda` no lugar.
 - **Correr e atacar ao mesmo tempo:** o grafo separa pernas e resto pelo começo do nome do osso (`raiz, quadril, coxa, canela, pe_, saia, cinto`). Osso novo de perna ou roupa de baixo entra nessa lista.
 - **Rosto:** `mine/face.rs` mistura as formas em expressões, pisca, move o olhar e segue o texto da fala. Procura pelo nome e ignora a forma que faltar.
 - **Material:** `skin.wesl` dá a luz de pele e pano igual à do cenário. O padrão do Bevy destoa. Onde o mapa de metal é alto, ele espelha céu claro e chão escuro; o mapa sozinho não deixava o dourado com cara de metal.

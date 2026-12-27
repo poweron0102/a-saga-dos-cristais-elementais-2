@@ -839,7 +839,7 @@ impl World {
         corner: Vec2,
         r: f32,
     ) -> bool {
-        let cracked = cell.is_some_and(|c| self.land.cells[c].tile == Tile::Cracked);
+        let cracked = cell.is_some_and(|c| self.land.cells[c].tile.brittle());
         let m = self.machine_mut(id).unwrap();
         let Some(b) = m.block(key).map(|b| (b.at, b.h)) else {
             return false;
@@ -874,6 +874,7 @@ impl World {
         {
             m.vel *= 0.7;
             self.crumble(c);
+            self.topple(c);
             return true;
         }
         let lever = normal.x * arm.y - normal.y * arm.x;
@@ -1203,6 +1204,7 @@ impl World {
             dir: unit(dir),
             aim,
             sure: false,
+            dive: false,
             owner: Who::Piece(id, key),
             depth,
             force: 1.,
@@ -1337,7 +1339,7 @@ impl World {
         if b.key[1] < 2 {
             for c in self.around(at + b.dir * 0.2, 0.4) {
                 let tile = self.land.cells[c].tile;
-                if tile == Tile::Cracked {
+                if tile.brittle() {
                     cutting = true;
                     self.chip(c, dt * 5., 5.);
                     if self.rng.next() < dt * 10. {
@@ -1401,6 +1403,9 @@ impl World {
 
     // ---------- quebrar e consertar ----------
     pub fn hurt_block(&mut self, id: u32, key: Key, damage: f32) {
+        if self.immortal {
+            return;
+        }
         let damage = damage * self.rigor.wreck;
         let Some(m) = self.machine(id) else { return };
         let Some(b) = m.block(key).filter(|_| m.panic <= 0.) else {

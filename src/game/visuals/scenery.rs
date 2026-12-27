@@ -32,6 +32,7 @@ pub fn mood(turn: f32) -> Mood {
         earth: linear(0x5c5470, 0.72, 1.),
         sun: linear(0xffdfa6, 1.95, turn),
         abyss: linear(0x3f7f92, 0.8, 0.05),
+        level: 0.,
     }
 }
 

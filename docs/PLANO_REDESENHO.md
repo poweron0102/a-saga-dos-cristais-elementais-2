@@ -10,7 +10,7 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 
 | Etapa | Situação |
 |---|---|
-| 0 a 5, até o fim do prólogo | No jogo. Regras em `src/game/rules/`, salas e roteiro em `src/game/prologue/`, tela em `src/game/prologue/view/`. O robô joga as seis salas nas três dificuldades |
+| 0 a 5, até o fim do prólogo | No jogo. Regras em `src/game/rules/`, mapa e roteiro em `src/game/prologue/`, tela em `src/game/prologue/view/`. O robô joga o mapa inteiro nas três dificuldades |
 | 6 a 9 | Não começaram. A vila e os setores ainda usam as regras, a HUD e os modelos antigos |
 
 **Diferente do que o plano previa:**
@@ -18,6 +18,27 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 - As perguntas 1, 2, 3 e 8 da seção 8 seguiram a sugestão: o Grimório abre na luta e pausa, a cura fica em `H`, a dica da primeira vez é ícone com tecla, e no canal do prólogo só gelo frágil e raízes atravessam. Dá para mudar.
 - Na Oficina e no Grimório, o painel "Ao vivo" dos protótipos, com a simulação rodando, não entrou. No lugar há um cartão com a peça ou a runa escolhida.
 - A Caldeira segue o que você pediu depois do protótipo: sem pernas, anda com os braços, cospe fogo de perto pela barriga, bebe com a mão em forma de canudo, solta vapor bem mais longe e, com uma mão, anda devagar aos pulinhos. Fogo, água e vapor usam as partículas e a água do jogo.
+
+### O prólogo num mapa só
+
+**[decidido]** Acabaram os níveis com teleporte: o prólogo é um mapa contínuo, do portão ao coração da Forja, e os elementos da Mine ficam espalhados, cada um num lugar que combina com ele. O resto desta parte é **[sugestão]**, para você vetar jogando.
+
+| Área | O que a Mine acha | Como se passa para a próxima |
+|---|---|---|
+| 1. O portão | já vem com Fogo | escada de pedra atrás das raízes queimadas |
+| 2. A pedreira, nova | **Terra**, e o Grimório abre | a estrada afundou em cima de terra fofa: Terra ergue cada trecho de volta |
+| 3. O ferro-velho | | a rachadura do beco dá na estrada que sobe a serra |
+| 4. O passo dos ventos, novo | **Ar** e a forma Sopro | o vento gira o moinho, que abre a porta para a escadaria |
+| 5. O canal | **Água**, numa nascente, e a forma Onda | portão do canal |
+| 6. A garagem | | porta de carga: só abre com o peso do carro e dos dois |
+| 7. A fuga | | o túnel desce até a lava, e a Caldeira irrompe da boca dele |
+| 8. O coração da Forja | | |
+
+- **A caverna de magma não precisou ficar separada.** O túnel da garagem entra na montanha, e a câmera gira dentro dele.
+- **Regras novas:** Terra ergue terra fofa e Explosão quebra rocha, como martelo, serra e barril (ver "Um verbo por elemento", na seção 3). Ar gira moinho. Inimigo de onda que foi parar onde não há caminho volta por um portal depois de 8 s, para a luta não ficar presa.
+- **Martelo em três golpes:** segurar ou clicar no tempo emenda. A batida (10) trava ou deixa tonto, com 30% de chance para cada; a varrida (12) pega em arco e faz as duas coisas em 90% das vezes; a marretada (28) pega em área e arremessa em 80%. Parar 0,6 s volta ao primeiro, e esquivar não. Esquiva apertada até 0,2 s antes do golpe chegar vira contra-ataque com o escudo: arremessa quem atacou e devolve pedra. Regras em `src/game/rules/hammer.rs`.
+- **Segredos:** agora são sete. Os novos são "Poço da pedreira", "Beirada do passo" e "Pedra bamba". Dá para voltar a pé e buscar todos até entrar na porta de carga.
+- **Save** guarda a área. O antigo, de seis salas, abre na área equivalente.
 
 **Falta para a prova da etapa 5:** você jogar e aprovar. Jogo a dois e controle físico só foram testados pelo laboratório.
 
@@ -78,8 +99,33 @@ Isso muda a regra antiga do GDD, de configurar só fora de combate.
 ### Magia
 - Quatro magias prontas, um botão cada. Acabou escolher runa antes de atacar.
 - Construir é encaixar no círculo: **o que encosta, liga**. Formas, cristais, gatilhos e glifos.
-- O elemento age sobre o material do cenário: rio, raiz, rocha, vento.
+- O elemento age sobre o material do cenário: rio, raiz, rocha, vento, terra fofa.
 - Cristais são contados, e a conta é uma só para as quatro magias.
+
+### Um verbo por elemento
+Decidido em 26/12/2026, porque na pedreira a Terra quebrava uma pedra e a ponte aparecia em outro lugar.
+
+| Magia | O que faz no cenário |
+|---|---|
+| Fogo | queima e derrete |
+| Água | apaga e molha |
+| Ar | empurra e gira |
+| **Terra** | **ergue terra fofa** **[decidido]** |
+| **Explosão** (Fogo + Ar) | **quebra rocha** **[decidido]** |
+| Estilhaços (Terra + Ar) | corta raízes, não quebra rocha **[sugestão]** |
+| Magma (Fogo + Terra) | vira pedra, não quebra rocha **[sugestão]** |
+
+- **Terra fofa** é um material com cara própria: escura, com torrões, brotos verdes e pedaços do calçamento tortos em cima. Só ela sobe, o trecho inteiro de uma vez, com quem estiver nela, e fica no alto para sempre. Basta 1 cristal. **[decidido]** que é só ela, e não qualquer chão de terra.
+- **Na pedreira:** a escada da cava cedeu, e a Terra a devolve. É a primeira vez, pequena e sem queda. Depois vem a estrada afundada, com três trechos da mesma terra.
+- **Pedra que tomba:** pedra alta, inclinada sobre o vão e rachada no pé. Quebrou o pé, ela tomba e vira passarela. A do passo dos ventos fica **fora do caminho principal** **[decidido]** e leva ao baú "Pedra bamba", com 1 cristal de Ar **[sugestão]**.
+
+### Teste de todo enigma
+**[sugestão]** Um enigma só entra se passar nos cinco:
+1. O que se acerta é o que muda, e no mesmo lugar.
+2. O material reage igual no jogo inteiro, e como na vida real.
+3. Dá para ver o que o lugar era antes de quebrar.
+4. A primeira vez é pequena e sem perigo.
+5. A solução cabe numa frase sem "aí o jogo...".
 
 ### Magia no rio
 Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
@@ -249,7 +295,7 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 **Pronto quando:** você monta, testa e luta sem ler nenhum texto na tela.
 
 ### Etapa 5: o prólogo inteiro
-- As seis salas, com as mesmas falas, segredos e dois caminhos fechados, agora com planta de alturas. "O canal" parte do protótipo de relevo.
+- As seis salas do protótipo, com as mesmas falas, segredos e dois caminhos fechados, agora com planta de alturas. Em 25/12/2026 viraram um mapa só, com duas áreas novas (ver a situação, no começo). "O canal" parte do protótipo de relevo.
 - Da garagem até o fim da fuga, rota de lajes o tempo todo, para o carro passar.
 - A fuga e a Caldeira em partes.
 - Seletor de dificuldade e as correções da seção 2.

@@ -255,7 +255,9 @@ fn ready(
         CLIPS
             .iter()
             .map(|c| {
-                let handle = gltf.named_animations[c.name].clone();
+                // Os golpes do martelo são só do Rudeus.
+                let found = gltf.named_animations.get(c.name);
+                let handle = found.unwrap_or(&gltf.named_animations["guarda"]).clone();
                 graph.add_clip_with_mask(handle, mask, 1., root)
             })
             .collect::<Vec<_>>()
