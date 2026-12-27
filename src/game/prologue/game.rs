@@ -31,6 +31,11 @@ pub struct Orders {
     /// Ponto mirado, em passos, e o corpo embaixo do cursor.
     pub aim: [Option<Vec3>; 2],
     pub on: [Option<Who>; 2],
+    /// Para onde olhar quando não é para o ponto mirado. No controle, quem não mira
+    /// olha para onde anda.
+    pub face: [Option<Vec2>; 2],
+    /// Pedaço do cenário que a mira do controle pegou, para a tela marcar.
+    pub spot: [Option<Vec3>; 2],
     pub hammer: bool,
     pub guard: bool,
     pub dodge: [bool; 2],
@@ -86,6 +91,16 @@ pub enum Hint {
 }
 
 impl Hint {
+    /// De quem é a dica quando cada um tem o próprio aparelho: [Rudeus, Mine].
+    /// Pedir magia não existe a dois, porque a Mine já tem quem a jogue.
+    fn readers(self) -> [bool; 2] {
+        match self {
+            Self::Walk | Self::Flee => [true; 2],
+            Self::Melee | Self::Guard | Self::Drive | Self::Bench => [true, false],
+            Self::Cast | Self::Book => [false, true],
+            Self::Ask => [false; 2],
+        }
+    }
     fn lasts(self) -> f32 {
         match self {
             Self::Bench | Self::Book => 60.,
@@ -191,6 +206,9 @@ pub struct Game {
     pub coop: bool,
     pub orders: Orders,
     pub mind: Mind,
+    /// A máquina e a magia escolhidas, na ordem dos donos: [Rudeus, Mine]. É o que o
+    /// controle chama e o que ele pede ao parceiro.
+    pub pick: [usize; 2],
     pub waits: [f32; 4],
     pub wait_max: [f32; 4],
     /// Espera entre duas magias da Mine.
@@ -216,11 +234,14 @@ pub struct Game {
     pub haul: Option<Vec2>,
     pub title: Option<(String, String, bool)>,
     pub titles: u32,
-    pub hint: Option<(Hint, f32)>,
+    /// A dica no ar. Com um jogador vale só a primeira; a dois, cada um tem a sua.
+    hints: [Option<(Hint, f32)>; 2],
     hinted: std::collections::HashMap<Hint, u32>,
     pub found: Vec<(Good, u32, f32)>,
     pub loot: Vec<Loot>,
     pub notice: Option<(String, f32)>,
+    /// De quem é o aviso, para ele aparecer em cima de quem errou.
+    pub told: usize,
     pub sounds: Vec<(&'static str, f32)>,
     pub music: Option<&'static str>,
     pub guards: Vec<Guard>,
@@ -266,6 +287,7 @@ impl Game {
             coop,
             orders: Orders::default(),
             mind: Mind::default(),
+            pick: [0; 2],
             waits: [0.; 4],
             wait_max: [1.; 4],
             cast_wait: 0.,
@@ -285,11 +307,12 @@ impl Game {
             haul: None,
             title: None,
             titles: 0,
-            hint: None,
+            hints: [None; 2],
             hinted: default(),
             found: vec![],
             loot: vec![],
             notice: None,
+            told: RUDEUS,
             sounds: vec![],
             music: None,
             guards: vec![],
@@ -336,7 +359,7 @@ impl Game {
         self.scene = false;
         self.focus = None;
         self.haul = None;
-        self.hint = None;
+        self.clear_hints();
         self.last_wave = false;
         self.back = None;
         self.guards.clear();
@@ -561,28 +584,61 @@ impl Game {
         self.titles += 1;
     }
     pub fn hint(&mut self, h: Hint) {
+        self.teach(
+            h,
+            if self.coop {
+                h.readers()
+            } else {
+                [true, false]
+            },
+        );
+    }
+    /// Com quem o jogador está muda a dica. A dois, cada um vê a sua.
+    pub fn hint_for(&mut self, rudeus: Hint, mine: Hint) {
+        if self.coop {
+            self.hint(rudeus);
+            self.hint(mine);
+        } else {
+            self.hint(if self.who == MINE { mine } else { rudeus });
+        }
+    }
+    fn teach(&mut self, h: Hint, to: [bool; 2]) {
+        if to == [false; 2] {
+            return;
+        }
         let seen = self.hinted.entry(h).or_default();
         if *seen < h.times() {
             *seen += 1;
-            self.hint = Some((h, h.lasts()));
+            for i in (0..2).filter(|&i| to[i]) {
+                self.hints[i] = Some((h, h.lasts()));
+            }
         }
     }
-    /// Com quem o jogador está muda a dica.
-    pub fn hint_for(&mut self, rudeus: Hint, mine: Hint) {
-        let h = if self.who == MINE && !self.coop {
-            mine
-        } else {
-            rudeus
-        };
-        self.hint(h);
+    pub fn clear_hints(&mut self) {
+        self.hints = [None; 2];
     }
     pub fn drop_hint(&mut self, h: Hint) {
-        if self.hint.is_some_and(|x| x.0 == h) {
-            self.hint = None;
+        for x in &mut self.hints {
+            if x.is_some_and(|x| x.0 == h) {
+                *x = None;
+            }
         }
     }
+    /// A dica para quem joga com este herói.
+    pub fn hint_of(&self, i: usize) -> Option<Hint> {
+        let slot = if self.coop {
+            self.hints[i]
+        } else {
+            self.hints[0].filter(|_| i == self.who)
+        };
+        slot.map(|h| h.0)
+    }
     pub fn tell(&mut self, text: impl Into<String>) {
+        self.tell_to(self.lead(), text);
+    }
+    pub fn tell_to(&mut self, i: usize, text: impl Into<String>) {
         self.notice = Some((text.into(), 2.2));
+        self.told = i;
     }
     pub fn sound(&mut self, name: &'static str, volume: f32) {
         self.sounds.push((name, volume));
@@ -821,7 +877,16 @@ impl Game {
     }
 
     // ---------- a dupla ----------
-    /// Com a Mine na carona, os cliques de quem dirige são dela.
+    /// Quem puxa a dupla: o herói do jogador ou, a dois, o Rudeus.
+    pub fn lead(&self) -> usize {
+        if self.coop { RUDEUS } else { self.who }
+    }
+    /// De quem são os comandos que mexem com este herói quando ele está no carro ou na
+    /// fuga. Sozinho, um jogador só dirige e lança, com qualquer um dos dois.
+    fn hand(&self, i: usize) -> usize {
+        if self.coop { i } else { self.who }
+    }
+    /// Os dois estão no mesmo carro.
     pub fn rider_casts(&self) -> bool {
         let ride = self.world.heroes[RUDEUS].ride;
         ride.is_some() && self.world.heroes[MINE].ride == ride
@@ -834,7 +899,7 @@ impl Game {
         }
         if self.world.mana < spell.mana as f32 {
             if !alone {
-                self.tell("Mine está sem mana");
+                self.tell_to(MINE, "Mine está sem mana");
             }
             return false;
         }
@@ -848,17 +913,26 @@ impl Game {
 
     /// Máquina ao alcance da mão ou da mira.
     pub fn car_near(&self, i: usize, far: f32) -> Option<u32> {
+        self.nearest_car(i, f32::INFINITY, far)
+    }
+
+    /// Máquina em que dá para subir. A mira só escolhe entre as que a mão alcança.
+    pub fn car_beside(&self, i: usize) -> Option<u32> {
+        self.nearest_car(i, 1.8, f32::INFINITY)
+    }
+
+    fn nearest_car(&self, i: usize, reach: f32, far: f32) -> Option<u32> {
         let h = &self.world.heroes[i];
-        let aim = self.orders.aim[i].map(|a| a.xz()).unwrap_or(h.at);
+        // A mira que o controle acha sozinho não aponta máquina nenhuma.
+        let aim = self.orders.aim[i].filter(|_| self.orders.face[i].is_none());
+        let aim = aim.map_or(h.at, |a| a.xz());
         self.world
             .machines
             .iter()
             .filter(|m| m.phase == Phase::Live && (m.ground - h.feet()).abs() < 1.2)
-            .map(|m| {
-                let hand = m.at.distance(h.at) - m.radius;
-                let mouse = m.at.distance(aim) - m.radius + 0.6;
-                (hand.min(mouse), m.id)
-            })
+            .map(|m| (m.at.distance(h.at) - m.radius, m))
+            .filter(|(hand, _)| *hand <= reach)
+            .map(|(hand, m)| (hand.min(m.at.distance(aim) - m.radius + 0.6), m.id))
             .filter(|m| m.0 < far)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|m| m.1)
@@ -869,16 +943,18 @@ impl Game {
             return;
         }
         if self.world.heroes[i].ride.is_some() {
-            return self.world.dismount(i);
+            // Sozinho, quem desce leva o parceiro junto.
+            let both = !self.coop && self.rider_casts();
+            self.world.dismount(i);
+            if both {
+                self.world.dismount(1 - i);
+            }
+            return;
         }
-        let near = self.car_near(i, 1.6).filter(|&id| {
-            let m = self.world.machine(id).unwrap();
-            m.at.distance(self.world.heroes[i].at) - m.radius <= 1.8
-        });
-        match near {
-            None => self.tell("Nenhuma máquina por perto"),
+        match self.car_beside(i) {
+            None => self.tell_to(i, "Nenhuma máquina por perto"),
             Some(id) if self.world.mount(i, id) => self.sound("metal", 0.3),
-            Some(_) => self.tell("Essa máquina não tem o seu banco"),
+            Some(_) => self.tell_to(i, "Essa máquina não tem o seu banco"),
         }
     }
 
@@ -889,16 +965,45 @@ impl Game {
         let old = self.who;
         self.world.heroes[old].walk = Vec2::ZERO;
         self.world.heroes[old].guard = false;
+        // Quem sai da mão larga a mira, para não voltar olhando um ponto velho.
+        (self.orders.aim[old], self.orders.on[old]) = (None, None);
         self.who = 1 - old;
-        // Quem deixa de dirigir solta o volante, e o carro volta a caçar sozinho.
-        if let Some(id) = self.world.heroes[RUDEUS].ride
-            && let Some(m) = self.world.machine_mut(id)
-        {
-            m.command = (self.who == RUDEUS).then(Command::default);
-        }
+        self.steer();
         self.mind.request = None;
         self.ghost = None;
         self.sound("runa", 0.25);
+    }
+
+    /// Alguém segura o volante? Com os dois a bordo, tanto faz quem o jogador controla.
+    /// Só quando a Mine fica a pé é que o carro volta a caçar sozinho.
+    fn steer(&mut self) {
+        let held = self.coop || self.who == RUDEUS || self.world.fleeing || self.rider_casts();
+        if let Some(id) = self.world.heroes[RUDEUS].ride
+            && let Some(m) = self.world.machine_mut(id)
+        {
+            m.command = held.then(|| m.command.unwrap_or_default());
+        }
+    }
+
+    /// Dá para chamar esta máquina, ou lançar esta magia?
+    pub fn fits(&self, kind: usize, i: usize) -> bool {
+        if kind == RUDEUS {
+            self.kit.plans[i].ready()
+        } else {
+            self.spells[i].valid() && !self.spells[i].roots.is_empty()
+        }
+    }
+    /// Escolhe a próxima máquina ou magia que serve. Com `by` zero, só confere se a
+    /// escolhida ainda existe.
+    pub fn choose(&mut self, kind: usize, by: i32) -> usize {
+        let now = self.pick[kind];
+        let step = if by < 0 { 3 } else { 1 };
+        let from = usize::from(by != 0);
+        let next = (from..4).map(|k| (now + k * step) % 4);
+        if let Some(i) = next.into_iter().find(|&i| self.fits(kind, i)) {
+            self.pick[kind] = i;
+        }
+        self.pick[kind]
     }
 
     fn aim_ghost(&mut self, slot: usize, i: usize) {
@@ -935,7 +1040,7 @@ impl Game {
 
     fn summon(&mut self, o: &Orders) {
         // Quem chama é o Rudeus, mesmo com o jogador na Mine.
-        let by = if self.coop { RUDEUS } else { self.who };
+        let by = self.lead();
         let ready = self.kit.bench
             && !self.scene
             && !self.world.fleeing
@@ -949,6 +1054,7 @@ impl Game {
             if !self.kit.plans[slot].ready() {
                 return;
             }
+            self.pick[RUDEUS] = slot;
             if self.waits[slot] > 0. {
                 let name = self.kit.plans[slot].name();
                 let left = self.waits[slot].ceil();
@@ -998,16 +1104,18 @@ impl Game {
                 h.walk = Vec2::ZERO;
                 h.guard = false;
             }
-            self.drive(self.haul.unwrap_or(Vec2::ZERO));
+            self.drive(self.haul.unwrap_or(Vec2::ZERO), None);
             return;
         }
         if o.swap {
             self.swap();
         }
-        let mine_too = self.coop || self.world.fleeing || self.rider_casts();
+        // Os dois no mesmo carro, ou na fuga: um jogador só dirige e lança.
+        let aboard = self.world.fleeing || self.rider_casts();
         let (coop, who) = (self.coop, self.who);
         let held = move |i: usize| coop || who == i;
         for i in 0..2 {
+            let from = self.hand(i);
             let h = &mut self.world.heroes[i];
             if held(i) {
                 h.walk = if h.able() && h.ride.is_none() {
@@ -1016,9 +1124,10 @@ impl Game {
                     Vec2::ZERO
                 };
             }
-            if let Some(a) = o.aim[i].filter(|_| held(i) || i == MINE && mine_too) {
-                let to = a.xz() - h.at;
-                if to.length() > 0.3 && h.parry <= 0. && !(i == RUDEUS && h.ride.is_some()) {
+            let way = o.face[from].or_else(|| o.aim[from].map(|a| a.xz() - h.at));
+            if let Some(to) = way.filter(|_| held(i) || i == MINE && aboard) {
+                let far = if o.face[from].is_some() { 0.01 } else { 0.3 };
+                if to.length() > far && h.parry <= 0. && !(i == RUDEUS && h.ride.is_some()) {
                     h.dir = to.normalize();
                 }
             }
@@ -1043,21 +1152,23 @@ impl Game {
             if o.hammer && !o.guard && self.ghost.is_none() {
                 self.world.hammer(RUDEUS);
             }
-            let way = if self.world.fleeing {
-                // Na fuga o carro sempre avança. Só se escolhe a faixa.
-                Vec2::new(o.walk[RUDEUS].x.clamp(-1., 1.) * 0.95, -1.)
-            } else {
-                o.walk[RUDEUS]
-            };
-            self.drive(way);
         }
+        self.steer();
+        let wheel = self.hand(RUDEUS);
+        let way = if self.world.fleeing {
+            // Na fuga o carro sempre avança. Só se escolhe a faixa.
+            Vec2::new(o.walk[wheel].x.clamp(-1., 1.) * 0.95, -1.)
+        } else {
+            o.walk[wheel]
+        };
+        self.drive(way, o.aim[wheel].map(|a| a.xz()));
         let ahead = |world: &World, i: usize| {
             let h = &world.heroes[i];
             let far = h.at + h.dir * 5.;
             Vec3::new(far.x, h.feet(), far.y)
         };
-        if held(MINE) || mine_too {
-            let i = if held(MINE) { MINE } else { RUDEUS };
+        if held(MINE) || aboard {
+            let i = self.hand(MINE);
             let (aim, on) = (o.aim[i].unwrap_or_else(|| ahead(&self.world, i)), o.on[i]);
             if let Some(slot) = (0..4).find(|&k| o.cast[k]) {
                 self.cast(slot, aim, on, false);
@@ -1076,7 +1187,7 @@ impl Game {
         }
         self.summon(&o);
         if o.recall && self.kit.bench && !self.world.fleeing {
-            let by = if self.coop { RUDEUS } else { self.who };
+            let by = self.lead();
             let own = self.world.heroes[by].ride.or_else(|| self.car_near(by, 3.));
             if let Some(id) = own
                 && self.world.machine(id).is_some_and(|m| m.panic <= 0.)
@@ -1086,8 +1197,7 @@ impl Game {
         }
     }
 
-    fn drive(&mut self, dir: Vec2) {
-        let aim = self.orders.aim[RUDEUS].map(|a| a.xz());
+    fn drive(&mut self, dir: Vec2, aim: Option<Vec2>) {
         if let Some(id) = self.world.heroes[RUDEUS].ride
             && let Some(m) = self.world.machine_mut(id)
             && let Some(c) = &mut m.command
@@ -1109,6 +1219,9 @@ impl Game {
         self.shake = (self.shake - dt * 2.4).max(0.);
         if self.curtain(dt) {
             return;
+        }
+        for kind in [RUDEUS, MINE] {
+            self.choose(kind, 0);
         }
         self.act(dt);
         self.think(dt);
@@ -1133,10 +1246,17 @@ impl Game {
             f.2 -= dt;
         }
         self.found.retain(|f| f.2 > 0.);
-        if let Some(h) = &mut self.hint {
-            h.1 -= dt;
-            if h.1 <= 0. {
-                self.hint = None;
+        let quiet = self.quiet();
+        for hint in &mut self.hints {
+            if let Some(h) = hint {
+                // No controle só se pede magia sem conversa no ar: a dica espera.
+                if h.0 == Hint::Ask && !quiet {
+                    continue;
+                }
+                h.1 -= dt;
+                if h.1 <= 0. {
+                    *hint = None;
+                }
             }
         }
         if let Some(n) = &mut self.notice {
@@ -1245,7 +1365,7 @@ impl Game {
 
     /// Onde está quem o jogador controla.
     fn leader(&self) -> Vec2 {
-        self.world.heroes[if self.coop { RUDEUS } else { self.who }].at
+        self.world.heroes[self.lead()].at
     }
 
     /// A saída da área, em passos.

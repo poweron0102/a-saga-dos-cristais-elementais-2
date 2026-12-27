@@ -1,6 +1,7 @@
 //! O prólogo na tela. As regras andam em passos de 1/60 de segundo; aqui a imagem
 //! caminha entre dois passos, e tudo o que se vê sai de [`Stage`].
 mod actors;
+mod aim;
 mod boss;
 mod camera;
 mod canvas;
@@ -8,11 +9,13 @@ mod cues;
 mod desk;
 mod fx;
 mod ground;
+pub mod hands;
 mod hud;
 mod input;
 pub mod menus;
 mod pics;
 mod rings;
+pub mod seats;
 mod widgets;
 
 use super::{
@@ -40,6 +43,7 @@ use bevy::{
 };
 use canvas::Canvas;
 use fx::Swarm;
+use hands::Hands;
 #[cfg(feature = "lab")]
 use std::f32::consts::PI;
 use std::sync::{Mutex, MutexGuard};
@@ -62,7 +66,7 @@ impl Plugin for PrologueView {
             .add_systems(
                 Update,
                 (
-                    (desk::listen, desk::work, desk::run, desk::draw).chain(),
+                    (desk::listen, desk::work, desk::run, desk::draw, desk::paint).chain(),
                     input::read,
                     advance,
                     scenery_room,
@@ -103,6 +107,7 @@ impl Plugin for PrologueView {
                     .before(TransformSystems::Propagate)
                     .run_if(resource_exists::<Stage>),
             );
+        hands::plugin(app);
         desk::plugin(app);
         menus::plugin(app);
         actors::plugin(app);
@@ -163,8 +168,8 @@ pub struct Stage {
     terra: Option<ground::Terra>,
     /// Menu, pausa ou Oficina abertos: o mundo espera.
     pub halted: bool,
-    /// Segurando Q: mostra comandos e números.
-    pub see: bool,
+    /// Quem está segurando o botão que mostra comandos e números.
+    pub see: [bool; 2],
     /// Giro da câmera, que decide para onde é "cima" no direcional.
     pub turn: f32,
     /// Quanto a câmera já virou para trás, de 0 a 1, e o ponto que ela olha.
@@ -261,6 +266,32 @@ impl Stage {
                 g.coop = true;
                 g.hush();
                 g.orders = default();
+            }
+            // assume <rudeus|mine>: sem conversa nem cena, e com este herói na mão.
+            ["assume", who] => {
+                let mut g = self.game();
+                g.hush();
+                (g.scene, g.world.immortal) = (false, true);
+                g.who = usize::from(*who == "mine");
+            }
+            // projetos: mais duas máquinas na mochila, e a segunda tem os dois bancos.
+            ["projetos"] => {
+                use crate::game::rules::parts::{cart, duo_cart};
+                let mut g = self.game();
+                (g.kit.plans[1], g.kit.plans[2]) = (cart(), duo_cart());
+            }
+            // dica <nome>: põe no ar uma dica da primeira vez, ou a de `chamar`.
+            ["dica", name] => {
+                use super::game::Hint::*;
+                let mut g = self.game();
+                g.teach_summon = *name == "chamar";
+                let all = [Walk, Melee, Ask, Cast, Bench, Book, Guard, Drive, Flee];
+                let hint = all
+                    .iter()
+                    .find(|h| format!("{h:?}").to_lowercase() == *name);
+                if let Some(h) = hint {
+                    g.hint(*h);
+                }
             }
             ["perto", who, tall] => {
                 self.close = tall.parse().ok().map(|h| (h, *who == "caldeira"));
@@ -373,6 +404,11 @@ impl Stage {
         on
     }
 
+    /// Alguém pediu para ver os números?
+    pub fn sees(&self) -> bool {
+        self.see.contains(&true)
+    }
+
     /// Onde o corpo aparece neste quadro, em blocos, entre o passo passado e este.
     pub fn seen(&self, who: Body, now: Pose) -> (Vec3, f32) {
         let old = self.past.get(&who).copied().unwrap_or(now);
@@ -386,6 +422,45 @@ impl Stage {
         let angle = old.angle + gap(now.angle, old.angle) * self.alpha;
         (at * SCALE, angle)
     }
+}
+
+/// Uma linha com o estado da partida, para o `diz` do laboratório.
+#[cfg(feature = "lab")]
+pub fn report(world: &bevy::ecs::world::World) -> String {
+    let hands = world.resource::<Hands>();
+    let Some(stage) = world.get_resource::<Stage>() else {
+        return format!("fora do prólogo; {hands:?}");
+    };
+    let g = stage.game();
+    let w = &g.world;
+    let heroes: Vec<String> = [0, 1]
+        .map(|i| {
+            let h = &w.heroes[i];
+            format!(
+                "[em {:.1} olha {:.2} hp {:.0} carro {:?} mira {:.1?} em {:?} marca {:.1?}]",
+                h.at, h.dir, h.hp, h.ride, g.orders.aim[i], g.orders.on[i], g.orders.spot[i],
+            )
+        })
+        .into();
+    format!(
+        "who {} dupla {} cena {} fala {} ve {:?} escolha {:?} fantasma {:.1?} pedido {:?} máquinas {} magias {} parado {} dicas {:?} aviso {:?}\n  rudeus {}\n  mine {}\n  {hands:?}\n  {}",
+        g.who,
+        g.coop,
+        g.scene,
+        !g.quiet(),
+        stage.see,
+        g.pick,
+        g.ghost.map(|x| (x.slot, x.at, x.angle)),
+        g.mind.request.map(|r| (r.slot, r.on)),
+        w.machines.len(),
+        w.spells,
+        stage.halted,
+        [g.hint_of(0), g.hint_of(1)],
+        g.notice,
+        heroes[0],
+        heroes[1],
+        world.resource::<desk::Desk>().report(&g),
+    )
 }
 
 fn poses(w: &World) -> HashMap<Body, Pose> {
@@ -422,7 +497,14 @@ fn begin(
     mut materials: ResMut<Assets<Gloss>>,
     mut art: ResMut<Art>,
     mut physics: ResMut<Time<Physics>>,
+    mut hands: ResMut<Hands>,
+    pads: Query<(Entity, &Gamepad)>,
 ) {
+    // Sem a tela de quem é quem, a dois o teclado é do Rudeus.
+    let pair = opening
+        .coop
+        .then(|| hands.pair.unwrap_or_else(|| Hands::guess(&pads)));
+    hands.seat(pair, &pads);
     // As regras daqui têm o próprio chão. Os colisores do jogo antigo descansam.
     physics.pause();
     // Fotos e bancada têm luz de dia, seja qual for a sala.
@@ -463,7 +545,7 @@ fn begin(
         room: None,
         terra: None,
         halted: false,
-        see: false,
+        see: [false; 2],
         turn: crate::game::camera::ANGLE,
         swing: 0.,
         eye: Vec3::ZERO,
@@ -496,7 +578,10 @@ fn end(
     mut lamps: ResMut<art::Lamps>,
     mut physics: ResMut<Time<Physics>>,
     mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
+    mut hands: ResMut<Hands>,
 ) {
+    // Fora daqui ninguém tem aparelho marcado.
+    hands.pair = None;
     physics.unpause();
     if let Some(stage) = stage {
         if !stage.game().ended {

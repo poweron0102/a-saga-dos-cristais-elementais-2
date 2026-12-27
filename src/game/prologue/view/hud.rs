@@ -1,8 +1,18 @@
 //! A HUD: só fica na tela o que muda a próxima decisão. Um kit por herói nos cantos
-//! de baixo, que entra na luta e sai sozinho. O resto aparece onde acontece.
+//! de baixo, que entra na luta e sai sozinho. O resto aparece onde acontece. A dois,
+//! cada um só vê as teclas do próprio aparelho.
+mod kits;
+mod list;
+mod tips;
+
+use self::{
+    kits::Kit,
+    tips::{Lesson, Prompt, Tip},
+};
 use super::{
     Body, Pose, Stage,
     cues::Air,
+    hands::Hands,
     pics::{self, Pic, Shot, Studio},
     widgets::*,
 };
@@ -12,84 +22,88 @@ use crate::game::{
         game::{Game, Hint, Voice},
         kit::Good,
     },
-    rules::{
-        MINE, Phase, RUDEUS,
-        boiler::Act,
-        land::SCALE,
-        parts::Part,
-        spell::{Circle, Rune},
-    },
-    ui::{CREAM, Device, GOLD, INK, Icon, PINK, Ui, rect},
+    rules::{MINE, Phase, RUDEUS, boiler::Act, land::SCALE},
+    ui::{CREAM, GOLD, INK, Icon, PINK, Ui, rect},
     visuals::art::color,
 };
-use bevy::{asset::LoadedFolder, prelude::*, ui::BackgroundGradient};
-use std::f32::consts::{PI, TAU};
+use bevy::{asset::LoadedFolder, prelude::*};
+use std::f32::consts::PI;
 
-/// Segundos que os kits ficam depois da última luta ou uso.
-const STAY: f32 = 6.;
 const TITLE: f32 = 2.75;
-/// O anel de vida abre embaixo.
-const SPREAD: f32 = 0.75;
-const RING_START: f32 = PI * 1.25;
-const RAIL: u32 = 0x26374f;
-const CHARGE_INK: u32 = 0xf7c576;
-const MANA_INK: u32 = 0x5fb8ff;
+/// Na ordem dos heróis: o nome, o retrato e a cor de cada um.
+const NAMES: [&str; 2] = ["Rudeus", "Mine"];
+const FACES: [&str; 2] = ["r_rudeus", "r_mine"];
+const TONES: [u32; 2] = [GOLD, PINK];
 
-/// O que obriga a montar os kits de novo.
-#[derive(Clone, PartialEq)]
-struct Sign {
-    who: usize,
-    coop: bool,
-    pad: bool,
-    ride: bool,
-    bench: bool,
-    plans: [bool; 4],
-    circles: [Circle; 4],
+/// O que as partes da HUD consultam neste quadro.
+struct Now<'a> {
+    g: &'a Game,
+    studio: &'a Studio,
+    /// O lugar de quem joga com cada herói.
+    seats: [Seat; 2],
+    /// Quem segura o botão de ver os comandos.
+    see: [bool; 2],
+    dt: f32,
 }
 
-struct Slot {
-    root: Entity,
-    photo: Entity,
-    second: Option<Entity>,
-    frame: Entity,
-    pie: Entity,
-    secs: Entity,
-    bar: Entity,
-    fill: Entity,
-    glow: Entity,
-    doses: Vec<Entity>,
-    cap: Entity,
-    price: Entity,
-    pulse: f32,
-    shake: f32,
-    waited: bool,
+impl Now<'_> {
+    /// Quem lê o que é deste herói: a dois, quem joga com ele. Sozinho, o jogador.
+    fn reader(&self, hero: usize) -> &Seat {
+        &self.seats[if self.g.coop { hero } else { self.g.who }]
+    }
 }
 
-struct Kit {
-    root: Entity,
-    size: Vec2,
-    face: Entity,
-    ring: Entity,
-    resource: Entity,
-    portrait: Entity,
-    wait: Entity,
-    seals: Entity,
-    life: Entity,
-    stock: Entity,
-    shelf: Entity,
-    slots: Vec<Slot>,
-    /// Zero dentro da tela, um fora dela.
-    out: f32,
-    seen: f32,
-    lost: f32,
-    shake: f32,
-    dry: f32,
-    big: f32,
+/// As teclas de uma ação, se ela serve para algo agora. `keys` só sabe do lugar de quem
+/// joga; aqui entra o resto da partida.
+fn usable(g: &Game, deed: Deed, s: &Seat) -> Vec<Key> {
+    let chase = g.world.fleeing;
+    // Quem chama máquina é o Rudeus, e do volante ou caído ele não chama.
+    let [rudeus, mine] = &g.world.heroes;
+    let builds = g.kit.bench && rudeus.able() && rudeus.ride.is_none();
+    let spell = |i| mine.able() && g.fits(MINE, i);
+    // Escolher só faz falta com mais de uma opção.
+    let many = |kind| (0..4).filter(|&i| g.fits(kind, i)).count() > 1;
+    // Com o fantasma na mão ninguém bate nem lança, e o direcional não pede.
+    let busy = g.ghost.is_some() && s.who == g.lead();
+    let on = match deed {
+        Deed::Hammer | Deed::Guard => !busy,
+        Deed::Walk => !chase && (!s.rides || s.who == RUDEUS || s.crew),
+        Deed::Sway => chase,
+        // A dois, quem dirige não lança nada.
+        Deed::Aim => !s.coop || !s.rides || s.who == MINE,
+        Deed::Cast(i) => !busy && spell(i),
+        Deed::Ask(i) => !(busy && s.gear.pad()) && spell(i),
+        Deed::Summon(i) => builds && g.fits(RUDEUS, i),
+        Deed::Pick if s.who == RUDEUS => many(MINE),
+        Deed::Pick | Deed::Next => builds && many(RUDEUS),
+        Deed::Mount | Deed::Recall => g.kit.bench && !chase,
+        Deed::Bench => (g.kit.bench || g.kit.book) && !chase,
+        Deed::Swap => !chase,
+        _ => true,
+    };
+    if on { keys(deed, s) } else { vec![] }
+}
+
+/// O que troca a máquina ou a magia escolhida, para quem está neste lugar.
+fn change(kind: usize, s: &Seat) -> Deed {
+    if kind == RUDEUS && s.who == RUDEUS {
+        Deed::Next
+    } else {
+        Deed::Pick
+    }
+}
+
+/// Com conversa no ar, o botão que passa a fala não faz mais nada.
+fn taken(g: &Game, held: &[Key], s: &Seat) -> bool {
+    !g.quiet() && keys(Deed::Skip, s) == held
 }
 
 struct Talk {
     root: Entity,
     face: Entity,
+    /// A tecla que passa a fala, de quem mexeu por último.
+    skip: Entity,
+    keys: Vec<Key>,
     said: Entity,
     rest: Entity,
     serial: u32,
@@ -106,12 +120,6 @@ struct Pointer {
     gem: Entity,
 }
 
-struct Prompt {
-    root: Entity,
-    key: Option<(Key, Pic)>,
-    inside: Entity,
-}
-
 #[derive(Resource)]
 pub struct Hud {
     /// Os desenhos ficam carregados, senão o primeiro uso de cada um pisca vazio.
@@ -119,7 +127,7 @@ pub struct Hud {
     /// O nó de fora, que se apaga, e o de dentro.
     top: Entity,
     root: Entity,
-    kits: Option<(Sign, [Kit; 2])>,
+    kits: [Option<Kit>; 2],
     bars: [Entity; 2],
     bars_in: f32,
     curtain: Entity,
@@ -127,9 +135,8 @@ pub struct Hud {
     title: [Entity; 5],
     title_at: (u32, f32),
     talk: Option<Talk>,
-    hint: Option<(Hint, Entity, f32)>,
-    hint_sign: Option<(Hint, usize, bool)>,
-    teach: Option<(Entity, [Entity; 3])>,
+    tips: [Option<Tip>; 2],
+    lesson: Option<Lesson>,
     found: Vec<(Good, Entity, Entity, Entity)>,
     parts: Entity,
     /// Os quatro quartos da vida da Caldeira: moldura, vida e o rastro do que saiu.
@@ -137,20 +144,39 @@ pub struct Hud {
     /// O retrato dela em camadas, na mesma ordem dos quartos. O corpo é o último.
     layers: Vec<Entity>,
     drained: [f32; 4],
-    all: Entity,
-    all_sign: Option<String>,
+    /// A lista de comandos de cada um, e o que está escrito nela.
+    lists: [Entity; 2],
+    listed: [Vec<list::Line>; 2],
     pointers: Vec<Pointer>,
-    prompts: Vec<Prompt>,
+    prompts: [Prompt; 2],
     numbers: Vec<Entity>,
     signal: Entity,
     signal_left: f32,
     told: Option<String>,
     aim: Entity,
-    aim_sign: Option<(usize, u32, Vec<usize>)>,
+    aim_sign: Option<Load>,
     last: f32,
     last_charge: u32,
+    last_pick: [usize; 2],
     clock: f32,
     mark: Option<(Vec2, f32)>,
+}
+
+/// O que se escreve ao lado do fantasma: a máquina, a Carga em uso, as que voltam para
+/// a mochila e as teclas.
+#[derive(PartialEq)]
+struct Load {
+    slot: usize,
+    used: u32,
+    back: Vec<usize>,
+    acts: Vec<(Tag, Vec<Key>)>,
+}
+
+/// Um comando do fantasma é um desenho ou uma palavra.
+#[derive(Clone, Copy, PartialEq)]
+enum Tag {
+    Pic(&'static str),
+    Word(&'static str),
 }
 
 impl Hud {
@@ -187,17 +213,7 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         numbers.push(e);
     }
     let pointers = (0..8).map(|_| pointer(&mut ui, &studio, root)).collect();
-    let prompts = (0..3)
-        .map(|_| {
-            let e = loose(&mut ui, root, 0., 0.);
-            let inside = row(&mut ui, e, 6.);
-            Prompt {
-                root: e,
-                key: None,
-                inside,
-            }
-        })
-        .collect();
+    let prompts = [(); 2].map(|()| tips::prompt(&mut ui, root));
     let signal = loose(&mut ui, root, 0., 0.);
     let aim = loose(&mut ui, root, 0., 0.);
     let bars = [-760., 720.].map(|y| ui.panel(root, rect(-1280., y, 3840., 760.), 0x05080f, 1.));
@@ -219,27 +235,14 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
             Pickable::IGNORE,
         ))
         .id();
-    let all = ui.panel(root, rect(20., 16., 367., 0.), 0x0b1424, 0.86);
-    ui.cmd.entity(all).insert((
-        Visibility::Hidden,
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(20),
-            top: px(16),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(5),
-            padding: UiRect::axes(px(17), px(12)),
-            border_radius: BorderRadius::px(14., 5., 14., 5.),
-            ..default()
-        },
-    ));
+    let lists = [RUDEUS, MINE].map(|who| list::build(&mut ui, root, who));
     let curtain = ui.panel(root, rect(-1280., -720., 3840., 2160.), 0x05080f, 1.);
     ui.cmd.entity(curtain).insert(GlobalZIndex(30));
     ui.cmd.insert_resource(Hud {
         _pictures: pictures,
         top,
         root,
-        kits: None,
+        kits: [None, None],
         bars,
         bars_in: 0.,
         curtain,
@@ -247,16 +250,15 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         title,
         title_at: (0, 99.),
         talk: None,
-        hint: None,
-        hint_sign: None,
-        teach: None,
+        tips: [None, None],
+        lesson: None,
         found: vec![],
         parts,
         limbs: vec![],
         layers: vec![],
         drained: [1.; 4],
-        all,
-        all_sign: None,
+        lists,
+        listed: default(),
         pointers,
         prompts,
         numbers,
@@ -267,6 +269,7 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         aim_sign: None,
         last: -99.,
         last_charge: 0,
+        last_pick: [0; 2],
         clock: 0.,
         mark: None,
     });
@@ -355,375 +358,6 @@ fn seal(ui: &mut Ui, studio: &Studio, parent: Entity, name: &'static str, size: 
     word(ui, e, "", size * 0.36, CREAM, false)
 }
 
-fn kit(ui: &mut Ui, studio: &Studio, root: Entity, who: usize, g: &Game, sign: &Sign) -> Kit {
-    let left = who == RUDEUS;
-    let shown: Vec<usize> = (0..4)
-        .filter(|&i| {
-            if left {
-                sign.bench && sign.plans[i]
-            } else {
-                g.spells[i].valid()
-            }
-        })
-        .collect();
-    let size = Vec2::new(134. + shown.len() as f32 * 65., 134.);
-    let x = if left { 18. } else { 1262. - size.x };
-    let e = ui
-        .cmd
-        .spawn((
-            ChildOf(root),
-            rect(x, 704. - size.y, size.x, size.y),
-            Pickable::IGNORE,
-        ))
-        .id();
-    // ---------- rosto ----------
-    let fx = if left { 15. } else { size.x - 119. };
-    let face = ui
-        .cmd
-        .spawn((ChildOf(e), rect(fx, 26., 104., 104.), Pickable::IGNORE))
-        .id();
-    let bow = |ui: &mut Ui, grow: f32, wide: f32| {
-        let mut node = rect(-grow, -grow, 104. + grow * 2., 104. + grow * 2.);
-        node.border = UiRect::all(px(wide));
-        node.border_radius = BorderRadius::MAX;
-        ui.cmd
-            .spawn((
-                ChildOf(face),
-                node,
-                BorderGradient::default(),
-                Pickable::IGNORE,
-            ))
-            .id()
-    };
-    let (bed_grow, ring_grow, res_grow) = if left {
-        (14.5, 12., 2.5)
-    } else {
-        (11.5, 9., -0.5)
-    };
-    let bed = bow(ui, bed_grow, 20.5);
-    const CAP: f32 = 0.008;
-    ui.cmd.entity(bed).insert(BorderGradient::from(pie(
-        RING_START - CAP * TAU,
-        &[(SPREAD + CAP * 2., color(INK)), (1., Color::NONE)],
-    )));
-    let ring = bow(ui, ring_grow, 7.5);
-    let h = &g.world.heroes[who];
-    let life_now = (h.hp / h.max).clamp(0., 1.);
-    ui.cmd.entity(ring).insert(BorderGradient::from(pie(
-        RING_START,
-        &[
-            (life_now * SPREAD, health_ink(life_now)),
-            (SPREAD, color(RAIL)),
-            (1., Color::NONE),
-        ],
-    )));
-    let resource = bow(ui, res_grow, 4.5);
-    let charge_now: u32 = g
-        .world
-        .machines
-        .iter()
-        .filter(|m| m.phase != Phase::Dormant)
-        .map(|m| m.charge)
-        .sum();
-    let stock_now = if left {
-        charge_now as f32 / g.world.limits.field.max(1) as f32
-    } else {
-        g.world.mana / 100.
-    }
-    .clamp(0., 1.);
-    let stock_ink = color(if left { CHARGE_INK } else { MANA_INK });
-    ui.cmd.entity(resource).insert(BorderGradient::from(pie(
-        RING_START,
-        &[
-            (stock_now * SPREAD, stock_ink),
-            (SPREAD, color(RAIL)),
-            (1., Color::NONE),
-        ],
-    )));
-    ui.panel(face, circle(104., 0.13), 0x16233a, 1.);
-    let name = if left { "r_rudeus" } else { "r_mine" };
-    let inset = if left { 0.17 } else { 0.155 };
-    let portrait = studio.pic(ui, face, circle(104., inset), Pic::File(name));
-    let frame = if left { "m_rudeus" } else { "m_mine" };
-    let frame_rect = if left {
-        rect(3., 3., 98., 98.)
-    } else {
-        rect(0., 0., 104., 104.)
-    };
-    studio.pic(ui, face, frame_rect, Pic::File(frame));
-    let hold = ui
-        .cmd
-        .spawn((
-            ChildOf(face),
-            Node {
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..rect(0., 0., 104., 104.)
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let wait = word(ui, hold, "", 28., CREAM, false);
-    let seals = ui
-        .cmd
-        .spawn((
-            ChildOf(face),
-            Node {
-                justify_content: JustifyContent::Center,
-                column_gap: px(3),
-                ..rect(-20., -64., 144., 46.)
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-        ))
-        .id();
-    let life = seal(ui, studio, seals, "s_vida", 46.);
-    let stock = seal(
-        ui,
-        studio,
-        seals,
-        if left { "s_carga" } else { "s_mana" },
-        46.,
-    );
-    // ---------- casas ----------
-    let shelf = ui
-        .cmd
-        .spawn((
-            ChildOf(e),
-            Node {
-                column_gap: px(5),
-                justify_content: if left {
-                    JustifyContent::Start
-                } else {
-                    JustifyContent::End
-                },
-                align_items: AlignItems::End,
-                ..rect(if left { 137. } else { 0. }, 65., size.x - 137., 64.)
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let slots = shown
-        .iter()
-        .map(|&i| slot(ui, studio, shelf, who, i, g, sign));
-    Kit {
-        root: e,
-        size,
-        face,
-        ring,
-        resource,
-        portrait,
-        wait,
-        seals,
-        life,
-        stock,
-        shelf,
-        slots: slots.collect(),
-        out: 1.,
-        seen: g.world.heroes[who].hp,
-        lost: 0.,
-        shake: 0.,
-        dry: 0.,
-        big: 1.,
-    }
-}
-
-fn circle(size: f32, inset: f32) -> Node {
-    let (a, b) = (size * inset, size * (1. - inset * 2.));
-    Node {
-        border_radius: BorderRadius::MAX,
-        ..rect(a, a, b, b)
-    }
-}
-
-/// Onde cada casa fica na fila original, de 0 a 3.
-#[derive(Component)]
-pub struct Index(usize);
-
-fn slot(
-    ui: &mut Ui,
-    studio: &Studio,
-    shelf: Entity,
-    who: usize,
-    i: usize,
-    g: &Game,
-    sign: &Sign,
-) -> Slot {
-    let left = who == RUDEUS;
-    let (w, h) = if left { (60., 60.) } else { (57., 62.) };
-    let e = ui
-        .cmd
-        .spawn((
-            ChildOf(shelf),
-            Index(i),
-            Node {
-                width: px(w),
-                height: px(h),
-                flex_shrink: 0.,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let glow = studio.pic(
-        ui,
-        e,
-        rect(-16., -16., w + 32., h + 32.),
-        Pic::File("sombra"),
-    );
-    ui.cmd.entity(glow).insert(Visibility::Hidden);
-    let (photo, second) = if left {
-        ui.panel(e, rect(6., 6., 48., 48.), 0x2b4164, 1.);
-        let photo = studio.pic(ui, e, rect(3., 3., 54., 54.), Pic::Shot(Shot::Plan(i)));
-        (photo, None)
-    } else {
-        let spell = &g.spells[i];
-        let tone = spell.first().map_or(0xe9b8ff, |n| n.effect.color());
-        let bed = studio.pic(ui, e, rect(5., 4., 47., 54.), Pic::File("hex"));
-        let mix = color(tone).mix(&color(0x14213a), 0.62);
-        ui.cmd.entity(bed).insert(ImageNode {
-            color: mix,
-            ..studio.image(&ui.assets, Pic::File("hex"))
-        });
-        let first = spell.first();
-        let form = first.map_or(Pic::File("s_mana"), |n| pics::rune(Rune::Form(n.form)));
-        let photo = studio.pic(ui, e, rect(11., 14., 35., 35.), form);
-        let second = first.map(|n| {
-            let node = rect(32., 9., 20., 20.);
-            studio.pic(ui, e, node, pics::effect(n.effect))
-        });
-        (photo, second)
-    };
-    let mut node = if left {
-        rect(6., 6., 48., 48.)
-    } else {
-        rect(5., 6., 47., 50.)
-    };
-    if !left {
-        node.border_radius = BorderRadius::all(px(20));
-    }
-    node.align_items = AlignItems::Center;
-    node.justify_content = JustifyContent::Center;
-    let pie = ui
-        .cmd
-        .spawn((
-            ChildOf(e),
-            node,
-            BackgroundGradient::default(),
-            Visibility::Hidden,
-            Pickable::IGNORE,
-        ))
-        .id();
-    let secs = word(ui, pie, "", 22., CREAM, false);
-    let frame = studio.pic(
-        ui,
-        e,
-        rect(0., 0., w, h),
-        Pic::File(if left { "m_maquina" } else { "m_magia" }),
-    );
-    let bar = ui.panel(e, rect(9., -8., 42., 5.), INK, 1.);
-    ui.cmd.entity(bar).insert(Visibility::Hidden);
-    let fill = ui.panel(
-        bar,
-        Node {
-            width: percent(100),
-            height: percent(100),
-            ..default()
-        },
-        0x7af0c0,
-        1.,
-    );
-    let drops = ui
-        .cmd
-        .spawn((
-            ChildOf(e),
-            Node {
-                justify_content: JustifyContent::Center,
-                column_gap: px(2),
-                ..rect(0., h - 18., w, 7.)
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let doses = if left {
-        (0..5)
-            .map(|_| {
-                let node = Node {
-                    width: px(8),
-                    height: px(8),
-                    ..default()
-                };
-                let e = studio.pic(ui, drops, node, Pic::File("losango"));
-                ui.cmd.entity(e).insert(Visibility::Hidden);
-                e
-            })
-            .collect()
-    } else {
-        vec![]
-    };
-    let cap_at = ui
-        .cmd
-        .spawn((
-            ChildOf(e),
-            Node {
-                justify_content: JustifyContent::Center,
-                ..rect(-10., h - 13., w + 20., 24.)
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-        ))
-        .id();
-    let deed = if left {
-        Deed::Summon(i)
-    } else if sign.coop || sign.who == MINE || sign.ride {
-        Deed::Cast(i)
-    } else {
-        Deed::Ask(i)
-    };
-    for k in keys(deed, sign.who, sign.pad) {
-        cap(ui, studio, cap_at, k, 20.);
-    }
-    let price_at = ui
-        .cmd
-        .spawn((
-            ChildOf(e),
-            rect(w / 2. - 20., -46., 40., 40.),
-            Visibility::Hidden,
-            Pickable::IGNORE,
-        ))
-        .id();
-    let price = seal(
-        ui,
-        studio,
-        price_at,
-        if left { "s_carga" } else { "s_mana" },
-        40.,
-    );
-    let cost = if left {
-        g.kit.plans[i].charge()
-    } else {
-        g.spells[i].mana
-    };
-    ui.cmd.entity(price).insert(Text::new(cost.to_string()));
-    Slot {
-        root: e,
-        photo,
-        second,
-        frame,
-        pie,
-        secs,
-        bar,
-        fill,
-        glow,
-        doses,
-        cap: cap_at,
-        price: price_at,
-        pulse: 0.,
-        shake: 0.,
-        waited: false,
-    }
-}
-
 type Eye<'w, 's> = Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<MainCamera>>;
 
 #[allow(clippy::too_many_arguments)]
@@ -732,35 +366,39 @@ pub fn refresh(
     stage: Res<Stage>,
     studio: Res<Studio>,
     air: Res<Air>,
-    device: Res<Device>,
+    hands: Res<Hands>,
     camera: Eye,
     mut hud: ResMut<Hud>,
     mut ui: Ui,
     mut b: Brush,
-    slots: Query<&Index>,
 ) {
     let g = stage.game();
     let g = &*g;
-    let dt = time.delta_secs().min(0.1);
+    let now = Now {
+        g,
+        studio: &studio,
+        seats: [RUDEUS, MINE].map(|i| Seat::of(g, &hands, i)),
+        see: stage.see.map(|see| see && !g.scene),
+        dt: time.delta_secs().min(0.1),
+    };
     let hud = &mut *hud;
-    hud.clock += dt;
+    hud.clock += now.dt;
     let sight = Sight {
         camera: camera.0,
         eye: camera.1,
     };
-    let see = stage.see && !g.scene;
-    let live = !stage.halted;
-    b.show(hud.root, live);
-    kits(hud, &mut ui, &mut b, &studio, g, device.0, see, dt, &slots);
-    screens(hud, &mut b, g, dt, see);
-    talk(hud, &mut ui, &mut b, &studio, g, dt);
-    hints(hud, &mut ui, &mut b, &studio, g, device.0, see);
+    b.show(hud.root, !stage.halted);
+    kits::draw(hud, &mut ui, &mut b, &now);
+    screens(hud, &mut b, &now);
+    talk(hud, &mut ui, &mut b, &now, &now.seats[hands.actor(g)]);
+    tips::draw(hud, &mut ui, &mut b, &now);
     found(hud, &mut ui, &mut b, &studio, g);
-    limbs(hud, &mut ui, &mut b, &studio, g, dt);
-    list(hud, &mut ui, &mut b, &studio, g, device.0, see);
-    around(hud, &mut ui, &mut b, &studio, &stage, g, &sight, device.0);
-    signal(hud, &mut ui, &mut b, &studio, &stage, g, &sight, dt);
-    aiming(hud, &mut ui, &mut b, &studio, g, &sight, device.0);
+    limbs(hud, &mut ui, &mut b, &now);
+    list::draw(hud, &mut ui, &mut b, &now);
+    around(hud, &mut ui, &mut b, &studio, &stage, g, &sight);
+    tips::boarding(hud, &mut ui, &mut b, &now, &sight);
+    signal(hud, &mut ui, &mut b, &stage, &now, &sight);
+    aiming(hud, &mut ui, &mut b, &now, &sight);
     for (k, e) in hud.numbers.iter().enumerate() {
         // Só a pancada forte vira número.
         let hit = air.numbers.iter().filter(|n| n.1 >= 25.).nth(k);
@@ -777,262 +415,9 @@ pub fn refresh(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn kits(
-    hud: &mut Hud,
-    ui: &mut Ui,
-    b: &mut Brush,
-    studio: &Studio,
-    g: &Game,
-    pad: bool,
-    see: bool,
-    dt: f32,
-    index: &Query<&Index>,
-) {
-    let w = &g.world;
-    let sign = Sign {
-        who: g.who,
-        coop: g.coop,
-        pad,
-        ride: g.rider_casts() || w.fleeing,
-        bench: g.kit.bench,
-        plans: std::array::from_fn(|i| g.kit.plans[i].ready()),
-        circles: g.kit.circles.clone(),
-    };
-    if hud.kits.as_ref().is_none_or(|k| k.0 != sign) {
-        let old = hud.kits.take().map(|(_, kits)| {
-            kits.map(|k| {
-                ui.cmd.entity(k.root).despawn();
-                (k.out, k.big, k.seen, k.lost, k.dry)
-            })
-        });
-        let mut fresh = [RUDEUS, MINE].map(|who| kit(ui, studio, hud.root, who, g, &sign));
-        if let Some(old) = old {
-            for (k, o) in fresh.iter_mut().zip(old) {
-                (k.out, k.big, k.seen, k.lost, k.dry) = o;
-            }
-        }
-        hud.kits = Some((sign, fresh));
-        return;
-    }
-    // ---------- quando ficam na tela ----------
-    let charge: u32 = w
-        .machines
-        .iter()
-        .filter(|m| m.phase != Phase::Dormant)
-        .map(|m| m.charge)
-        .sum();
-    let boss = w.boiler.as_ref().is_some_and(|b| !b.over);
-    let panic = w.machines.iter().any(|m| m.panic > 0.);
-    if w.fighting() || boss && !g.scene || w.fleeing {
-        hud.last = hud.clock;
-    }
-    if g.cast_wait > 0.2 || panic || !g.scene && (g.ghost.is_some() || charge != hud.last_charge) {
-        hud.last = hud.clock;
-    }
-    hud.last_charge = charge;
-    let teach = matches!(g.hint, Some((Hint::Ask | Hint::Cast | Hint::Flee, _)));
-    let on = see || g.ghost.is_some() || g.teach_summon || teach || hud.clock - hud.last < STAY;
-    let clock = hud.clock;
-    let Some((_, kits)) = &mut hud.kits else {
-        return;
-    };
-    for (who, k) in kits.iter_mut().enumerate() {
-        let left = who == RUDEUS;
-        let h = &w.heroes[who];
-        let bad = h.down > 0. || h.hp < 60. && !w.fleeing;
-        let want = (on || bad) && !g.scene;
-        // Entrar é rápido e sair é lento.
-        let pace = if want { dt / 0.16 } else { -dt / 0.55 };
-        k.out = (k.out - pace).clamp(0., 1.);
-        let big = if g.coop || who == g.who { 1. } else { 0.76 };
-        k.big += (big - k.big) * (1. - (-14. * dt).exp());
-        let side = if left { -0.5 } else { 0.5 };
-        let ease = k.out * k.out;
-        let at = Vec2::new(
-            side * (1. - k.big) * k.size.x,
-            0.5 * (1. - k.big) * k.size.y + ease * 190.,
-        );
-        b.place(k.root, at, k.big, 0.);
-        b.show(k.root, k.out < 0.99);
-        b.show(k.shelf, on);
-        // ---------- rosto ----------
-        if h.hp < k.seen - 0.5 {
-            k.shake = 0.28;
-        }
-        k.lost = if h.hp > k.lost {
-            h.hp
-        } else {
-            k.lost - (k.lost - h.hp) * (1. - (-4. * dt).exp())
-        };
-        k.seen = h.hp;
-        k.shake = (k.shake - dt).max(0.);
-        k.dry = (k.dry - dt).max(0.);
-        let life = (h.hp / h.max).clamp(0., 1.);
-        let lost = (k.lost / h.max).clamp(life, 1.);
-        let low = h.down <= 0. && life < 0.35;
-        let beat = if low {
-            let t = (clock / 1.65).fract();
-            0.1 * (1. - (t / 0.22).min(1.)) + 0.06 * (1. - ((t - 0.3).abs() / 0.1).min(1.))
-        } else {
-            0.
-        };
-        let jerk = (clock * 70.).sin() * 5. * (k.shake / 0.28).min(1.);
-        b.place(k.face, Vec2::new(jerk, 0.), 1. + beat, 0.);
-        b.ring(
-            k.ring,
-            RING_START,
-            &[
-                (life * SPREAD, health_ink(life)),
-                (lost * SPREAD, color(CREAM)),
-                (SPREAD, color(RAIL)),
-                (1., Color::NONE),
-            ],
-        );
-        let stock = if left {
-            charge as f32 / w.limits.field.max(1) as f32
-        } else {
-            w.mana / 100.
-        }
-        .clamp(0., 1.);
-        let stock_ink = color(if k.dry > 0. {
-            CREAM
-        } else if left {
-            CHARGE_INK
-        } else {
-            MANA_INK
-        });
-        b.ring(
-            k.resource,
-            RING_START,
-            &[
-                (stock * SPREAD, stock_ink),
-                (SPREAD, color(RAIL)),
-                (1., Color::NONE),
-            ],
-        );
-        let down = h.down > 0.;
-        b.tint(
-            k.portrait,
-            if down {
-                Color::srgb(0.32, 0.34, 0.42)
-            } else {
-                Color::WHITE
-            },
-        );
-        let secs = if down {
-            format!("{}", h.down.ceil())
-        } else {
-            String::new()
-        };
-        b.text(k.wait, &secs);
-        b.show(k.seals, see);
-        if see {
-            b.text(k.life, &format!("{}", h.hp.ceil()));
-            let n = if left { charge } else { w.mana as u32 };
-            b.text(k.stock, &n.to_string());
-        }
-        for s in &mut k.slots {
-            let Ok(i) = index.get(s.root).map(|i| i.0) else {
-                continue;
-            };
-            s.pulse = (s.pulse - dt).max(0.);
-            s.shake = (s.shake - dt).max(0.);
-            let jerk = (clock * 70.).sin() * 5. * (s.shake / 0.28).min(1.);
-            let mut lift = Vec2::new(jerk, 0.);
-            let mut scale = 1. + (s.pulse / 0.5) * 0.18;
-            let mut tone = Color::WHITE;
-            let mut frame = Color::WHITE;
-            let mut wait = 0.;
-            let mut whole = 1.;
-            if left {
-                let m = w
-                    .machines
-                    .iter()
-                    .find(|m| m.slot == Some(i) && m.phase != Phase::Dormant);
-                if m.is_none() {
-                    (wait, whole) = (g.waits[i], g.wait_max[i]);
-                }
-                b.show(s.bar, m.is_some());
-                b.show(s.glow, m.is_some());
-                if let Some(m) = m {
-                    let f = m.health();
-                    b.wide(s.fill, f);
-                    b.fill(s.fill, metal_ink(f));
-                    let flash = m.panic > 0. && (clock * 14.).sin() > 0.;
-                    let ink = if flash { 0xff4a2a } else { 0x3fd79a };
-                    b.tint(s.glow, color(ink).with_alpha(0.55));
-                    if flash {
-                        frame = Color::srgb(1.8, 0.7, 0.5);
-                    }
-                }
-                let dose = m.and_then(|m| {
-                    m.blocks.iter().find_map(|x| {
-                        let c = x.charge.as_ref().filter(|_| x.part == Part::Reliquary)?;
-                        let effect = c.spell.first()?.effect;
-                        Some((color(effect.color()), (c.left - 0.05).ceil() as usize))
-                    })
-                });
-                for (n, e) in s.doses.iter().enumerate() {
-                    b.show(*e, dose.is_some_and(|d| n < d.1));
-                    if let Some(d) = dose {
-                        b.tint(*e, d.0);
-                    }
-                }
-                if let Some(gh) = &g.ghost {
-                    if gh.slot == i {
-                        lift.y -= 12.;
-                        scale *= 1.12;
-                    } else {
-                        tone = Color::WHITE.with_alpha(0.45);
-                        frame = tone;
-                    }
-                }
-            } else {
-                if g.cast_max > 0.5 {
-                    (wait, whole) = (g.cast_wait, g.cast_max);
-                }
-                if g.last_cast == Some(i) && g.cast_wait > 0.3 && s.pulse <= 0. && wait == 0. {
-                    s.pulse = 0.25;
-                }
-                if w.mana < g.spells[i].mana as f32 {
-                    tone = Color::srgb(0.4, 0.42, 0.5);
-                    frame = tone;
-                }
-            }
-            let waiting = wait > 0.05;
-            if s.waited && !waiting {
-                s.pulse = 0.5;
-            }
-            s.waited = waiting;
-            b.show(s.pie, waiting);
-            if waiting {
-                let part = (wait / whole.max(0.1)).clamp(0., 1.);
-                let ink = color(INK).with_alpha(0.86);
-                b.pie(s.pie, &[(part, ink), (1., Color::NONE)]);
-                tone = Color::srgb(0.55, 0.57, 0.62);
-            }
-            let secs = if waiting && wait > 0.4 && left {
-                format!("{}", wait.ceil())
-            } else {
-                String::new()
-            };
-            b.text(s.secs, &secs);
-            b.place(s.root, lift, scale, 0.);
-            b.tint(s.photo, tone);
-            if let Some(e) = s.second {
-                b.tint(e, tone);
-            }
-            b.tint(s.frame, frame);
-            let own = if left { g.teach_summon } else { teach };
-            b.show(s.cap, see || own);
-            b.show(s.price, see);
-        }
-    }
-}
-
 /// Faixas de cena, cortina, título e a borda vermelha.
-fn screens(hud: &mut Hud, b: &mut Brush, g: &Game, dt: f32, see: bool) {
+fn screens(hud: &mut Hud, b: &mut Brush, now: &Now) {
+    let (g, dt) = (now.g, now.dt);
     let goal = f32::from(g.scene);
     hud.bars_in += (goal - hud.bars_in) * (1. - (-9. * dt).exp());
     let h = 74. * hud.bars_in;
@@ -1053,7 +438,7 @@ fn screens(hud: &mut Hud, b: &mut Brush, g: &Game, dt: f32, see: bool) {
     let t = hud.title_at.1;
     let total = 0.3 + TITLE;
     let mut alpha = (t / 0.3).min(1.).min((total + 0.5 - t) / 0.5).max(0.);
-    if see {
+    if now.see.contains(&true) {
         alpha = 0.;
     }
     let [shade, hold, over, name, line] = hud.title;
@@ -1084,7 +469,9 @@ fn screens(hud: &mut Hud, b: &mut Brush, g: &Game, dt: f32, see: bool) {
     }
 }
 
-fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt: f32) {
+/// A caixa de conversa. `s` é de quem mexeu por último, para a tecla de passar.
+fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
+    let (g, studio, dt) = (now.g, now.studio, now.dt);
     let top = g.world.fleeing;
     if let Some(l) = &g.line
         && hud
@@ -1095,11 +482,9 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt
         if let Some(old) = hud.talk.take() {
             ui.cmd.entity(old.root).despawn();
         }
-        let (name, face, tone) = match l.who {
-            Voice::Rudeus => ("Rudeus", "r_rudeus", GOLD),
-            Voice::Mine => ("Mine", "r_mine", PINK),
-        };
         let left = l.who == Voice::Rudeus;
+        let who = if left { RUDEUS } else { MINE };
+        let tone = TONES[who];
         let mut node = Node {
             align_items: AlignItems::Center,
             column_gap: px(13),
@@ -1139,7 +524,7 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt
             ..default()
         };
         node.overflow = Overflow::clip();
-        let face = studio.pic(ui, root, node, Pic::File(face));
+        let face = studio.pic(ui, root, node, Pic::File(FACES[who]));
         ui.cmd.entity(face).insert(BorderColor::all(color(tone)));
         let side = ui
             .cmd
@@ -1153,7 +538,16 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt
                 },
             ))
             .id();
-        word(ui, side, name, 14., tone, false);
+        // O nome de um lado e, sem chamar a atenção, a tecla de passar do outro.
+        let head = row(ui, side, 0.);
+        ui.cmd.entity(head).insert(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            height: px(20),
+            ..default()
+        });
+        word(ui, head, NAMES[who], 14., tone, false);
+        let skip = row(ui, head, 3.);
         let text = ui.label(side, 0., 0., "", 17., CREAM);
         let font = ui.font(15.).with_font_size(17.);
         // O texto inteiro já ocupa o lugar, para a caixa não crescer com as letras.
@@ -1184,6 +578,8 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt
         hud.talk = Some(Talk {
             root,
             face,
+            skip,
+            keys: vec![],
             said,
             rest,
             serial: l.serial,
@@ -1211,168 +607,20 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt
         ui.cmd.entity(old.root).despawn();
         return;
     }
+    let keys = usable(g, Deed::Skip, s);
+    if t.keys != keys {
+        ui.cmd.entity(t.skip).despawn_related::<Children>();
+        for key in &keys {
+            cap(ui, t.skip, *key, 16.);
+        }
+        t.keys = keys;
+    }
     let k = t.left.clamp(0., 1.);
     let away = (1. - k) * (1. - k) * if t.top { -130. } else { 130. };
     let lift = if t.top { 0. } else { -70. * bars };
     b.place(t.root, Vec2::new(0., away + lift), 1., 0.);
     let pop = ((k * PI).sin() * 0.12).max(0.);
     b.place(t.face, Vec2::ZERO, 1. + pop, -pop * 0.4);
-}
-
-fn hints(
-    hud: &mut Hud,
-    ui: &mut Ui,
-    b: &mut Brush,
-    studio: &Studio,
-    g: &Game,
-    pad: bool,
-    see: bool,
-) {
-    let who = g.who;
-    // Ninguém abre a Oficina no meio do soco.
-    let boss = g.world.boiler.as_ref().is_some_and(|b| !b.over);
-    let busy = g.scene || boss || g.world.fighting();
-    let calm = |h: &Hint| !busy || !matches!(h, Hint::Bench | Hint::Book);
-    let want = g.hint.map(|h| h.0).filter(calm).map(|h| (h, who, pad));
-    if hud.hint_sign != want {
-        if let Some((_, e, _)) = hud.hint.take() {
-            ui.cmd.entity(e).despawn();
-        }
-        hud.hint_sign = want;
-        if let Some((hint, who, pad)) = want {
-            let e = strip(ui, hud.root);
-            let icon = |i| Pic::Icon(i);
-            let list: &[(Option<Pic>, Deed)] = match hint {
-                Hint::Walk if g.coop => &[(None, Deed::Walk)],
-                Hint::Walk => &[
-                    (None, Deed::Walk),
-                    (Some(Pic::File("i_trocar")), Deed::Swap),
-                ],
-                Hint::Melee => &[
-                    (Some(icon(Icon::Hammer)), Deed::Hammer),
-                    (Some(icon(Icon::Shield)), Deed::Guard),
-                    (Some(Pic::File("i_esquiva")), Deed::Dodge),
-                ],
-                Hint::Ask => &[(Some(icon(Icon::Aim)), Deed::Ask(0))],
-                Hint::Cast => &[(Some(icon(Icon::Aim)), Deed::Cast(0))],
-                Hint::Bench => &[(Some(Pic::File("i_oficina")), Deed::Bench)],
-                Hint::Book => &[(Some(icon(Icon::Book)), Deed::Bench)],
-                Hint::Guard => &[(Some(icon(Icon::Shield)), Deed::Guard)],
-                Hint::Drive => &[(None, Deed::Walk), (Some(Pic::File("i_sair")), Deed::Mount)],
-                Hint::Flee => &[(None, Deed::Sway), (Some(icon(Icon::Aim)), Deed::Cast(0))],
-            };
-            for (pic, deed) in list {
-                act(ui, studio, e, *pic, keys(*deed, who, pad));
-            }
-            hud.hint = Some((hint, e, hud.clock));
-        }
-    }
-    if let Some((_, e, born)) = hud.hint {
-        let k = ((hud.clock - born) / 0.3).clamp(0., 1.);
-        let up = if g.scene || hud.bars_in > 0.5 {
-            -90.
-        } else {
-            0.
-        };
-        b.place(e, Vec2::new(0., (1. - k) * 14. + up), 0.85 + 0.15 * k, 0.);
-        b.show(e, !see && !g.teach_summon);
-    }
-    // ---------- segurar, mirar e soltar ----------
-    let teach = g.teach_summon && g.ghost.is_none() && !g.scene;
-    if teach && hud.teach.is_none() {
-        let e = strip(ui, hud.root);
-        let slot = (0..4).find(|&i| g.kit.plans[i].ready()).unwrap_or(0);
-        let key = keys(Deed::Summon(slot), RUDEUS, pad)[0];
-        let cap = cap(ui, studio, e, key, 34.);
-        let hold = ui
-            .cmd
-            .spawn((
-                ChildOf(e),
-                Node {
-                    width: px(64),
-                    height: px(64),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let aim = studio.pic(ui, hold, rect(10., 10., 44., 44.), Pic::Icon(Icon::Aim));
-        let car = studio.pic(
-            ui,
-            hold,
-            rect(0., 0., 64., 64.),
-            Pic::Shot(Shot::Plan(slot)),
-        );
-        hud.teach = Some((e, [cap, aim, car]));
-    } else if !teach && let Some((e, _)) = hud.teach.take() {
-        ui.cmd.entity(e).despawn();
-    }
-    if let Some((e, [cap, aim, car])) = hud.teach {
-        let t = (hud.clock / 2.4).fract();
-        let held = (0.14..0.56).contains(&t);
-        b.place(cap, Vec2::new(0., if held { 3. } else { 0. }), 1., 0.);
-        b.fill(cap, color(if held { 0xa8ffcf } else { CREAM }));
-        b.show(aim, held);
-        b.show(car, (0.56..0.98).contains(&t));
-        let pop = ((t - 0.56) / 0.08).clamp(0., 1.);
-        b.place(car, Vec2::ZERO, 0.6 + 0.4 * pop, 0.);
-        b.show(e, !see);
-    }
-}
-
-/// Fileira de dicas, no meio e embaixo, acima da conversa.
-fn strip(ui: &mut Ui, root: Entity) -> Entity {
-    ui.cmd
-        .spawn((
-            ChildOf(root),
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: px(124),
-                width: percent(100),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                column_gap: px(24),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id()
-}
-
-/// Um comando: o ícone do que faz e a tecla. O WASD vai em cruz.
-fn act(ui: &mut Ui, studio: &Studio, parent: Entity, pic: Option<Pic>, keys: Vec<Key>) {
-    let e = row(ui, parent, 7.);
-    if let Some(pic) = pic {
-        let node = Node {
-            width: px(44),
-            height: px(44),
-            ..default()
-        };
-        studio.pic(ui, e, node, pic);
-    }
-    if keys.len() == 4 {
-        let grid = ui
-            .cmd
-            .spawn((
-                ChildOf(e),
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(3),
-                    ..default()
-                },
-            ))
-            .id();
-        cap(ui, studio, grid, keys[0], 26.);
-        let low = row(ui, grid, 4.);
-        for k in &keys[1..] {
-            cap(ui, studio, low, *k, 26.);
-        }
-        return;
-    }
-    for k in keys {
-        cap(ui, studio, e, k, 30.);
-    }
 }
 
 fn found(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game) {
@@ -1458,13 +706,21 @@ fn found(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game) {
 
 /// A vida da Caldeira: o retrato dela, que perde as peças junto com o corpo, e uma
 /// barra em quatro quartos. A placa, os dois braços e a Fornalha.
-fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt: f32) {
+fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     const PORTRAIT: f32 = 136.;
+    let (g, studio, dt) = (now.g, now.studio, now.dt);
     let w = &g.world;
     let boss = w.boiler.as_ref().filter(|b| !b.over && !g.scene);
     // O nome dela vem antes. A barra espera o título sair.
     let titled = g.title.is_some() && hud.title_at.1 < TITLE + 0.6;
     b.show(hud.parts, boss.is_some() && !titled);
+    // A lista de comandos abre no alto, e a barra dá lugar a ela.
+    let (side, size) = match now.see {
+        _ if w.fleeing => (0., 1.),
+        [true, true] => (0., 0.68),
+        [him, her] => (102. * (f32::from(him) - f32::from(her)), 1.),
+    };
+    b.place(hud.parts, Vec2::new(side, 0.), size, 0.);
     let Some(boss) = boss else {
         hud.drained = [1.; 4];
         return;
@@ -1573,111 +829,7 @@ fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, d
     }
 }
 
-/// Segurar Q: a lista de comandos.
-fn list(
-    hud: &mut Hud,
-    ui: &mut Ui,
-    b: &mut Brush,
-    studio: &Studio,
-    g: &Game,
-    pad: bool,
-    see: bool,
-) {
-    b.show(hud.all, see);
-    if !see {
-        return;
-    }
-    let w = &g.world;
-    let (who, chase) = (g.who, w.fleeing);
-    let ride = w.heroes[who].ride.is_some();
-    let both = g.rider_casts();
-    let sign = format!(
-        "{who}{ride}{both}{chase}{pad}{}{}{}",
-        g.kit.bench, g.kit.book, g.coop
-    );
-    if hud.all_sign.as_ref() == Some(&sign) {
-        return;
-    }
-    hud.all_sign = Some(sign);
-    ui.cmd.entity(hud.all).despawn_related::<Children>();
-    let mine = who == MINE;
-    let name = if mine { "Mine" } else { "Rudeus" };
-    word(ui, hud.all, name, 19., CREAM, true);
-    let known = (0..4).filter(|&i| g.spells[i].valid()).collect::<Vec<_>>();
-    let ask = known.iter().map(|&i| Deed::Ask(i)).collect::<Vec<_>>();
-    let cast = known.iter().map(|&i| Deed::Cast(i)).collect::<Vec<_>>();
-    let cars = (0..4)
-        .filter(|&i| g.kit.plans[i].ready())
-        .map(Deed::Summon)
-        .collect::<Vec<_>>();
-    let mut rows: Vec<(Vec<Deed>, &str)> = vec![];
-    if chase {
-        rows.push((vec![Deed::Sway], "Desviar"));
-        rows.push((cast, "Mine lança"));
-    } else {
-        rows.push((
-            vec![Deed::Walk],
-            if ride && !mine { "Dirigir" } else { "Andar" },
-        ));
-        match (mine, ride) {
-            (true, _) => rows.push((cast, "Magias")),
-            (false, true) if both => rows.push((cast, "Mine lança")),
-            (false, true) => rows.push((ask, "Mine lança na mira")),
-            (false, false) => {
-                rows.push((vec![Deed::Hammer], "Martelo"));
-                rows.push((vec![Deed::Guard], "Escudo"));
-                rows.push((vec![Deed::Dodge], "Esquiva. Na hora do golpe, contra-ataca"));
-                rows.push((ask, "Mine lança na mira"));
-            }
-        }
-        if mine {
-            rows.push((vec![Deed::Dodge], "Esquiva"));
-        }
-        rows.push((vec![Deed::Heal], "Curar. Segurar cura o outro"));
-        if g.kit.bench {
-            if !ride {
-                rows.push((cars, "Segurar e soltar: chamar máquina"));
-            }
-            let what = match (ride, mine) {
-                (true, _) => "Descer",
-                (_, true) => "Subir de carona",
-                _ => "Subir na máquina",
-            };
-            rows.push((vec![Deed::Mount], what));
-            rows.push((vec![Deed::Recall], "Recolher máquina"));
-        }
-        if !g.coop {
-            rows.push((vec![Deed::Swap], "Trocar de herói"));
-        }
-        if g.kit.bench || g.kit.book {
-            let what = match (g.kit.bench, g.kit.book) {
-                (true, true) => "Oficina e Grimório",
-                (true, false) => "Oficina",
-                _ => "Grimório",
-            };
-            rows.push((vec![Deed::Bench], what));
-        }
-    }
-    rows.push((vec![Deed::Skip], "Passar a fala"));
-    for (deeds, what) in rows.into_iter().filter(|r| !r.0.is_empty()) {
-        let line = row(ui, hud.all, 12.);
-        let left = row(ui, line, 4.);
-        ui.cmd.entity(left).insert(Node {
-            width: px(100),
-            column_gap: px(4),
-            flex_shrink: 0.,
-            ..default()
-        });
-        for d in deeds {
-            for k in keys(d, who, pad) {
-                cap(ui, studio, left, k, 20.);
-            }
-        }
-        word(ui, line, what, 14., CREAM, false);
-    }
-}
-
-/// Setas na borda, a marca do caminho e a tecla em cima da máquina.
+/// Setas na borda e a marca do caminho.
 #[allow(clippy::too_many_arguments)]
 fn around(
     hud: &mut Hud,
@@ -1687,14 +839,11 @@ fn around(
     stage: &Stage,
     g: &Game,
     sight: &Sight,
-    pad: bool,
 ) {
     let w = &g.world;
     // Lugar, desenho, cor e se a marca aparece também dentro da tela.
     let mut all: Vec<(Vec2, Option<Pic>, u32, bool)> = vec![];
-    let mut caps: Vec<(Vec2, Key, Pic)> = vec![];
     if !g.scene && !w.fleeing {
-        let me = &w.heroes[g.who];
         let other = 1 - g.who;
         let h = &w.heroes[other];
         if h.sinking <= 0. && !g.coop {
@@ -1704,13 +853,8 @@ fn around(
             };
             let at = stage.seen(Body::Hero(other), now).0 + Vec3::Y;
             let weak = h.down > 0. || h.hp < 35.;
-            let (file, tone) = if other == RUDEUS {
-                ("r_rudeus", GOLD)
-            } else {
-                ("r_mine", PINK)
-            };
-            let tone = if weak { 0xff5a45 } else { tone };
-            all.push((sight.at(at), Some(Pic::File(file)), tone, false));
+            let tone = if weak { 0xff5a45 } else { TONES[other] };
+            all.push((sight.at(at), Some(Pic::File(FACES[other])), tone, false));
         }
         let alive: Vec<_> = w.foes.iter().filter(|f| f.fights() && !f.asleep).collect();
         if alive.len() <= 3 && w.arrivals.is_empty() && w.boiler.is_none() {
@@ -1741,20 +885,6 @@ fn around(
             let at = sight.at(m.pos() * SCALE + Vec3::Y * 3.);
             let pic = m.slot.map(|s| Pic::Shot(Shot::Plan(s)));
             all.push((at, pic, 0xff4a2a, false));
-            if me.ride == Some(m.id) {
-                let key = keys(Deed::Mount, g.who, pad)[0];
-                caps.push((at, key, Pic::File("i_sair")));
-            }
-        }
-        if me.ride.is_none() && me.able() && g.ghost.is_none() && g.kit.bench {
-            let near = g.car_near(g.who, 1.8).and_then(|id| w.machine(id));
-            if let Some(m) = near.filter(|m| {
-                m.panic <= 0. && m.seat(g.who).is_some() && m.at.distance(me.at) - m.radius <= 1.8
-            }) {
-                let at = sight.at(m.pos() * SCALE + Vec3::Y * 2.7);
-                let key = keys(Deed::Mount, g.who, pad)[0];
-                caps.push((at, key, Pic::File("i_volante")));
-            }
         }
     }
     for (k, q) in hud.pointers.iter().enumerate() {
@@ -1791,45 +921,17 @@ fn around(
             b.image(q.pic, studio.image(&ui.assets, pic));
         }
     }
-    for (k, q) in hud.prompts.iter_mut().enumerate() {
-        let Some((at, key, pic)) = caps.get(k).copied() else {
-            b.show(q.root, false);
-            continue;
-        };
-        if q.key != Some((key, pic)) {
-            q.key = Some((key, pic));
-            ui.cmd.entity(q.inside).despawn_related::<Children>();
-            cap(ui, studio, q.inside, key, 28.);
-            let node = Node {
-                width: px(34),
-                height: px(34),
-                ..default()
-            };
-            studio.pic(ui, q.inside, node, pic);
-        }
-        b.show(q.root, true);
-        let bob = (hud.clock * 3.5).sin() * 2.;
-        b.place(q.root, at + Vec2::new(-34., bob - 14.), 1., 0.);
-    }
 }
 
 /// O que não deu para fazer vira um gesto no lugar certo: a casa treme, o cristal
 /// vazio salta da Mine, o timão aparece riscado.
-#[allow(clippy::too_many_arguments)]
-fn signal(
-    hud: &mut Hud,
-    ui: &mut Ui,
-    b: &mut Brush,
-    studio: &Studio,
-    stage: &Stage,
-    g: &Game,
-    sight: &Sight,
-    dt: f32,
-) {
-    let now = g.notice.as_ref().map(|n| n.0.clone());
+fn signal(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, stage: &Stage, now: &Now, sight: &Sight) {
+    let (g, studio) = (now.g, now.studio);
+    let text = g.notice.as_ref().map(|n| n.0.clone());
     let fresh = g.notice.as_ref().is_some_and(|n| n.1 > 2.17);
-    if (now != hud.told || fresh && hud.signal_left < 1.) && now.is_some() {
-        let text = now.clone().unwrap();
+    if (text != hud.told || fresh && hud.signal_left < 1.)
+        && let Some(text) = &text
+    {
         hud.wake();
         ui.cmd.entity(hud.signal).despawn_related::<Children>();
         hud.signal_left = 1.5;
@@ -1853,9 +955,8 @@ fn signal(
             let e = seal(ui, studio, line, "s_mana", 46.);
             let n = Text::new((g.world.mana as u32).to_string());
             ui.cmd.entity(e).insert(n);
-            if let Some((_, k)) = &mut hud.kits {
-                k[MINE].shake = 0.28;
-                k[MINE].dry = 0.42;
+            if let Some(k) = &mut hud.kits[MINE] {
+                k.run_dry();
             }
         } else if let Some(name) = text
             .strip_prefix("Você perdeu ")
@@ -1868,47 +969,31 @@ fn signal(
             icon(ui, Pic::File("i_volante"), true);
         } else {
             icon(ui, Pic::File("i_oficina"), true);
-            word(ui, line, &text, 15., CREAM, false);
+            word(ui, line, text, 15., CREAM, false);
         }
-        if let Some(i) = shaken
-            && let Some((sign, k)) = &mut hud.kits
-        {
-            let at = (0..i).filter(|&j| sign.plans[j]).count();
-            if let Some(s) = k[RUDEUS].slots.get_mut(at) {
-                s.shake = 0.5;
-            }
+        if let (Some(i), Some(k)) = (shaken, &mut hud.kits[RUDEUS]) {
+            k.refuse(i);
         }
     }
-    hud.told = now;
-    hud.signal_left = (hud.signal_left - dt).max(0.);
+    hud.told = text;
+    hud.signal_left = (hud.signal_left - now.dt).max(0.);
     b.show(hud.signal, hud.signal_left > 0. && !g.scene);
-    let who = if g.notice.as_ref().is_some_and(|n| n.0.contains("mana")) {
-        MINE
-    } else {
-        g.who
-    };
-    let h = &g.world.heroes[who];
+    // Em cima de quem errou, e não de quem se controla.
+    let h = &g.world.heroes[g.told];
     let pose = Pose {
         at: h.pos(),
         angle: 0.,
     };
-    let at = sight.at(stage.seen(Body::Hero(who), pose).0 + Vec3::Y * 2.5);
+    let at = sight.at(stage.seen(Body::Hero(g.told), pose).0 + Vec3::Y * 2.5);
     let t = 1.5 - hud.signal_left;
     let jerk = (t * 60.).sin() * 5. * (1. - (t / 0.3).min(1.));
     let x = at.x.clamp(90., 1190.) - 22.;
     b.place(hud.signal, Vec2::new(x + jerk, at.y.max(30.) - 40.), 1., 0.);
 }
 
-/// A única hora em que a Carga importa: segurando o número de uma máquina.
-fn aiming(
-    hud: &mut Hud,
-    ui: &mut Ui,
-    b: &mut Brush,
-    studio: &Studio,
-    g: &Game,
-    sight: &Sight,
-    pad: bool,
-) {
+/// A única hora em que a Carga importa: com o fantasma de uma máquina na mão.
+fn aiming(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, sight: &Sight) {
+    let (g, studio) = (now.g, now.studio);
     b.show(hud.aim, g.ghost.is_some());
     let Some(gh) = &g.ghost else {
         hud.aim_sign = None;
@@ -1928,9 +1013,13 @@ fn aiming(
         back.push(left.remove(0).slot.unwrap_or(0));
     }
     let used: u32 = left.iter().map(|m| m.charge).sum();
-    let sign = (gh.slot, used, back.clone());
-    if hud.aim_sign.as_ref() != Some(&sign) {
-        hud.aim_sign = Some(sign);
+    let load = Load {
+        slot: gh.slot,
+        used,
+        back,
+        acts: handling(g, gh.slot, now.reader(RUDEUS)),
+    };
+    if hud.aim_sign.as_ref() != Some(&load) {
         ui.cmd.entity(hud.aim).despawn_related::<Children>();
         let stack = ui
             .cmd
@@ -1940,7 +1029,7 @@ fn aiming(
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     row_gap: px(4),
-                    ..default()
+                    ..rect(-150., 0., 300., 0.)
                 },
             ))
             .id();
@@ -1967,7 +1056,7 @@ fn aiming(
             ui.cmd.entity(e).insert(BorderColor::all(color(INK)));
         }
         let line = row(ui, stack, 4.);
-        for slot in back {
+        for &slot in &load.back {
             let node = Node {
                 width: px(44),
                 height: px(44),
@@ -1976,20 +1065,92 @@ fn aiming(
             studio.pic(ui, line, node.clone(), Pic::Shot(Shot::Plan(slot)));
             studio.pic(ui, line, node, Pic::File("i_mochila"));
         }
-        let line = row(ui, stack, 6.);
-        for (pic, deed) in [("i_gira", Deed::Spin), ("i_cancela", Deed::Cancel)] {
-            let node = Node {
-                width: px(26),
-                height: px(26),
-                ..default()
-            };
-            studio.pic(ui, line, node, Pic::File(pic));
-            for k in keys(deed, g.who, pad) {
-                cap(ui, studio, line, k, 22.);
+        // Os desenhos numa fileira, e as palavras noutra, que pede fundo para ler.
+        let lines = [row(ui, stack, 6.), row(ui, stack, 6.)];
+        if load.acts.iter().any(|a| matches!(a.0, Tag::Word(_))) {
+            ui.cmd.entity(lines[1]).insert((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(7),
+                    padding: UiRect::axes(px(9), px(4)),
+                    border_radius: BorderRadius::all(px(9)),
+                    ..default()
+                },
+                BackgroundColor(color(0x0b1424).with_alpha(0.72)),
+            ));
+        }
+        for (tag, keys) in &load.acts {
+            let line = lines[usize::from(matches!(tag, Tag::Word(_)))];
+            if let Tag::Pic(file) = tag {
+                let node = Node {
+                    width: px(26),
+                    height: px(26),
+                    ..default()
+                };
+                studio.pic(ui, line, node, Pic::File(file));
+            }
+            for k in keys {
+                cap(ui, line, *k, 22.);
+            }
+            if let Tag::Word(text) = tag {
+                word(ui, line, text, 14., CREAM, false);
             }
         }
+        hud.aim_sign = Some(load);
     }
     let at = sight.at(Vec3::new(gh.at.x, gh.y, gh.at.y) * SCALE);
-    let x = at.x.clamp(140., 1140.) - 80.;
+    let x = at.x.clamp(130., 1150.);
     b.place(hud.aim, Vec2::new(x, (at.y + 62.).min(500.)), 1., 0.);
+}
+
+/// O que dá para fazer com o fantasma na mão. No controle vai junto o que não se
+/// adivinha: soltar o botão põe a máquina, e outro troca de máquina.
+fn handling(g: &Game, slot: usize, s: &Seat) -> Vec<(Tag, Vec<Key>)> {
+    let mut all = vec![
+        (Tag::Pic("i_gira"), keys(Deed::Spin, s)),
+        (Tag::Pic("i_cancela"), keys(Deed::Cancel, s)),
+    ];
+    if s.gear.pad() {
+        let put = usable(g, Deed::Summon(slot), s);
+        all.push((Tag::Word("outra"), usable(g, change(RUDEUS, s), s)));
+        all.push((Tag::Word("soltar para pôr"), put));
+    }
+    all.retain(|a| !a.1.is_empty());
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::{
+        prologue::{
+            kit::{Kit as Bag, Level},
+            rooms,
+            view::hands::Gear,
+        },
+        rules::parts,
+    };
+
+    #[test]
+    fn the_ghost_only_teaches_what_works() {
+        let mut g = Game::new(Bag::arriving(rooms::GARAGE, Level::Normal), false);
+        let at = |g: &Game, who, gear| Seat {
+            gear,
+            ..Seat::of(g, &Hands::default(), who)
+        };
+        let words = |g: &Game, who, gear| {
+            let all = handling(g, 0, &at(g, who, gear));
+            all.into_iter().map(|a| a.1).collect::<Vec<_>>()
+        };
+        let [x, b, rb, down] = ["X", "B", "RB", "↓"].map(|k| vec![Key::Cap(k)]);
+        // Com uma máquina só, o direcional do Rudeus escolhe magia, e não máquina.
+        assert_eq!(words(&g, RUDEUS, Gear::Xbox), [&x, &b, &rb].map(Vec::clone));
+        assert_eq!(words(&g, RUDEUS, Gear::Keys).len(), 2);
+        g.kit.plans[1] = parts::cart();
+        let lb = vec![Key::Cap("LB")];
+        assert_eq!(words(&g, RUDEUS, Gear::Xbox)[2], lb);
+        g.who = MINE;
+        let sides = vec![Key::Cap("←"), Key::Cap("→")];
+        assert_eq!(words(&g, MINE, Gear::Xbox)[2..], [sides, down]);
+    }
 }

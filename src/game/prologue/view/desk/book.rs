@@ -21,7 +21,7 @@ pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, circle: &Circle) {
     }
 }
 
-pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<(Good, Entity)> {
+pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<Tile> {
     let known = g.kit.runes();
     let mut y = 73.;
     let mut out = vec![];
@@ -43,7 +43,7 @@ pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<(Goo
         for (i, r) in own.iter().enumerate() {
             let good = Good::Rune(*r);
             let at = (24. + (i % 4) as f32 * 71.5, y + (i / 4) as f32 * 78.);
-            out.push((good, tile(ui, studio, parent, at, good, g)));
+            out.push(tile(ui, studio, parent, at, good, g));
         }
         y += own.len().div_ceil(4) as f32 * 78. + 6.;
     }
@@ -51,7 +51,7 @@ pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<(Goo
 }
 
 /// Meio da casa, dentro do painel do livro.
-fn center(k: Hex) -> Vec2 {
+pub fn center(k: Hex) -> Vec2 {
     let (q, r) = (f32::from(k.0), f32::from(k.1));
     Vec2::new(268. + 142. * (q + r / 2.), 239. + 123. * r)
 }
@@ -250,9 +250,14 @@ pub fn table(ui: &mut Ui, studio: &Studio, middle: Entity, g: &Game, slot: usize
         let e = ui
             .cmd
             .spawn((ChildOf(middle), boxed(center(k), 138., 120.)))
-            .observe(move |_: On<PointerOver>, mut desk: ResMut<Desk>| desk.cell = Some(k))
+            // Só o mouse que anda leva o cursor: a tela refeita não o puxa de volta.
+            .observe(move |_: On<PointerMove>, mut desk: ResMut<Desk>| {
+                if !desk.gear.pad() {
+                    desk.cell = Some(k);
+                }
+            })
             .observe(move |_: On<PointerOut>, mut desk: ResMut<Desk>| {
-                if desk.cell == Some(k) {
+                if desk.cell == Some(k) && !desk.gear.pad() {
                     desk.cell = None;
                 }
             })
@@ -319,8 +324,8 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         let y = 268. + i as f32 * 74.;
         let pic = pics::rune(Rune::Form(n.form));
         studio.pic(ui, parent, rect(14., y, 36., 36.), pic);
-        ui.label(parent, 58., y + 3., "No clique", 12.5, GOLD);
-        ui.label(parent, 120., y, n.title(), 15.5, CREAM);
+        ui.label(parent, 58., y + 3., "Na hora", 12.5, GOLD);
+        ui.label(parent, 110., y, n.title(), 15.5, CREAM);
         let mut text = Rune::Form(n.form).about().to_owned();
         if n.effect != Effect::Arcane {
             text += &format!(" Em inimigos, {}.", n.effect.deed());

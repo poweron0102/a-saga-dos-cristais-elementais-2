@@ -454,8 +454,11 @@ impl World {
             None => (self.heroes[i].at, self.heroes[i].ground - 1., 0.4),
         };
         let land = &self.land;
+        // Quem desce depois não cai em cima de quem já desceu.
+        let other = &self.heroes[1 - i];
+        let taken = |p: Vec2| other.ride.is_none() && other.at.distance(p) < 0.7;
         let spot = land.nearest(from, |k, d| {
-            let ok = land.firm(k) && !land.solid(k) && d > radius * 0.8;
+            let ok = land.firm(k) && !land.solid(k) && d > radius * 0.8 && !taken(land.spot(k));
             ok.then(|| d + (land.cells[k].top - level).abs() * 3.)
         });
         if let Some(k) = spot {

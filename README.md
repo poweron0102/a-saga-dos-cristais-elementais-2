@@ -20,26 +20,30 @@ Execute o comando na raiz do projeto. A primeira compilação pode levar mais de
 
 ## Jogar o prólogo
 
-**Novo jogo** pede a dificuldade (Leve, Normal ou Difícil, que dá para trocar na pausa) e conta a abertura. Segurar **Q** mostra todos os comandos e números na tela.
+**Novo jogo** pede a dificuldade (Leve, Normal ou Difícil, que dá para trocar na pausa) e conta a abertura. Segurar **Q**, ou o direcional para cima no controle, mostra os comandos e números na tela. Os botões que aparecem são sempre os do aparelho em uso.
 
 | Ação | Teclado e mouse | Controle |
 |---|---|---|
-| Andar e mirar | WASD e mouse | Analógicos |
+| Andar e mirar | WASD e mouse | Alavancas. Sem mirar, o golpe e a magia procuram o alvo mais perto |
 | Rudeus: martelo / escudo | Clique esquerdo / direito | RT / LT |
-| Rudeus pede uma magia à Mine | Z, X, C, V. Com Shift, ela vai na própria máquina | RB + direcional |
-| Rudeus chama uma máquina | Segurar 1 a 4, mirar e soltar | Direcional |
-| Girar / desistir, com a máquina na mira | R / clique direito | RB / LT |
-| Mine: as quatro magias | Clique esquerdo, clique direito, E, R | RT, LT, B, Y |
+| Rudeus chama uma máquina | Segurar 1 a 4, mirar e soltar | Segurar RB, mirar e soltar. LB passa para a próxima |
+| Girar / desistir, com a máquina na mira | R / clique direito | X / B |
+| Mine: as quatro magias | Clique esquerdo, clique direito, E, R | RT, LT, RB, LB |
+| Pedir ao parceiro (solo): com Rudeus, uma magia; com Mine, uma máquina | Z, X, C, V (com Shift, na própria máquina); segurar 1 a 4 | ← → escolhem, ↓ pede. A máquina se segura e solta |
 | Esquiva. Com Rudeus, na hora em que o golpe chega, o escudo contra-ataca | Espaço | A |
-| Subir e descer da máquina | E com Rudeus, C com Mine | R3 |
-| Recolher máquina | G | B |
-| Curar-se. Segurar cura o outro | H | L3 |
-| Trocar de herói (solo) | F | LB |
+| Subir e descer da máquina | E com Rudeus, C com Mine. Dentro dela, E desce | X |
+| Recolher máquina | G | Segurar X, com Rudeus |
+| Curar-se. Segurar cura o outro | H | B |
+| Trocar de herói (solo) | F | Y |
 | Oficina e Grimório, até no meio da luta | Tab | Select |
-| Passar a fala | Enter | X |
+| Passar a fala | Enter | ↓ |
+| Ver os comandos | Segurar Q | Segurar ↑ |
 | Pausa | Esc | Start |
 
+- **No carro.** Sozinho e com a dupla a bordo, dirigir e lançar magia funciona igual com qualquer um dos dois: cliques, C e R no teclado, ou RT, LT, RB e LB no controle.
+- **A dois.** Antes de começar, a tela **Quem é quem** diz qual aparelho joga com cada herói, e dá para trocar na pausa. Cada um só comanda o seu: no carro, quem joga com Rudeus dirige e quem joga com Mine lança. Se um controle desliga, o jogo pausa.
 - **Oficina.** Escolha a peça na esquerda e clique numa face da máquina. Clique direito tira, R aponta, X liga o espelho, arrastar gira a vista. As peças são contadas: o que está numa máquina não está na outra.
+- **Oficina e Grimório no controle.** Os botões são os mesmos nos dois. A alavanca esquerda leva o cursor para o lado que se aponta, e o direcional anda pelas peças. A encaixa, X tira (segurar limpa tudo), B larga a peça ou sai, Y vira, RT liga o espelho e LT desfaz. LB e RB trocam de projeto ou magia, a alavanca direita gira a vista, Select troca de aba e Start conclui. A dois, o menu é um só e os dois podem mexer.
 - **Grimório.** A Mine fica no meio. A forma encosta nela, e os cristais encostam na forma. Dois cristais diferentes viram um terceiro elemento.
 - **Mapa.** O prólogo é um mapa só, sem carregar nada entre as áreas: dá para voltar a pé e buscar o que ficou para trás, até a fuga.
 - **Save.** Fica em `save/prologo.ron` e volta para o começo da área. Começar um jogo novo guarda o anterior em `save/progresso.antigo.ron`, se ele já tinha chegado à vila.

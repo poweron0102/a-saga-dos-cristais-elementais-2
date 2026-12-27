@@ -10,7 +10,10 @@ use super::{
     GameState, PlayState, heroes::HeroId, intent::ControlMode, persistence::Loadout, tutorial::Run,
     visuals::art::color,
 };
-use bevy::{ecs::system::SystemParam, input::InputSystems, prelude::*, ui::ColorStop};
+use bevy::{
+    ecs::system::SystemParam, input::InputSystems, platform::collections::HashMap, prelude::*,
+    ui::ColorStop,
+};
 
 pub const CREAM: u32 = 0xfff2d8;
 pub const GOLD: u32 = 0xf7c576;
@@ -62,6 +65,8 @@ pub struct Nav {
     pub right: bool,
     pub ok: bool,
     pub back: bool,
+    /// A direção veio de quem está segurando, e não de um toque novo.
+    pub again: bool,
 }
 
 /// Verdadeiro quando o último comando veio de um controle.
@@ -73,6 +78,8 @@ pub struct Device(pub bool);
 pub struct Focus {
     levels: Vec<(usize, usize)>,
     pub click: bool,
+    /// A tela de cima lê cada aparelho por conta própria, e o [`Nav`] fica quieto.
+    pub raw: bool,
 }
 
 impl Focus {
@@ -83,11 +90,11 @@ impl Focus {
             self.levels.push((0, 1));
         }
         self.levels.push((at.min(count.max(1) - 1), count.max(1)));
-        self.click = false;
+        (self.click, self.raw) = (false, false);
     }
     pub fn close(&mut self, depth: usize) {
         self.levels.truncate(depth - 1);
-        self.click = false;
+        (self.click, self.raw) = (false, false);
     }
     pub fn at(&self, depth: usize) -> usize {
         self.levels.get(depth - 1).map_or(0, |l| l.0)
@@ -101,27 +108,122 @@ impl Focus {
 #[derive(Component, Clone, Copy, PartialEq)]
 pub struct Item(pub usize, pub usize);
 
+/// Direção de menu no controle: o primeiro passo na hora, e outros enquanto se segura.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Repeat {
+    dir: IVec2,
+    wait: f32,
+}
+
+impl Repeat {
+    /// Para baixo é positivo, como na tela.
+    pub fn step(&mut self, now: IVec2, dt: f32) -> IVec2 {
+        if now != self.dir {
+            *self = Self {
+                dir: now,
+                wait: 0.34,
+            };
+            return now;
+        }
+        self.wait -= dt;
+        if self.wait > 0. {
+            return IVec2::ZERO;
+        }
+        self.wait = 0.1;
+        now
+    }
+    /// O que já está apertado não conta: a tela acabou de abrir.
+    pub fn hush(&mut self, now: IVec2) {
+        *self = Self {
+            dir: now,
+            wait: f32::INFINITY,
+        };
+    }
+    /// A alavanca vira direcional: um eixo por vez, com folga para não tremer.
+    pub fn tilt(&self, stick: Vec2) -> IVec2 {
+        let need = if self.dir == IVec2::ZERO { 0.6 } else { 0.4 };
+        if stick.length() < need {
+            IVec2::ZERO
+        } else if stick.x.abs() > stick.y.abs() {
+            IVec2::X * stick.x.signum() as i32
+        } else {
+            IVec2::Y * -stick.y.signum() as i32
+        }
+    }
+}
+
+/// O direcional do controle, com para baixo positivo.
+pub fn cross(pad: &Gamepad) -> IVec2 {
+    use GamepadButton as B;
+    let on = |b| i32::from(pad.pressed(b));
+    IVec2::new(
+        on(B::DPadRight) - on(B::DPadLeft),
+        on(B::DPadDown) - on(B::DPadUp),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn navigate(
     keys: Res<ButtonInput<KeyCode>>,
     clicks: Res<ButtonInput<MouseButton>>,
-    pads: Query<&Gamepad>,
+    pads: Query<(Entity, &Gamepad)>,
+    state: Option<Res<State<GameState>>>,
+    time: Res<Time<Real>>,
+    mut held: Local<(HashMap<Entity, Repeat>, usize)>,
     mut nav: ResMut<Nav>,
     mut focus: ResMut<Focus>,
     mut device: ResMut<Device>,
 ) {
     use GamepadButton as B;
     use KeyCode as K;
-    let pad = |b| pads.iter().any(|p| p.just_pressed(b));
+    let pad = |b| pads.iter().any(|p| p.1.just_pressed(b));
+    // Na vila só vale o toque no direcional. No resto, a alavanca também anda e segurar
+    // repete.
+    let village = state.is_some_and(|s| *s.get() == GameState::Playing);
+    let (repeats, depth) = &mut *held;
+    let (way, again) = if village {
+        let on = |b| i32::from(pad(b));
+        let way = IVec2::new(
+            on(B::DPadRight) - on(B::DPadLeft),
+            on(B::DPadDown) - on(B::DPadUp),
+        );
+        (way, false)
+    } else {
+        let fresh = focus.levels.len() != *depth || focus.levels.is_empty();
+        *depth = focus.levels.len();
+        let mut step = (IVec2::ZERO, false);
+        // Cada controle repete por conta própria: a alavanca que um segura não tapa nem
+        // empurra o direcional do outro.
+        for (e, pad) in &pads {
+            let repeat = repeats.entry(e).or_default();
+            let now = match cross(pad) {
+                IVec2::ZERO => repeat.tilt(pad.left_stick()),
+                way => way,
+            };
+            // Quem andava quando a tela abriu não sai passando pelos itens.
+            if fresh {
+                repeat.hush(now);
+            }
+            let again = now == repeat.dir;
+            let way = repeat.step(now, time.delta_secs());
+            if step.0 == IVec2::ZERO {
+                step = (way, again);
+            }
+        }
+        step
+    };
     let next = Nav {
-        up: keys.any_just_pressed([K::KeyW, K::ArrowUp]) || pad(B::DPadUp),
-        down: keys.any_just_pressed([K::KeyS, K::ArrowDown]) || pad(B::DPadDown),
-        left: keys.any_just_pressed([K::KeyA, K::ArrowLeft]) || pad(B::DPadLeft),
-        right: keys.any_just_pressed([K::KeyD, K::ArrowRight]) || pad(B::DPadRight),
+        up: keys.any_just_pressed([K::KeyW, K::ArrowUp]) || way.y < 0,
+        down: keys.any_just_pressed([K::KeyS, K::ArrowDown]) || way.y > 0,
+        left: keys.any_just_pressed([K::KeyA, K::ArrowLeft]) || way.x < 0,
+        right: keys.any_just_pressed([K::KeyD, K::ArrowRight]) || way.x > 0,
         ok: keys.any_just_pressed([K::Enter, K::Space, K::KeyE]) || pad(B::South),
         back: keys.just_pressed(K::Escape) || pad(B::East),
+        again: again && way != IVec2::ZERO,
     };
+    let next = if focus.raw { Nav::default() } else { next };
     nav.set_if_neq(next);
-    if pads.iter().any(|p| p.get_just_pressed().next().is_some()) {
+    if pads.iter().any(|p| p.1.get_just_pressed().next().is_some()) {
         device.set_if_neq(Device(true));
     } else if keys.get_just_pressed().next().is_some() || clicks.get_just_pressed().next().is_some()
     {
@@ -562,5 +664,78 @@ pub fn clock(seconds: u32) -> String {
         format!("{} h {:02} min", seconds / 3600, seconds / 60 % 60)
     } else {
         format!("{} min", seconds / 60)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn world() -> World {
+        let mut w = World::new();
+        w.init_resource::<Nav>();
+        w.init_resource::<Focus>();
+        w.init_resource::<Device>();
+        w.init_resource::<Time<Real>>();
+        w.init_resource::<ButtonInput<KeyCode>>();
+        w.init_resource::<ButtonInput<MouseButton>>();
+        w.resource_mut::<Focus>().open(1, 3, 0);
+        w
+    }
+    fn step(w: &mut World, secs: f32) -> Nav {
+        w.resource_mut::<Time<Real>>()
+            .update_with_duration(Duration::from_secs_f32(secs));
+        w.run_system_cached(navigate).unwrap();
+        *w.resource::<Nav>()
+    }
+
+    #[test]
+    fn holding_repeats_and_tells_it_from_a_tap() {
+        let mut w = world();
+        let pad = w.spawn(Gamepad::default()).id();
+        step(&mut w, 0.);
+        let mut hand = w.get_mut::<Gamepad>(pad).unwrap();
+        hand.digital_mut().press(GamepadButton::DPadRight);
+        let nav = step(&mut w, 0.01);
+        assert!(nav.right && !nav.again);
+        assert!(!step(&mut w, 0.1).right);
+        let nav = step(&mut w, 0.4);
+        assert!(nav.right && nav.again);
+    }
+
+    #[test]
+    fn a_screen_that_reads_each_device_silences_the_menus() {
+        let mut w = world();
+        w.resource_mut::<Focus>().raw = true;
+        w.resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Enter);
+        assert!(step(&mut w, 0.01) == Nav::default());
+        // Fechou a tela, voltam os comandos comuns.
+        w.resource_mut::<Focus>().open(1, 3, 0);
+        assert!(step(&mut w, 0.01).ok);
+    }
+
+    #[test]
+    fn a_stick_held_by_one_does_not_disturb_the_other() {
+        // Quem anda pode ser o primeiro ou o segundo controle.
+        for walker in [0, 1] {
+            let mut w = world();
+            let pads = [0, 1].map(|_| w.spawn(Gamepad::default()).id());
+            let mut stick = w.get_mut::<Gamepad>(pads[walker]).unwrap();
+            stick.analog_mut().set(GamepadAxis::LeftStickY, 1.);
+            step(&mut w, 0.);
+            for want in [1, 2] {
+                let mut hand = w.get_mut::<Gamepad>(pads[1 - walker]).unwrap();
+                hand.digital_mut().press(GamepadButton::DPadDown);
+                step(&mut w, 0.01);
+                let mut hand = w.get_mut::<Gamepad>(pads[1 - walker]).unwrap();
+                hand.digital_mut().release(GamepadButton::DPadDown);
+                for _ in 0..8 {
+                    step(&mut w, 0.1);
+                }
+                assert_eq!(w.resource::<Focus>().at(1), want, "{walker}");
+            }
+        }
     }
 }

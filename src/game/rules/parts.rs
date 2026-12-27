@@ -843,10 +843,10 @@ impl Plan {
             }
         }
         if self.0.len() == 1 {
-            return Some("Clique em uma face da Fornalha para encaixar a primeira peça.".into());
+            return Some("Encaixe a primeira peça em uma face da Fornalha.".into());
         }
         if self.count(Part::Wheel) > self.wheels() {
-            return Some("Roda atravessada não puxa a máquina. Vire com R.".into());
+            return Some("Roda atravessada não puxa a máquina. Vire a roda.".into());
         }
         (self.wheels() == 1)
             .then(|| "Uma roda só arrasta de lado. Ponha pelo menos duas.".to_owned())

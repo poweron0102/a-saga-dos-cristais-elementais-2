@@ -91,6 +91,9 @@ impl Cast {
     }
 }
 
+/// Quanto o Dardo desce por passo quando mergulha por cima de uma beirada.
+pub const DIVE: f32 = 3.;
+
 /// Diferença de altura que Sopro e Onda ainda alcançam.
 fn within(rise: f32) -> bool {
     (-1.7..1.7).contains(&rise)
@@ -128,7 +131,11 @@ pub(super) fn conjure(w: &mut World, spell: &Arc<Spell>, aim: Vec3, on: Option<W
     }
     // Sem alvo, um ponto do chão bem mais alto ou mais baixo também vale.
     let rise = aim.y - feet;
-    let sure = on.is_some() || rise.abs() > STEP * 0.6 && w.land.clear(hand, aim + Vec3::Y * 0.4);
+    // O bloco mirado não tapa a si mesmo.
+    let goal = w.land.find(aim.xz()).filter(|&i| w.land.solid(i));
+    let seen =
+        w.land.clear(hand, aim + Vec3::Y * 0.4) || goal.is_some_and(|i| w.land.reaches(hand, i));
+    let sure = on.is_some() || rise.abs() > STEP * 0.6 && seen;
     let dive = !sure && rise < -STEP * 0.6;
     let aim = if on.is_none() {
         aim + Vec3::Y * 0.4
@@ -594,7 +601,7 @@ impl World {
         let e = f.effect();
         let o = &f.origin;
         if o.dive && rise.is_none() && f.at.distance(o.at) >= o.aim.xz().distance(o.at) - 0.1 {
-            rise = Some(-3.);
+            rise = Some(-DIVE);
         }
         if f.node.glyphs.has(Glyph::Guide) {
             let goal = self
@@ -620,7 +627,8 @@ impl World {
             Some(i) => {
                 let c = &self.land.cells[i];
                 match rise {
-                    Some(_) => c.barrier() > f.y,
+                    // Onde ele vai estar: na borda, um passo a mais já cai para fora.
+                    Some(k) => c.barrier() > f.y + k.min(0.) * d,
                     None => self.land.bars(i, f.y - EYE, STEP),
                 }
             }

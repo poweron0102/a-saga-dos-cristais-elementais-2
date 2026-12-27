@@ -1,6 +1,9 @@
 //! Opções: gráficos, som e conforto. Tudo vale na hora, sem reiniciar.
 use super::*;
-use crate::game::settings::{Preset, Settings};
+use crate::game::{
+    prologue::view::menus::{Act, tips},
+    settings::{Preset, Settings},
+};
 
 /// Pedido para abrir. Usado pelo menu e pela pausa.
 #[derive(Resource, Default)]
@@ -203,7 +206,8 @@ fn open(
     ui.icon(side, 24., 22., 44., Icon::Gear);
     let about = ui.block(side, (24., 84., 410.), ROWS[0].1, 19., CREAM);
     ui.cmd.entity(about).insert(About);
-    ui.hints(root, 750., 640., &[("A D", "Mudar"), ("Esc", "Voltar")]);
+    let list = [(Act::Turn, "Mudar"), (Act::Back, "Voltar")];
+    tips(&mut ui, root, rect(750., 638., 460., 26.), &list);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -233,7 +237,10 @@ fn change(
         settings.save();
         return;
     }
-    if row < ROWS.len() - 1 && (nav.left || nav.right || press) {
+    // Segurar corre pelas listas, mas não fica ligando e desligando.
+    let toggle = matches!(row, 2 | 5 | 8 | 10..=13);
+    let side = (nav.left || nav.right) && !(nav.again && toggle);
+    if row < ROWS.len() - 1 && (side || press) {
         adjust(&mut settings, row, !nav.left);
     }
     if settings.is_changed() || focus.is_changed() {
@@ -286,5 +293,30 @@ mod tests {
         assert_eq!(s.preset, Preset::Personalizado);
         adjust(&mut s, 0, false);
         assert_eq!(s.preset, Preset::Baixo);
+    }
+
+    #[test]
+    fn holding_does_not_flip_a_switch() {
+        for (row, moves) in [(12, false), (14, true)] {
+            let mut app = App::new();
+            app.insert_resource(Open(true))
+                .insert_resource(Nav {
+                    right: true,
+                    again: true,
+                    ..default()
+                })
+                .init_resource::<Focus>()
+                .init_resource::<Settings>()
+                .add_systems(Update, change);
+            app.world_mut()
+                .resource_mut::<Focus>()
+                .open(DEPTH, ROWS.len(), row);
+            app.world_mut().spawn(Screen);
+            let before = app.world().resource::<Settings>().clone();
+            app.update();
+            app.update();
+            let same = *app.world().resource::<Settings>() == before;
+            assert_eq!(same, !moves, "{}", ROWS[row].0);
+        }
     }
 }

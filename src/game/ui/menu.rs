@@ -6,7 +6,11 @@ use crate::game::{
     prologue::{
         kit::Kit,
         rooms,
-        view::{Opening, menus::Launch},
+        view::{
+            Opening,
+            menus::{Act, Launch, tips},
+            seats::{Table, Then},
+        },
     },
 };
 use bevy::app::AppExit;
@@ -33,7 +37,7 @@ struct Lobby {
     sure: bool,
     /// O prólogo que ficou pela metade.
     kit: Option<Kit>,
-    shown: Option<(usize, bool, bool)>,
+    shown: Option<(usize, bool, bool, bool)>,
 }
 
 #[derive(Component)]
@@ -139,12 +143,8 @@ fn title(
     }
     let help = ui.block(root, (89., 606., 520.), "", 16., MINT);
     ui.cmd.entity(help).insert(Help);
-    ui.hints(
-        root,
-        88.,
-        660.,
-        &[("W S", "Selecionar"), ("Enter", "Confirmar")],
-    );
+    let list = [(Act::Choose, "Selecionar"), (Act::Ok, "Confirmar")];
+    tips(&mut ui, root, rect(88., 658., 440., 26.), &list);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -162,6 +162,7 @@ fn choose(
     mut exit: MessageWriter<AppExit>,
     mut options: ResMut<options::Open>,
     mut launch: ResMut<Launch>,
+    mut table: ResMut<Table>,
     mut opening: ResMut<Opening>,
 ) {
     let list = choices(lobby.saved);
@@ -172,7 +173,8 @@ fn choose(
         if nav.up || nav.down {
             lobby.sure = false;
         }
-        if choice == Choice::Mode && (press || nav.left || nav.right) {
+        let side = (nav.left || nav.right) && !nav.again;
+        if choice == Choice::Mode && (press || side) {
             lobby.coop = !lobby.coop;
             pulsed = true;
         }
@@ -192,16 +194,24 @@ fn choose(
             } else {
                 ControlMode::Solo(HeroId::Rudeus)
             };
+            // A dois, o prólogo começa por quem é quem.
             if choice == Choice::New {
                 // A dificuldade e a abertura vêm antes. O jogo antigo só é apagado lá.
-                launch.0 = Some(lobby.coop);
+                if lobby.coop {
+                    table.ask = Some(Then::Levels);
+                } else {
+                    launch.0 = Some(false);
+                }
             } else if progress.tutorial {
                 focus.close(1);
                 next.set(GameState::Playing);
+            } else if lobby.coop {
+                // Uma cópia: quem voltar daqui ainda pode continuar.
+                table.ask = lobby.kit.clone().map(|k| Then::Enter(Box::new(k)));
             } else {
                 focus.close(1);
                 opening.kit = lobby.kit.take();
-                opening.coop = lobby.coop;
+                opening.coop = false;
                 next.set(GameState::Prologue);
             }
         } else if start {
@@ -226,7 +236,7 @@ fn choose(
     if *cue != next_cue {
         *cue = next_cue;
     }
-    let state = (focus.at(1), lobby.coop, lobby.sure);
+    let state = (focus.at(1), lobby.coop, lobby.sure, pads.is_empty());
     if lobby.shown == Some(state) {
         return;
     }

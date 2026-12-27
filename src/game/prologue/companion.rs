@@ -3,7 +3,7 @@
 use super::game::Game;
 use crate::game::rules::{
     MINE, Phase, RUDEUS, Who, facing,
-    land::STEP,
+    land::{EYE, STEP},
     parts::Part,
     spell::{Effect, Form},
 };
@@ -315,7 +315,12 @@ impl Game {
         }
         let to = r.aim.xz() - self.world.heroes[MINE].at;
         let d = to.length();
-        if d >= r.reach && r.left >= 1.1 {
+        // Quem pediu viu o bloco, mas ela pode não ver de onde está: anda até lá.
+        let hand = self.world.heroes[MINE].pos() + Vec3::Y * EYE;
+        let land = &self.world.land;
+        let goal = land.find(r.aim.xz()).filter(|&i| land.solid(i));
+        let hidden = r.on.is_none() && goal.is_some_and(|i| !land.reaches(hand, i));
+        if (d >= r.reach || hidden) && r.left >= 1.1 {
             // Longe da distância boa, ela corre: esquiva no rumo do pedido.
             if d > r.reach + 1.2
                 && let Some(p) = self.mind.path.first()
@@ -377,7 +382,7 @@ impl Game {
         });
         let Some(slot) = slot else { return };
         let me = self.world.heroes[MINE].clone();
-        let hand = me.pos() + Vec3::Y * crate::game::rules::land::EYE;
+        let hand = me.pos() + Vec3::Y * EYE;
         let clear = self.world.land.clear(hand, chest);
         let car = self.world.machines.iter().any(|m| {
             let way = at - me.at;

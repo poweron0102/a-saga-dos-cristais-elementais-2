@@ -47,7 +47,7 @@ fn tone(k: f32, metal: bool) -> u32 {
 impl Rings {
     pub fn draw(&mut self, c: &mut Canvas, stage: &Stage, g: &Game, now: f32, dt: f32) {
         let w = &g.world;
-        let see = stage.see;
+        let see = stage.sees();
         let mut all = vec![];
         for (i, h) in w.heroes.iter().enumerate() {
             let pose = Pose {

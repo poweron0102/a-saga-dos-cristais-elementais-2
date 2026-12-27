@@ -1511,7 +1511,7 @@ async fn slam(cx: &Cx) {
     let at = |x: f32, z: f32| spot(HEART, x, z);
     cx.with(|g| {
         g.scene = true;
-        g.hint = None;
+        g.clear_hints();
         g.world.immortal = true;
         g.world.notices.clear();
         // Fornalha em pânico explodiria agora, sem ninguém poder martelar.

@@ -64,6 +64,10 @@ struct Clock {
 #[derive(Resource)]
 struct Target(Handle<Image>);
 
+/// Controle de mentira, na ordem em que foi ligado.
+#[derive(Component)]
+struct Toy(usize);
+
 pub struct LabPlugin(pub String);
 impl Plugin for LabPlugin {
     fn build(&self, app: &mut App) {
@@ -400,6 +404,83 @@ fn advance(world: &mut World) {
                 }
                 script.wait = 2;
             }
+            // controle [sony]: liga mais um controle de mentira. O primeiro é o 0.
+            // desliga [n] e religa [n] [sony]: tira e devolve o controle n.
+            "controle" | "desliga" | "religa" => {
+                use bevy::input::gamepad::{GamepadConnection, GamepadConnectionEvent};
+                let e = if name == "controle" {
+                    let n = world.query::<&Toy>().iter(world).count();
+                    world.spawn(Toy(n)).id()
+                } else {
+                    let n = arg.split(' ').next().and_then(|n| n.parse().ok());
+                    toy(world, n.unwrap_or(0))
+                };
+                let connection = if name == "desliga" {
+                    GamepadConnection::Disconnected
+                } else {
+                    GamepadConnection::Connected {
+                        name: "Laboratório".into(),
+                        vendor_id: arg.contains("sony").then_some(0x054c),
+                        product_id: None,
+                    }
+                };
+                world.write_message(GamepadConnectionEvent::new(e, connection));
+                script.wait = 3;
+            }
+            // botao <nome> [n]: um toque no controle n. aperta e larga: segurar e soltar.
+            "botao" | "aperta" | "larga" => {
+                use bevy::input::gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent};
+                let (word, n) = arg.split_once(' ').unwrap_or((arg, "0"));
+                let e = toy(world, n.parse().unwrap_or(0));
+                let value = if name == "larga" { 0. } else { 1. };
+                let event = RawGamepadButtonChangedEvent::new(e, knob(word), value);
+                world.write_message(RawGamepadEvent::Button(event));
+                if name == "botao" {
+                    script.steps.push_front(format!("larga {arg}"));
+                }
+                script.wait = 2;
+            }
+            // eixo <lx|ly|rx|ry> <-1..1> [n]: inclina uma alavanca.
+            "eixo" => {
+                use bevy::input::gamepad::{
+                    GamepadAxis, RawGamepadAxisChangedEvent, RawGamepadEvent,
+                };
+                let words: Vec<&str> = arg.split_whitespace().collect();
+                let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
+                let e = toy(world, number(2).unwrap_or(0.) as usize);
+                let axis = match words.first() {
+                    Some(&"lx") => GamepadAxis::LeftStickX,
+                    Some(&"ly") => GamepadAxis::LeftStickY,
+                    Some(&"rx") => GamepadAxis::RightStickX,
+                    _ => GamepadAxis::RightStickY,
+                };
+                let event = RawGamepadAxisChangedEvent::new(e, axis, number(1).unwrap_or(0.));
+                world.write_message(RawGamepadEvent::Axis(event));
+                script.wait = 2;
+            }
+            // quem <teclado|n> <teclado|n>: a dois, com o que se joga com o Rudeus e com
+            // a Mine.
+            "quem" => {
+                use super::prologue::view::hands::{Grip, Hands};
+                let pair: Vec<Grip> = arg
+                    .split_whitespace()
+                    .map(|w| match w.parse() {
+                        Ok(n) => Grip::Pad(toy(world, n)),
+                        Err(_) => Grip::Keys,
+                    })
+                    .collect();
+                world.resource_mut::<Hands>().pair = Some([pair[0], pair[1]]);
+                script.wait = 2;
+            }
+            // cursor [x y]: põe o mouse ali, ou tira ele da janela.
+            "cursor" => {
+                let n: Vec<f32> = arg.split(' ').filter_map(|s| s.parse().ok()).collect();
+                let at = (n.len() == 2).then(|| Vec2::new(n[0], n[1]));
+                let mut q = world.query_filtered::<&mut Window, With<PrimaryWindow>>();
+                q.single_mut(world).unwrap().set_cursor_position(at);
+            }
+            // diz <rótulo>: escreve no terminal como está a partida do prólogo.
+            "diz" => println!("DIZ {arg} | {}", super::prologue::view::report(world)),
             "passo" => {
                 world.resource_mut::<Run>().step = arg.parse().unwrap_or(0);
                 world.resource_mut::<Run>().started = false;
@@ -443,6 +524,35 @@ fn advance(world: &mut World) {
         world.write_message(AppExit::Success);
     }
     world.insert_resource(script);
+}
+
+fn toy(world: &mut World, n: usize) -> Entity {
+    let mut q = world.query::<(Entity, &Toy)>();
+    let found = q.iter(world).find(|t| t.1.0 == n);
+    found.expect("esse controle não foi ligado").0
+}
+
+fn knob(name: &str) -> GamepadButton {
+    use GamepadButton::*;
+    match name {
+        "a" => South,
+        "b" => East,
+        "x" => West,
+        "y" => North,
+        "lb" => LeftTrigger,
+        "rb" => RightTrigger,
+        "lt" => LeftTrigger2,
+        "rt" => RightTrigger2,
+        "l3" => LeftThumb,
+        "r3" => RightThumb,
+        "cima" => DPadUp,
+        "baixo" => DPadDown,
+        "esquerda" => DPadLeft,
+        "direita" => DPadRight,
+        "select" => Select,
+        "start" => Start,
+        _ => panic!("botão desconhecido: {name}"),
+    }
 }
 
 fn hold(world: &mut World, script: &mut Script, name: &str) {

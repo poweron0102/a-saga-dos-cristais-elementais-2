@@ -57,6 +57,23 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 - **Aviso:** todo ataque trava a mira de 0,72 s (Difícil) a 1 s (Leve) antes de bater, com brilho, som e marca do tamanho exato do golpe.
 - **Vida no topo:** o retrato dela, que perde as peças, e uma barra em quatro quartos: placa, braço, braço e Fornalha. As camadas do retrato saem de `tools/retrato_caldeira.py`.
 
+### Os controles, refeitos em 27/12/2026
+
+**[decidido]** Só no prólogo, por enquanto. A vila e os setores seguem com o mapa antigo. A tabela completa está no [README](../README.md#jogar-o-prólogo).
+
+- **Cada controle só comanda o próprio herói.** Sozinho, o que o parceiro faz se pede pelo direcional: ← → escolhem a magia ou a máquina, ↓ faz o pedido. Com conversa no ar, ↓ passa a fala.
+- **No carro, sozinho,** dirigir e lançar magia funciona igual com os dois heróis. A dois, um dirige e o outro lança.
+- **A dois, um menu só:** Oficina e Grimório continuam compartilhados. Antes de começar, a tela "Quem é quem" diz qual aparelho joga com cada herói.
+- **Na tela, só os botões do aparelho de quem os lê.**
+
+**[sugestão]** para você vetar jogando:
+
+- Sem inclinar a alavanca da mira, a magia procura o inimigo por perto e depois o bloco à frente que reage a ela. Sem nada em volta, o pedido do Rudeus vai no martelo dele, e a magia lançada do carro vai nas armas do carro.
+- Com a Caldeira bebendo, gelo e raízes lançados pelo controle vão na mão que está na água, a única que eles prendem.
+- O Dardo mirado num bloco à vista acerta esse bloco, mesmo atrás de uma pedra baixa, e o que mergulha numa beirada para no chão antes de cair para fora. Vale também no mouse.
+- Descer do carro, sozinho, leva os dois.
+- Controle desligado pausa o jogo, e outro controle pode tomar o lugar dele.
+
 ## 1. De onde vem cada parte
 
 | Parte | Protótipo | Texto | Conversa | Situação |

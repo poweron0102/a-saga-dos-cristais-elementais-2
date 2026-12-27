@@ -1019,6 +1019,31 @@ pub fn paint(
             guard(c, at, h.dir);
         }
     }
+    // Onde a magia do controle vai pegar no cenário, na cor de quem mira.
+    for (i, p) in g.orders.spot.iter().enumerate() {
+        let Some(p) = p.filter(|_| !g.scene && !stage.halted) else {
+            continue;
+        };
+        let tone = Ink::lit(if i == RUDEUS { 0xffc65f } else { 0xff98c5 }, 1.4);
+        let Some(k) = w.land.find(p.xz()) else {
+            continue;
+        };
+        // A mira pode estar dentro do bloco. A marca fica em cima dele.
+        let wall = w.land.solid(k);
+        let lift = if wall { 2.25 } else { 0.06 } + (now * 4.).sin() * 0.04;
+        let at = v(p.x, w.land.cells[k].top, p.z) * SCALE + Vec3::Y * lift;
+        if !wall {
+            c.ring(at, 0.4, 0.52, tone, 0.9);
+        }
+        // Uma ponta para baixo, em cima do bloco, com beirada escura para não sumir.
+        let tip = at + Vec3::Y * 0.3;
+        for (ink, wide, near) in [(Ink::flat(0x140c1e), 0.34, 0.), (tone, 0.18, 0.04)] {
+            for side in [-0.5, 0.5] {
+                let from = tip + v(side, 0.62, 0.) + Vec3::splat(near);
+                c.streak(from, tip + Vec3::splat(near), wide, ink, [0.95, 0.95]);
+            }
+        }
+    }
     rings.draw(c, &stage, &g, now, time.delta_secs());
     for f in w.around_us().filter(|f| !f.dead && f.limb.is_none()) {
         let at = stage

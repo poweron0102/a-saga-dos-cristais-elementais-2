@@ -12,7 +12,7 @@ pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, i: usize) {
     studio.pic(ui, parent, node, Pic::Shot(Shot::Plan(i)));
 }
 
-pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<(Good, Entity)> {
+pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<Tile> {
     let mut y = 73.;
     let mut out = vec![];
     for (_, name, parts) in g.kit.families() {
@@ -21,14 +21,15 @@ pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<(Goo
         for (i, part) in parts.iter().enumerate() {
             let good = Good::Part(*part);
             let at = (24. + (i % 4) as f32 * 71.5, y + (i / 4) as f32 * 78.);
-            out.push((good, tile(ui, studio, parent, at, good, g)));
+            out.push(tile(ui, studio, parent, at, good, g));
         }
         y += parts.len().div_ceil(4) as f32 * 78. + 6.;
     }
     out
 }
 
-pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) {
+/// A bancada. Devolve os lados da moldura do cursor.
+pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> Vec<Entity> {
     let e = ui
         .cmd
         .spawn((
@@ -40,9 +41,15 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) {
             desk.point = e.hit.position.map(|p| p.truncate());
         })
         .observe(|_: On<PointerOut>, mut desk: ResMut<Desk>| {
-            (desk.point, desk.face) = (None, None);
+            desk.point = None;
+            if !desk.gear.pad() {
+                desk.face = None;
+            }
         })
-        .observe(|_: On<PointerPress>, mut desk: ResMut<Desk>| desk.dragged = false)
+        .observe(|e: On<PointerPress>, mut desk: ResMut<Desk>| {
+            desk.dragged = false;
+            desk.point = e.hit.position.map(|p| p.truncate());
+        })
         .observe(|e: On<PointerDrag>, mut desk: ResMut<Desk>| {
             if e.distance.length() > 5. {
                 desk.dragged = true;
@@ -66,15 +73,27 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) {
         })
         .id();
     drop_here(ui, e);
+    let edges = (0..4).map(|_| {
+        let e = loose(ui, middle, 0., 4.);
+        ui.cmd.entity(e).insert(BackgroundColor(color(GOLD)));
+        e
+    });
+    let edges = edges.collect();
     let on = sign.mirror;
-    let node = rect(12., 12., 148., 36.);
+    let node = Node {
+        width: Val::Auto,
+        padding: UiRect::axes(px(8), px(0)),
+        column_gap: px(8),
+        align_items: AlignItems::Center,
+        ..rect(12., 12., 0., 36.)
+    };
     let e = button(ui, middle, node, Do::Mirror, on.then_some(GOLD));
-    let cap = ui.plate(e, rect(6., 6., 22., 22.), 0x283950, 0x4e6178);
-    ui.cmd.entity(cap).insert(Pickable::IGNORE);
-    caption(ui, cap, 1., "X", 13., CREAM);
+    for key in press(sign.gear, "X", Knob::Rt) {
+        cap(ui, e, key, 21.);
+    }
     let text = if on { "Espelho ligado" } else { "Sem espelho" };
-    let e = ui.label(e, 35., 9., text, 13.5, if on { CREAM } else { MUTED });
-    ui.cmd.entity(e).insert(Pickable::IGNORE);
+    word(ui, e, text, 13.5, if on { CREAM } else { MUTED }, false);
+    edges
 }
 
 /// O que a peça faz numa briga, em duas palavras.

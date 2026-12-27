@@ -1,7 +1,8 @@
 //! Peças pequenas da interface do prólogo: teclas, textos com sombra e o pincel que
 //! muda o que já está na tela sem refazer nada à toa.
-use super::pics::{Pic, Studio};
+use super::hands::{Gear, Hands};
 use crate::game::{
+    prologue::game::Game,
     rules::{MINE, RUDEUS},
     ui::{CREAM, INK, NAVY, Ui, rect},
     visuals::art::color,
@@ -136,8 +137,11 @@ pub fn pie(start: f32, stops: &[(f32, Color)]) -> ConicGradient {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key {
     Cap(&'static str),
+    /// Os botões do mouse.
     Left,
     Right,
+    /// Um desenho no lugar do nome, para os botões do PlayStation.
+    Sign(&'static str),
 }
 
 /// O que cada tecla faz, para as dicas falarem a língua do aparelho em uso.
@@ -145,75 +149,234 @@ pub enum Key {
 pub enum Deed {
     Walk,
     Sway,
+    Aim,
     Hammer,
     Guard,
     Dodge,
+    /// Pedir esta magia à Mine.
     Ask(usize),
     Cast(usize),
+    /// Segurar e soltar: chamar esta máquina.
     Summon(usize),
+    /// Escolher o que se pede ao parceiro: a magia dela ou a máquina dele.
+    Pick,
+    /// O Rudeus passa para a máquina seguinte.
+    Next,
     Mount,
     Recall,
     Swap,
     Heal,
+    HealAlly,
     Bench,
     Skip,
     Spin,
     Cancel,
+    /// Ver os comandos.
+    See,
+    Pause,
+}
+
+impl Deed {
+    /// Precisa segurar o botão, e não só tocar?
+    pub fn holds(self, gear: Gear) -> bool {
+        match self {
+            Self::HealAlly | Self::See | Self::Summon(_) => true,
+            Self::Recall => gear.pad(),
+            _ => false,
+        }
+    }
+}
+
+/// De quem são os comandos e com o que se joga. Muda o nome e o lugar de cada tecla.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Seat {
+    pub who: usize,
+    pub gear: Gear,
+    pub coop: bool,
+    /// Está numa máquina.
+    pub rides: bool,
+    /// Um jogador só, com os dois no mesmo carro ou na fuga: ele dirige e lança.
+    pub crew: bool,
+    /// A máquina e a magia escolhidas no direcional.
+    pub pick: [usize; 2],
+}
+
+impl Seat {
+    pub fn of(g: &Game, hands: &Hands, who: usize) -> Self {
+        let solo = !g.coop;
+        Self {
+            who,
+            gear: hands.gear(who),
+            coop: g.coop,
+            rides: g.world.heroes[who].ride.is_some(),
+            crew: solo && (g.rider_casts() || g.world.fleeing),
+            pick: g.pick,
+        }
+    }
+    /// Lança magia com os próprios botões?
+    pub fn casts(&self) -> bool {
+        self.who == MINE || self.crew
+    }
+    /// Pede magia à Mine?
+    pub fn asks(&self) -> bool {
+        self.who == RUDEUS && !self.coop && !self.crew
+    }
+    /// Chama máquina?
+    pub fn builds(&self) -> bool {
+        !self.rides && (self.who == RUDEUS || !self.coop)
+    }
 }
 
 const NUMBERS: [&str; 4] = ["1", "2", "3", "4"];
 const LETTERS: [&str; 4] = ["Z", "X", "C", "V"];
-const ARROWS: [&str; 4] = ["←", "↑", "→", "↓"];
 
-pub fn keys(deed: Deed, who: usize, pad: bool) -> Vec<Key> {
-    use Key::*;
-    let all = |list: &[&'static str]| list.iter().copied().map(Cap).collect::<Vec<_>>();
-    if pad {
-        return match deed {
-            Deed::Walk | Deed::Sway => all(&["L"]),
-            Deed::Hammer => all(&["RT"]),
-            Deed::Guard | Deed::Cancel => all(&["LT"]),
-            Deed::Dodge => all(&["A"]),
-            Deed::Ask(i) => all(&["RB", ARROWS[i]]),
-            Deed::Cast(i) => all(&[["RT", "LT", "B", "Y"][i]]),
-            Deed::Summon(i) => all(&[ARROWS[i]]),
-            Deed::Mount => all(&["R3"]),
-            Deed::Recall => all(&["B"]),
-            Deed::Swap => all(&["LB"]),
-            Deed::Heal => all(&["L3"]),
-            Deed::Bench => all(&["Select"]),
-            Deed::Skip => all(&["X"]),
-            Deed::Spin => all(&["RB"]),
-        };
+/// As teclas de uma ação, para quem está neste lugar. Vazio quando a ação não existe
+/// ali. É o par de `input::keyboard` e `input::gamepad`: mudou lá, muda aqui.
+pub fn keys(deed: Deed, s: &Seat) -> Vec<Key> {
+    let rudeus = s.who == RUDEUS;
+    let solo = !s.coop;
+    let on = match deed {
+        Deed::Hammer | Deed::Guard => rudeus && !s.rides,
+        Deed::Dodge => !s.rides,
+        Deed::Ask(_) => s.asks(),
+        Deed::Cast(_) => s.casts(),
+        Deed::Summon(_) => s.builds(),
+        Deed::Pick => s.gear.pad() && solo && !s.rides,
+        Deed::Next => s.gear.pad() && rudeus && !s.rides,
+        Deed::Recall => rudeus || solo && !s.gear.pad(),
+        Deed::Swap => solo,
+        Deed::Sway => rudeus || solo,
+        _ => true,
+    };
+    if !on {
+        return vec![];
     }
-    match deed {
-        Deed::Walk => all(&["W", "A", "S", "D"]),
-        Deed::Sway => all(&["A", "D"]),
-        Deed::Hammer => vec![Left],
-        Deed::Guard | Deed::Cancel => vec![Right],
-        Deed::Dodge => all(&["Espaço"]),
-        Deed::Ask(i) => all(&[LETTERS[i]]),
-        Deed::Cast(i) => match i {
-            0 => vec![Left],
-            1 => vec![Right],
-            2 if who == RUDEUS => all(&["C"]),
-            2 => all(&["E"]),
-            _ => all(&["R"]),
-        },
-        Deed::Summon(i) => all(&[NUMBERS[i]]),
-        Deed::Mount if who == MINE => all(&["C"]),
-        Deed::Mount => all(&["E"]),
-        Deed::Recall => all(&["G"]),
-        Deed::Swap => all(&["F"]),
-        Deed::Heal => all(&["H"]),
-        Deed::Bench => all(&["Tab"]),
-        Deed::Skip => all(&["Enter"]),
-        Deed::Spin => all(&["R"]),
+    match s.gear {
+        Gear::Keys => typed(deed, s),
+        gear => padded(deed, s, gear == Gear::Sony),
     }
 }
 
+fn typed(deed: Deed, s: &Seat) -> Vec<Key> {
+    use Key::*;
+    let all = |list: &[&'static str]| list.iter().copied().map(Cap).collect::<Vec<_>>();
+    let rudeus = s.who == RUDEUS;
+    let casts = |i: usize| match i {
+        0 => vec![Left],
+        1 => vec![Right],
+        2 if rudeus || s.rides => all(&["C"]),
+        2 => all(&["E"]),
+        _ => all(&["R"]),
+    };
+    match deed {
+        Deed::Walk => all(&["W", "A", "S", "D"]),
+        Deed::Sway => all(&["A", "D"]),
+        Deed::Aim | Deed::Pick | Deed::Next => vec![],
+        Deed::Hammer => vec![Left],
+        Deed::Guard | Deed::Cancel => vec![Right],
+        Deed::Dodge => all(&["Espaço"]),
+        Deed::Ask(i) if s.rides => casts(i),
+        Deed::Ask(i) => all(&[LETTERS[i]]),
+        Deed::Cast(i) => casts(i),
+        Deed::Summon(i) => all(&[NUMBERS[i]]),
+        Deed::Mount if rudeus || s.rides => all(&["E"]),
+        Deed::Mount => all(&["C"]),
+        Deed::Recall => all(&["G"]),
+        Deed::Swap => all(&["F"]),
+        Deed::Heal | Deed::HealAlly => all(&["H"]),
+        Deed::Bench => all(&["Tab"]),
+        Deed::Skip => all(&["Enter"]),
+        Deed::Spin => all(&["R"]),
+        Deed::See => all(&["Q"]),
+        Deed::Pause => all(&["Esc"]),
+    }
+}
+
+/// Os botões do controle, com o nome que têm em cada um.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Knob {
+    A,
+    B,
+    X,
+    Y,
+    Lb,
+    Rb,
+    Lt,
+    Rt,
+    Up,
+    Down,
+    Side,
+    Select,
+    Start,
+    LeftStick,
+    RightStick,
+}
+
+pub fn knob(b: Knob, sony: bool) -> Vec<Key> {
+    use Knob::*;
+    let name = |xbox, other| vec![Key::Cap(if sony { other } else { xbox })];
+    let face = |xbox, file| {
+        vec![if sony {
+            Key::Sign(file)
+        } else {
+            Key::Cap(xbox)
+        }]
+    };
+    match b {
+        A => face("A", "ps_xis"),
+        B => face("B", "ps_bola"),
+        X => face("X", "ps_quadrado"),
+        Y => face("Y", "ps_triangulo"),
+        Lb => name("LB", "L1"),
+        Rb => name("RB", "R1"),
+        Lt => name("LT", "L2"),
+        Rt => name("RT", "R2"),
+        Up => name("↑", "↑"),
+        Down => name("↓", "↓"),
+        Side => vec![Key::Cap("←"), Key::Cap("→")],
+        Select => name("Select", "Create"),
+        Start => name("Start", "Options"),
+        LeftStick => name("LS", "L"),
+        RightStick => name("RS", "R"),
+    }
+}
+
+fn padded(deed: Deed, s: &Seat, sony: bool) -> Vec<Key> {
+    use Knob::*;
+    let spells = [Rt, Lt, Rb, Lb];
+    let b = match deed {
+        Deed::Walk | Deed::Sway => LeftStick,
+        Deed::Aim => RightStick,
+        Deed::Hammer => Rt,
+        Deed::Guard => Lt,
+        Deed::Dodge => A,
+        Deed::Cast(i) => spells[i],
+        Deed::Ask(i) if s.rides => spells[i],
+        // Só o escolhido tem botão.
+        Deed::Ask(i) if i == s.pick[MINE] => Down,
+        Deed::Summon(i) if i == s.pick[RUDEUS] => {
+            if s.who == RUDEUS {
+                Rb
+            } else {
+                Down
+            }
+        }
+        Deed::Ask(_) | Deed::Summon(_) => return vec![],
+        Deed::Pick => Side,
+        Deed::Next => Lb,
+        Deed::Mount | Deed::Recall | Deed::Spin => X,
+        Deed::Swap => Y,
+        Deed::Heal | Deed::HealAlly | Deed::Cancel => B,
+        Deed::Bench => Select,
+        Deed::Skip => Down,
+        Deed::See => Up,
+        Deed::Pause => Start,
+    };
+    knob(b, sony)
+}
+
 /// Tecla creme com a quina de baixo dourada. Devolve o topo, que afunda.
-pub fn cap(ui: &mut Ui, studio: &Studio, parent: Entity, key: Key, size: f32) -> Entity {
+pub fn cap(ui: &mut Ui, parent: Entity, key: Key, size: f32) -> Entity {
     let base = ui
         .cmd
         .spawn((
@@ -258,13 +421,25 @@ pub fn cap(ui: &mut Ui, studio: &Studio, parent: Entity, key: Key, size: f32) ->
         }
         Key::Left => "mouse_e",
         Key::Right => "mouse_d",
+        Key::Sign(file) => file,
     };
     let node = Node {
-        width: px(size * 0.58),
-        height: px(size * 0.76),
+        width: px(size
+            * if matches!(key, Key::Sign(_)) {
+                0.62
+            } else {
+                0.58
+            }),
+        height: px(size
+            * if matches!(key, Key::Sign(_)) {
+                0.62
+            } else {
+                0.76
+            }),
         ..default()
     };
-    studio.pic(ui, top, node, Pic::File(file));
+    let image = ImageNode::new(ui.assets.load(format!("ui/hud/{file}.png")));
+    ui.cmd.spawn((ChildOf(top), node, image, Pickable::IGNORE));
     top
 }
 
@@ -412,4 +587,109 @@ pub fn metal_ink(k: f32) -> Color {
     } else {
         0xff5a45
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tudo o que existe, para conferir a tabela inteira.
+    fn deeds() -> Vec<Deed> {
+        use Deed::*;
+        let four = (0..4).flat_map(|i| [Ask(i), Cast(i), Summon(i)]);
+        [
+            Walk, Aim, Hammer, Guard, Dodge, Pick, Next, Mount, Swap, Heal, Bench, See, Pause,
+        ]
+        .into_iter()
+        .chain(four)
+        .collect()
+    }
+
+    fn seats(gear: Gear) -> Vec<Seat> {
+        let mut all = vec![];
+        for who in [RUDEUS, MINE] {
+            for (coop, rides, crew) in [
+                (false, false, false),
+                (false, true, false),
+                (false, true, true),
+                (true, false, false),
+                (true, true, false),
+            ] {
+                all.push(Seat {
+                    who,
+                    gear,
+                    coop,
+                    rides,
+                    crew,
+                    pick: [1, 2],
+                });
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn no_button_does_two_things_at_once() {
+        for gear in [Gear::Keys, Gear::Xbox, Gear::Sony] {
+            for s in seats(gear) {
+                let mut used: Vec<(Vec<Key>, Deed)> = vec![];
+                for d in deeds() {
+                    let k = keys(d, &s);
+                    if k.is_empty() {
+                        continue;
+                    }
+                    let same = used.iter().find(|u| u.0 == k);
+                    assert!(
+                        same.is_none(),
+                        "{s:?}: {d:?} e {:?} em {k:?}",
+                        same.unwrap().1
+                    );
+                    used.push((k, d));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_one_only_sees_the_own_commands() {
+        let at = |who, coop, rides, crew| Seat {
+            who,
+            gear: Gear::Xbox,
+            coop,
+            rides,
+            crew,
+            pick: [1, 2],
+        };
+        let none = |d, s: &Seat| assert_eq!(keys(d, s), vec![], "{d:?} {s:?}");
+        // A dois ninguém pede nada, nem troca de herói.
+        for who in [RUDEUS, MINE] {
+            let s = at(who, true, false, false);
+            for d in [Deed::Ask(2), Deed::Pick, Deed::Swap] {
+                none(d, &s);
+            }
+        }
+        none(Deed::Summon(1), &at(MINE, true, false, false));
+        none(Deed::Hammer, &at(MINE, false, false, false));
+        none(Deed::Cast(0), &at(RUDEUS, false, false, false));
+        none(Deed::Cast(0), &at(RUDEUS, true, true, false));
+        // Sozinho no controle, só o escolhido tem botão.
+        let him = at(RUDEUS, false, false, false);
+        assert_eq!(keys(Deed::Ask(2), &him), vec![Key::Cap("↓")]);
+        none(Deed::Ask(0), &him);
+        assert_eq!(keys(Deed::Summon(1), &him), vec![Key::Cap("RB")]);
+        let her = at(MINE, false, false, false);
+        assert_eq!(keys(Deed::Summon(1), &her), vec![Key::Cap("↓")]);
+        // No carro, os dois têm os mesmos botões.
+        for i in 0..4 {
+            let k = [RUDEUS, MINE].map(|w| keys(Deed::Cast(i), &at(w, false, true, true)));
+            assert_eq!(k[0], k[1]);
+        }
+        let typed = |who| Seat {
+            gear: Gear::Keys,
+            ..at(who, false, true, true)
+        };
+        for d in [Deed::Cast(2), Deed::Mount, Deed::Walk] {
+            assert_eq!(keys(d, &typed(RUDEUS)), keys(d, &typed(MINE)));
+        }
+    }
 }

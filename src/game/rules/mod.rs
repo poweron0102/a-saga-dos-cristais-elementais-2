@@ -18,7 +18,7 @@ mod tests;
 
 pub use boiler::Boiler;
 #[allow(unused_imports)]
-pub use cast::{Cast, Shape};
+pub use cast::{Cast, DIVE, Shape};
 pub use foe::{Foe, Kind, Limb};
 pub use hero::Hero;
 pub use land::Land;
