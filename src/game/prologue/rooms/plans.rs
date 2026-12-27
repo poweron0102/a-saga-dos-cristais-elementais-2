@@ -534,82 +534,96 @@ pub fn garage(s: &mut Sculptor) {
 // ---------- 7. Corre ----------
 /// Trechos da pista, na ordem em que o carro passa. `<` e `>` dizem o lado do
 /// estorvo no mapa. O comprimento está em passos do protótipo.
-const TRACK: [(&str, i32); 71] = [
-    ("reta", 24),
+const TRACK: [(&str, i32); 80] = [
+    ("reta", 20),
     ("seta>", 2),
-    ("buraco<", 6),
-    ("reta", 7),
-    ("seta<", 2),
-    ("buraco>", 6),
     ("reta", 6),
-    ("barris", 5),
-    ("reta", 6),
-    ("rachada", 2),
-    ("reta", 8),
-    ("seta>", 2),
-    ("raizes<", 3),
-    ("reta", 5),
-    ("ratos", 9),
-    ("reta", 4),
-    ("pilares", 7),
-    ("reta", 7),
-    ("volta", 1),
-    ("seta<", 2),
-    ("buraco>", 7),
-    ("seta>", 3),
-    ("buraco<", 7),
-    ("reta", 6),
-    ("setas", 2),
-    ("meio", 7),
-    ("reta", 5),
-    ("barris", 5),
-    ("reta", 3),
-    ("ratos", 8),
-    ("reta", 5),
-    ("rachada", 2),
-    ("reta", 6),
-    ("seta<", 2),
-    ("raizes>", 3),
-    ("reta", 6),
-    ("volta", 1),
-    ("reta", 5),
-    ("raizes<", 3),
-    ("reta", 3),
-    ("raizes>", 3),
-    ("reta", 6),
-    ("seta>", 2),
     ("buraco<", 5),
     ("seta<", 2),
+    ("reta", 6),
     ("buraco>", 5),
-    ("seta>", 2),
-    ("buraco<", 5),
-    ("reta", 6),
-    ("ratos", 9),
+    ("reta", 4),
     ("barris", 5),
-    ("reta", 6),
-    ("meio", 7),
-    ("reta", 5),
+    ("reta", 4),
+    ("muro", 1),
     ("rachada", 2),
+    ("reta", 5),
+    ("seta<", 2),
+    ("terra", 1),
+    ("reta", 7),
+    ("fofa>", 7),
+    ("reta", 6),
+    ("ratos", 8),
+    ("reta", 4),
+    ("pilares", 7),
     ("reta", 6),
     ("volta", 1),
     ("seta>", 2),
-    ("buraco<", 8),
-    ("reta", 2),
+    ("reta", 6),
+    ("buraco<", 6),
+    ("seta<", 2),
+    ("reta", 6),
+    ("buraco>", 6),
+    ("reta", 4),
+    ("setas", 2),
+    ("reta", 6),
+    ("meio", 7),
+    ("reta", 5),
+    ("barris", 5),
+    ("reta", 4),
+    ("ratos", 8),
+    ("seta>", 2),
+    ("reta", 7),
+    ("fofa<", 8),
+    ("reta", 5),
+    ("muro", 1),
+    ("rachada", 2),
+    ("reta", 6),
+    ("volta", 1),
+    ("reta", 3),
+    ("seta>", 2),
+    ("reta", 6),
+    ("buraco<", 4),
+    ("seta<", 2),
+    ("reta", 6),
+    ("buraco>", 4),
+    ("seta>", 2),
+    ("reta", 6),
+    ("buraco<", 4),
+    ("reta", 5),
+    ("barris", 5),
+    ("setas", 2),
+    ("reta", 6),
+    ("meio", 7),
+    ("reta", 4),
+    ("ratos", 8),
+    ("reta", 4),
+    ("muro", 1),
+    ("rachada", 2),
+    ("seta<", 2),
+    ("reta", 7),
+    ("fofa>", 9),
+    ("reta", 5),
+    ("volta", 1),
     ("pilares", 7),
     ("reta", 5),
-    ("seta<", 2),
-    ("buraco>", 8),
-    ("reta", 4),
     ("barris", 4),
-    ("reta", 5),
-    ("meio", 8),
+    ("seta>", 2),
     ("reta", 6),
+    ("buraco<", 7),
+    ("reta", 5),
+    ("muro", 1),
     ("rachada", 2),
     ("reta", 16),
 ];
+/// Quanto a terra fofa da pista afundou: fundo demais para o carro descer e subir.
+const SUNKEN: f32 = 4.;
 /// Largura livre da pista e o que sobra atrás do carro na largada, em blocos.
 const LANE: i32 = 16;
 const BEHIND: i32 = 28;
+/// Largura do buraco e do trecho afundado.
+const HOLE: i32 = 8;
+const SOFT: i32 = 11;
 
 const fn blocks(n: i32) -> i32 {
     (n * 3 + 1) / 2
@@ -649,33 +663,45 @@ pub fn chase(s: &mut Sculptor) {
             "volta" => {
                 s.mark('V', &[(middle as f32, from as f32)]);
             }
-            "seta<" => {
-                s.mark('<', &[(middle as f32, from as f32 + 1.)]);
-            }
-            "seta>" => {
-                s.mark('>', &[(middle as f32, from as f32 + 1.)]);
-            }
-            "setas" => {
-                s.mark('<', &[(x0 as f32 + 3., from as f32 + 1.)])
-                    .mark('>', &[(x1 as f32 - 3., from as f32 + 1.)]);
-            }
+            // As setas ficam no começo do trecho, bem antes do que elas avisam.
+            "seta<" => props.push(Prop::Arrow(middle as f32 - 2.5, z as f32 - 1.5, -1.)),
+            "seta>" => props.push(Prop::Arrow(middle as f32 + 2.5, z as f32 - 1.5, 1.)),
+            "setas" => props.extend([
+                Prop::Arrow(x0 as f32 + 4., z as f32 - 1.5, -1.),
+                Prop::Arrow(x1 as f32 - 4., z as f32 - 1.5, 1.),
+            ]),
             "buraco<" => {
-                s.gap(x0..x0 + 9, from..z);
+                s.gap(x0..x0 + HOLE, from..z);
             }
             "buraco>" => {
-                s.gap(x1 - 9..x1, from..z);
+                s.gap(x1 - HOLE..x1, from..z);
+            }
+            // A pista afundou em cima de terra fofa. A Terra a devolve inteira. Sem
+            // ela, sobra uma beirada estreita do outro lado.
+            "fofa<" | "fofa>" => {
+                let side = if kind == "fofa<" {
+                    x0..x0 + SOFT
+                } else {
+                    x1 - SOFT..x1
+                };
+                for row in from..z {
+                    s.floor(side.clone(), row..row + 1, base(row), Iron);
+                }
+                let low = base(z) - SUNKEN;
+                s.sink(side, from..z, Iron, Slabs, |_, _| low);
+            }
+            // Só marcas para as falas.
+            "muro" => {
+                s.mark('X', &[(middle as f32, z as f32 - 0.5)]);
+            }
+            "terra" => {
+                s.mark('T', &[(middle as f32, z as f32 - 0.5)]);
             }
             "meio" => {
                 s.gap(middle - 2..middle + 2, from..z);
             }
             "rachada" => {
                 s.tile(x0..x1, from..z, Tile::Cracked);
-            }
-            "raizes<" => {
-                s.tile(x0..x0 + 9, from..z, Tile::Root);
-            }
-            "raizes>" => {
-                s.tile(x1 - 9..x1, from..z, Tile::Root);
             }
             "pilares" => {
                 let top = base(from) + 2.;

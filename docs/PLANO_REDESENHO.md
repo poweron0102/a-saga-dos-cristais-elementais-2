@@ -17,7 +17,7 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 - O código novo ficou em pastas próprias, e não por cima dos arquivos da tabela da seção 5. Assim o jogo antigo continua inteiro da vila em diante até a troca.
 - As perguntas 1, 2, 3 e 8 da seção 8 seguiram a sugestão: o Grimório abre na luta e pausa, a cura fica em `H`, a dica da primeira vez é ícone com tecla, e no canal do prólogo só gelo frágil e raízes atravessam. Dá para mudar.
 - Na Oficina e no Grimório, o painel "Ao vivo" dos protótipos, com a simulação rodando, não entrou. No lugar há um cartão com a peça ou a runa escolhida.
-- A Caldeira segue o que você pediu depois do protótipo: sem pernas, anda com os braços, cospe fogo de perto pela barriga, bebe com a mão em forma de canudo, solta vapor bem mais longe e, com uma mão, anda devagar aos pulinhos. Fogo, água e vapor usam as partículas e a água do jogo.
+- A Caldeira segue o que você pediu depois do protótipo: sem pernas, anda com os braços, cospe fogo de perto pela barriga, bebe com a mão em forma de canudo, solta vapor bem mais longe (desde 27/12, pela mão, ver abaixo) e, com uma mão, anda devagar aos pulinhos. Fogo, água e vapor usam as partículas e a água do jogo.
 
 ### O prólogo num mapa só
 
@@ -41,6 +41,21 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 - **Save** guarda a área. O antigo, de seis salas, abre na área equivalente.
 
 **Falta para a prova da etapa 5:** você jogar e aprovar. Jogo a dois e controle físico só foram testados pelo laboratório.
+
+### A fuga e a luta da Caldeira, revistas em 27/12/2026
+
+**[decidido]** depois de você jogar. Os números são **[sugestão]**.
+
+- **Câmera da fuga:** o carro fica no meio da tela, ela no alto, e a metade de baixo é caminho.
+- **Pista:** pelo menos 9 blocos entre dois buracos de lados opostos, setas pintadas bem antes de cada aperto. O carro raspa na beirada, desvia de pilar e nunca para.
+- **Mine na pista:** só **Terra**, que ergue o trecho afundado. Sem ela, sobra uma beirada estreita. Gelo e fogo não abrem caminho ali. Ela também quebra no ar a pedra arremessada.
+- **Ataques na fuga:** três brasas cuspidas pela barriga e a pedra, sempre com o lugar marcado à frente. Sem vapor.
+- **O dano da fuga vale:** tudo entra na placa da barriga, que é um quarto da vida. É o limite de 25%, e ela chega à luta do jeito que ficou.
+- **Fogo é da barriga, vapor é da mão.** Uma mão bebe no canal e a outra varre a arena com o jato. Do lado do canudo ele não chega. Vapor gasta água: fora do canal ela solta só o que guardou.
+- **Sem um braço,** o vapor sai pelo ombro, e ela gira o corpo para apontar. **Sem os dois,** não há mais água: só o fogo da barriga e as labaredas dos ombros, que a fazem rodar pela arena. Bateu num pilar, fica tonta.
+- **Movimento:** ela rodeia a dupla, troca de canal para beber, ganhou um pulo que cai em área e escolhe o golpe pela distância, sem repetir o último.
+- **Aviso:** todo ataque trava a mira de 0,72 s (Difícil) a 1 s (Leve) antes de bater, com brilho, som e marca do tamanho exato do golpe.
+- **Vida no topo:** o retrato dela, que perde as peças, e uma barra em quatro quartos: placa, braço, braço e Fornalha. As camadas do retrato saem de `tools/retrato_caldeira.py`.
 
 ## 1. De onde vem cada parte
 

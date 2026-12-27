@@ -34,6 +34,8 @@ struct Flight {
     to: Vec3,
     t: f32,
     lasts: f32,
+    /// Brasa, e não pedra.
+    hot: bool,
 }
 
 #[derive(Resource, Default)]
@@ -576,15 +578,25 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.steam(p, 24., 2.2);
             sound.play("explosao", 1.);
         }
-        Cue::MouthOpen(p, steam) => {
-            s.ripple(
-                p * SCALE,
-                1.2,
-                0.3,
-                0.4,
-                Ink::lit(if steam { 0xbfe8ff } else { 0xff8a34 }, 1.4),
-                0.7,
-            );
+        Cue::Warn(p, wet) => {
+            // Um brilho que fecha no lugar de onde vem o golpe.
+            let p = p * SCALE;
+            let c = if wet { 0xbfe8ff } else { 0xffb04a };
+            s.sparks(p, 9., c);
+            s.blaze(p, c, 2.4, 0.28);
+            s.ripple(p, 1.9, 0.34, 0.5, Ink::lit(c, 1.6), 0.8);
+            sound.play(if wet { "vapor" } else { "metal" }, 0.5);
+            sound.play("aviso", 0.4);
+        }
+        Cue::Swatted(p) => {
+            air.flights.retain(|f| f.hot);
+            let p = p * SCALE;
+            s.boom(p, 1.1, Some(Effect::Earth));
+            s.chips(p, 18., 0x8a6a5c, 7., p.y - 3.);
+            sound.play("impacto", 0.6);
+        }
+        Cue::MouthOpen(p) => {
+            s.ripple(p * SCALE, 1.2, 0.3, 0.4, Ink::lit(0xff8a34, 1.4), 0.7);
             sound.play("aviso", 0.35);
             sound.play("portao", 0.25);
         }
@@ -604,14 +616,20 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.dust(p * SCALE, 4. + force * 6., 0.8 + force * 0.5, 0xb9a48a);
             sound.play("impacto", 0.2 + force * 0.2);
         }
-        Cue::Hurl { from, to, lasts } => {
+        Cue::Hurl {
+            from,
+            to,
+            lasts,
+            hot,
+        } => {
             air.flights.push(Flight {
                 from: from * SCALE,
                 to: to * SCALE,
                 t: 0.,
                 lasts,
+                hot,
             });
-            sound.play("rugido", 0.3);
+            sound.play(if hot { "foco" } else { "rugido" }, 0.3);
         }
     }
 }
@@ -828,7 +846,13 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
         if s.count(dt * 24.) > 0 {
             s.smoke(p, 1., 0.5);
         }
-        flame(s, p, 0.4);
+        if f.hot {
+            flame(s, p, 0.4);
+            flame(s, p, 0.2);
+            s.blaze(p, 0xff8a34, 1.2, 0.05);
+        } else {
+            s.dust(p, 0.4, 0.5, 0x9a7a68);
+        }
     }
     air.flights.retain(|f| f.t < f.lasts);
     for n in &mut air.numbers {
@@ -1074,6 +1098,14 @@ pub fn paint(
     }
     for f in &air.flights {
         let p = arc(f);
+        if f.hot {
+            // Uma bola de fogo, com o miolo claro.
+            for (size, tone, k) in [(0.95, 0xff6a24, 6.), (0.6, 0xffd27a, -9.)] {
+                let turn = yaw(f.t * k) * Quat::from_rotation_x(f.t * k * 1.3);
+                c.cube(p, Vec3::splat(size), turn, Ink::lit(tone, 1.8), 0.);
+            }
+            continue;
+        }
         c.cube(
             p,
             Vec3::splat(1.5),

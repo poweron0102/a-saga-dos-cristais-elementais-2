@@ -665,10 +665,12 @@ fn caldeira_bebe_e_so_entao_solta_vapor() {
     with_boiler(&mut w);
     w.immortal = true;
     let mut seen = vec![];
-    for _ in 0..(60. / TICK) as usize {
+    for _ in 0..(150. / TICK) as usize {
         w.step(TICK);
         w.cues.clear();
         let b = w.boiler.as_ref().unwrap();
+        // Vapor gasta água: ou ela está bebendo, ou já bebeu.
+        assert!(!b.steaming || b.sipping() || b.full, "vapor sem água");
         if seen.last() != Some(&b.act) {
             seen.push(b.act);
             if b.act == Act::Steam {
@@ -684,7 +686,14 @@ fn caldeira_bebe_e_so_entao_solta_vapor() {
             }
         }
     }
-    for act in [Act::Punch, Act::Fire, Act::Drink, Act::Steam, Act::Charge] {
+    for act in [
+        Act::Punch,
+        Act::Fire,
+        Act::Drink,
+        Act::Steam,
+        Act::Charge,
+        Act::Leap,
+    ] {
         assert!(seen.contains(&act), "faltou {act:?} em {seen:?}");
     }
 }
@@ -723,6 +732,70 @@ fn gelo_prende_o_canudo_e_o_braco_cede() {
         top = top.max(w.boiler.as_ref().unwrap().pace);
     }
     assert!(top > 0. && top < 1.9, "ritmo de {top}");
+}
+
+/// Arranca os braços que passarem de `left`.
+fn cut_arms(w: &mut World, left: usize) {
+    for k in 0..2 - left {
+        let hand = w.boiler.as_ref().unwrap().hands[k].part;
+        w.hurt(hand, Hit::new(1e5, Mode::Impact));
+    }
+    assert_eq!(w.boiler.as_ref().unwrap().arms(), left);
+}
+
+/// Sem um braço o vapor ainda sai, pelo ombro. Sem os dois não há água: só fogo, e
+/// ela anda girando.
+#[test]
+fn cada_braco_perdido_muda_a_luta() {
+    use boiler::Act;
+    for left in [1, 0] {
+        let mut w = forge();
+        with_boiler(&mut w);
+        w.immortal = true;
+        cut_arms(&mut w, left);
+        let start = w.boiler.as_ref().unwrap().at;
+        let (mut stump, mut spun, mut far) = (false, false, 0f32);
+        for _ in 0..(90. / TICK) as usize {
+            w.step(TICK);
+            w.cues.clear();
+            let b = w.boiler.as_ref().unwrap();
+            if b.steaming && b.spout.is_some_and(|k| !b.hands[k].alive) {
+                stump = true;
+            }
+            spun |= b.torches && b.act == Act::Spin;
+            far = far.max(b.at.distance(start));
+            assert!(
+                left > 0 || !b.steaming && b.act != Act::Drink,
+                "bebeu sem braço"
+            );
+        }
+        assert_eq!((stump, spun), (left == 1, left == 0), "com {left} braços");
+        assert!(far > 4., "com {left} braços ela só andou {far}");
+    }
+}
+
+/// Todo ataque trava a mira e espera antes de bater, também no Difícil.
+#[test]
+fn todo_ataque_da_tempo_de_sair() {
+    use boiler::Act;
+    for rigor in [Rigor::EASY, Rigor::NORMAL, Rigor::HARD] {
+        let mut w = forge();
+        w.rigor = rigor;
+        with_boiler(&mut w);
+        w.immortal = true;
+        for _ in 0..(60. / TICK) as usize {
+            w.step(TICK);
+            w.cues.clear();
+            let b = w.boiler.as_ref().unwrap();
+            if matches!(
+                b.act,
+                Act::Punch | Act::Fire | Act::Steam | Act::Charge | Act::Leap | Act::Spin
+            ) {
+                assert!(b.hit >= 1.2 - 0.02, "{:?} avisa só {} s", b.act, b.hit);
+                assert!(b.t >= b.hit || !(b.jet || b.steaming || b.torches));
+            }
+        }
+    }
 }
 
 #[test]

@@ -291,7 +291,9 @@ pub enum Cue {
     PartLost(Limb, Vec3),
     BossPanic(Vec3),
     BossDown(Vec3),
-    MouthOpen(Vec3, bool),
+    MouthOpen(Vec3),
+    /// Ela vai atacar: onde brilha, e se é com água.
+    Warn(Vec3, bool),
     Gulp(Vec3),
     Drank(Vec3),
     Dust(Vec3, f32),
@@ -299,7 +301,11 @@ pub enum Cue {
         from: Vec3,
         to: Vec3,
         lasts: f32,
+        /// Brasa, e não pedra.
+        hot: bool,
     },
+    /// A Mine quebrou a pedra no ar.
+    Swatted(Vec3),
 }
 
 /// Marca vermelha no chão, que enche até a pancada.
@@ -634,8 +640,10 @@ impl World {
         if self.land.cells[i].soil.is_none_or(|s| s.since.is_some()) {
             return;
         }
+        // Na fuga não há tempo a perder.
+        let slow = if self.fleeing { 0.03 } else { 0.09 };
         for (k, d) in self.land.patch(i) {
-            let wait = d * 0.09;
+            let wait = d * slow;
             self.land.heave(k, wait);
             self.after(wait, move |w| {
                 let at = w.cell_at(k, 0.);

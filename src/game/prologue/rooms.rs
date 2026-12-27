@@ -59,6 +59,8 @@ pub enum Prop {
     Dock(f32, f32),
     /// Teto de pedra de um túnel: meio, largura, fundura e altura.
     Vault(f32, f32, f32, f32, f32),
+    /// Seta pintada na pista da fuga: -1 aponta para o oeste, 1 para o leste.
+    Arrow(f32, f32, f32),
 }
 
 impl Prop {
@@ -69,7 +71,7 @@ impl Prop {
             Brazier(x, z) | Torch(x, z) | Arch(x, z) | Coil(x, z) => (x, z),
             Crane(x, z) | Cart(x, z) | Dock(x, z) => (x, z),
             Column(x, z, _) | Pipe(x, z, _) | Fall(x, z, _) => (x, z),
-            Mill(x, z, _) | Flag(x, z, _) => (x, z),
+            Mill(x, z, _) | Flag(x, z, _) | Arrow(x, z, _) => (x, z),
             Crates(x, z, _) | Scrap(x, z, _) | Crystal(x, z, _) => (x, z),
             Gear(x, z, ..) | Rails(x, z, ..) | Vault(x, z, ..) => (x, z),
         }
@@ -487,7 +489,7 @@ mod tests {
                     let i = r.land.find(*p).expect("marca dentro do mapa");
                     let ok = r.land.firm(i) && !r.land.solid(i);
                     let at = (*p - spot(n, 0., 0.)) / CELL;
-                    assert!(ok || matches!(c, '<' | '>'), "área {n}, marca {c} em {at}");
+                    assert!(ok, "área {n}, marca {c} em {at}");
                 }
             }
             for c in ['r', 'm'] {
@@ -528,6 +530,37 @@ mod tests {
             let from = mark(&r, n, 'r');
             let to = mark(&r, n + 1, 'r');
             assert!(!reaches(&r.land, from, to, STEP, false), "área {n}");
+        }
+    }
+
+    /// Na pista, entre um aperto e outro do lado contrário, o carro precisa de chão
+    /// para atravessar de um lado a outro. Ele mede três blocos e vira 45 graus.
+    #[test]
+    fn a_pista_da_tempo_de_trocar_de_lado() {
+        let r = map();
+        let a = &AREAS[CHASE];
+        // Colunas livres de cada fileira, do sul para o norte.
+        let free = |z: i32| -> Vec<bool> {
+            (2..18)
+                .map(|x| {
+                    let p = spot(CHASE, x as f32 + 0.5, z as f32 + 0.5);
+                    let c = r.land.cell(p).unwrap();
+                    !matches!(c.tile, Tile::Void | Tile::Loose)
+                })
+                .collect()
+        };
+        let mut last: Option<(Vec<bool>, i32)> = None;
+        for z in (4..a.size.y - 4).rev() {
+            let now = free(z);
+            if now.iter().all(|f| *f) {
+                continue;
+            }
+            // Três blocos seguidos livres nas duas fileiras: dá para ir reto.
+            if let Some((old, at)) = &last {
+                let straight = (0..14).any(|x| (x..x + 3).all(|x| old[x] && now[x]));
+                assert!(straight || at - z > 9, "fileiras {at} e {z}");
+            }
+            last = Some((now, z));
         }
     }
 

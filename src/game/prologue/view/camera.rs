@@ -13,7 +13,9 @@ use std::f32::consts::PI;
 
 pub const FOV: f32 = 0.48;
 /// Na fuga a câmera fica mais baixa, para a Caldeira caber em pé.
-const CHASE_TILT: f32 = 0.5;
+const CHASE_TILT: f32 = 0.6;
+/// Quantos blocos à frente do carro fica o meio do quadro. O caminho é o que importa.
+const CHASE_AHEAD: f32 = 3.;
 
 /// Segundos para a câmera dar a volta e olhar para trás, ou voltar.
 const SWING: f32 = 1.35;
@@ -68,11 +70,10 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
             .boiler
             .as_ref()
             .map_or(12., |b| (b.at.y - w.heroes[RUDEUS].at.y).abs() * SCALE);
-        // O meio do caminho entre o carro e ela, com espaço para ver a pista.
-        let back = (boss * 0.42).clamp(3., 8.5);
+        // O carro fica no meio da tela, ela no alto, e a metade de baixo é caminho.
         return (
-            car + Vec3::new(0., 1.2, back - 2.),
-            (13.5 + boss * 0.28).min(21.),
+            car + Vec3::new(0., 1.2, -CHASE_AHEAD),
+            (21. + (boss - 10.) * 0.5).clamp(22.5, 25.),
         );
     }
     if let Some(p) = g.focus {

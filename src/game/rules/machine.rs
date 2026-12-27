@@ -764,7 +764,8 @@ impl World {
             base.iter()
                 .filter(|p| {
                     self.land.find(**p + by).is_none_or(|i| {
-                        self.land.solid(i)
+                        // Na fuga ele também desvia de pilar. Parede rachada, não.
+                        self.land.solid(i) && (!self.fleeing || self.land.cells[i].tile.brittle())
                             || self.land.stands(i, feet)
                                 && feet - self.land.floor_of(i, feet) <= DROP
                     })
@@ -777,6 +778,40 @@ impl World {
             q as f32 >= least || (now as f32) < least && q >= now
         };
         let by = m.vel * 0.16;
+        // Na fuga ele também desvia de pilar e de muro. Parede rachada, não.
+        let bare = |by: Vec2| {
+            base.iter().all(|p| {
+                [-0.3, 0.3].into_iter().all(|x| {
+                    self.land
+                        .find(*p + by + Vec2::X * x)
+                        .is_some_and(|i| !self.land.solid(i) || self.land.cells[i].tile.brittle())
+                })
+            })
+        };
+        let runs = |by: Vec2| hold(by) as f32 >= least && bare(by);
+        let ahead = Vec2::new(by.x, by.y.min(-0.5));
+        // O escorregão para o lado acaba logo. O chão reto à frente também conta.
+        if self.fleeing && !(runs(ahead) && runs(Vec2::new(0., ahead.y))) {
+            // Na fuga ele não para: raspa a beirada até a faixa livre mais perto.
+            let lane = (1..40)
+                .flat_map(|n| [n as f32 * 0.25, n as f32 * -0.25])
+                .find(|x| runs(Vec2::new(*x, -0.8)));
+            // Beirada ao lado: segue reto rente a ela, quase sem perder velocidade.
+            let along = runs(Vec2::new(0., -0.6));
+            if let Some(x) = lane {
+                let at = m.pos();
+                let m = &mut self.machines[k];
+                m.vel = if along {
+                    Vec2::new(0., -m.vel.length() * 0.97)
+                } else {
+                    Vec2::new(x.signum() * m.vel.x.abs().max(3.6), 0.)
+                };
+                if self.rng.next() < 0.25 {
+                    self.cue(Cue::Spark(at));
+                }
+                return;
+            }
+        }
         let m = &mut self.machines[k];
         if free(by) {
         } else if free(Vec2::new(by.x, 0.)) {
@@ -840,6 +875,7 @@ impl World {
         r: f32,
     ) -> bool {
         let cracked = cell.is_some_and(|c| self.land.cells[c].tile.brittle());
+        let fleeing = self.fleeing;
         let m = self.machine_mut(id).unwrap();
         let Some(b) = m.block(key).map(|b| (b.at, b.h)) else {
             return false;
@@ -868,9 +904,11 @@ impl World {
             return true;
         }
         let heavy = matches!(part, Part::Spikes | Part::Fist | Part::Plate);
+        // Na fuga até um carro aos pedaços atravessa a parede: não há como dar ré.
+        let hard = if fleeing { 6. } else { 40. };
         if let Some(c) = cell
             && cracked
-            && into * m.mass * if heavy { 1.8 } else { 1. } > 40.
+            && into * m.mass * if heavy { 1.8 } else { 1. } > hard
         {
             m.vel *= 0.7;
             self.crumble(c);

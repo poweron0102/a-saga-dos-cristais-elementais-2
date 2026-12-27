@@ -20,6 +20,8 @@ pub enum Limb {
     Plate,
     Furnace,
     Mouth,
+    /// Pedra que ela arremessou na fuga.
+    Rock,
 }
 
 struct Sheet {

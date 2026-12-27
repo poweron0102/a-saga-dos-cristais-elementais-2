@@ -92,6 +92,8 @@ pub struct Kit {
     pub said: BTreeSet<String>,
     pub seconds: f32,
     pub falls: u32,
+    /// Quanto da placa da Caldeira se foi na fuga, de 0 a 1.
+    pub dents: f32,
 }
 
 impl Kit {

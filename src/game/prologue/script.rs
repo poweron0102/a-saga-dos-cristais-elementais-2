@@ -1217,6 +1217,7 @@ async fn garage(cx: Cx) {
 // ---------- 7. Corre ----------
 /// Põe a dupla no carro e a Caldeira atrás, no ponto em que a fuga recomeça.
 fn set_off(g: &mut Game, from: Vec2) -> u32 {
+    dents(g);
     if let Some(mut b) = g.world.boiler.take() {
         b.leave(&mut g.world);
     }
@@ -1232,9 +1233,17 @@ fn set_off(g: &mut Game, from: Vec2) -> u32 {
     }
     let mut b = Boiler::new(w, from + Vec2::Y * 10.5, 0.);
     b.pursue(car);
+    b.dented(w, g.kit.dents);
     w.boiler = Some(b);
     w.cues.clear();
     car
+}
+
+/// Guarda o estrago da placa: ele passa de um trecho a outro, e da fuga para a luta.
+fn dents(g: &mut Game) {
+    if let Some(b) = g.world.boiler.as_ref().filter(|b| b.chase.is_some()) {
+        g.kit.dents = b.dents(&g.world);
+    }
 }
 
 /// Um carro inteiro em `from`, com os dois já sentados.
@@ -1323,6 +1332,7 @@ async fn chase(cx: Cx) {
     let rolling = cx.with(|g| {
         g.world.fleeing = true;
         g.behind = true;
+        g.kit.dents = 0.;
         g.world.open(Tile::Gate, rooms::threshold());
         g.rider_casts()
     });
@@ -1333,6 +1343,13 @@ async fn chase(cx: Cx) {
         cx.secs(0.5).await;
     }
     cx.with(|g| g.music = Some("chefe"));
+    let south = |mut p: Vec<Vec2>| {
+        p.sort_by(|a, b| b.y.total_cmp(&a.y));
+        p
+    };
+    let soft = south(cx.posts("T"))[0].y;
+    // A primeira parede fica cedo demais para a conversa.
+    let wall = south(cx.posts("X"))[1].y;
     let behind = move |z: f32| {
         move |g: &mut Game| g.world.heroes[RUDEUS].at.y < z && g.world.heroes[RUDEUS].ride.is_some()
     };
@@ -1347,7 +1364,16 @@ async fn chase(cx: Cx) {
                     "M grito/susto: Atrás está PIOR!",
                 ],
             );
-            cx.until(behind(stops[1].y + 27.)).await;
+            // Na terra fofa, a Mine é quem abre o caminho.
+            cx.until(behind(soft + 9.)).await;
+            cx.shout(
+                "afundou",
+                &[
+                    "R grito/susto: A pista afundou ali!",
+                    "M confiante: É terra fofa. Dirige que eu ergo!",
+                ],
+            );
+            cx.until(behind(wall + 9.)).await;
             cx.shout(
                 "parede",
                 &[
@@ -1355,7 +1381,7 @@ async fn chase(cx: Cx) {
                     "R sorrisao/comemorar: É das rachadas!",
                 ],
             );
-            cx.until(behind(stops[1].y - 12.)).await;
+            cx.until(behind(wall - 12.)).await;
             cx.say(
                 "sorrindo",
                 &[
@@ -1393,6 +1419,28 @@ async fn chase(cx: Cx) {
         })
         .await;
         cx.shout("engoliu", &["M sorrisao/comemorar: Engoliu essa!"]);
+    });
+    cx.along(|cx| async move {
+        cx.until(|g| {
+            let hurt = |b: &Boiler| b.chase.is_some() && b.dents(&g.world) > 0.45;
+            g.world.boiler.as_ref().is_some_and(hurt)
+        })
+        .await;
+        cx.shout(
+            "rachou",
+            &[
+                "M alegre: A placa dela está rachando!",
+                "R grito/apontar: Então continua! Vai fazer falta depois!",
+            ],
+        );
+        cx.until(|g| {
+            g.world
+                .boiler
+                .as_ref()
+                .is_some_and(|b| b.dents(&g.world) >= 1.)
+        })
+        .await;
+        cx.shout("semPlaca", &["M sorrisao/comemorar: A placa caiu inteira!"]);
     });
     cx.shout("segura", &["R grito/susto: SEGURA!"]);
     cx.with(|g| {
@@ -1470,8 +1518,10 @@ async fn slam(cx: &Cx) {
         if let Some(id) = g.world.heroes[RUDEUS].ride {
             g.world.mend(id);
         }
-        if let Some(b) = &mut g.world.boiler {
-            b.lag();
+        dents(g);
+        if let Some(mut b) = g.world.boiler.take() {
+            b.lag(&mut g.world);
+            g.world.boiler = Some(b);
         }
     });
     // Sem carro inteiro ele chega mais devagar, mas chega. Se ele se perdeu ou
@@ -1623,7 +1673,9 @@ async fn heart(cx: Cx) {
         });
         g.sound("rugido", 0.9);
         g.music = Some("chefe");
-        g.world.boiler = Some(Boiler::new(&mut g.world, from, 0.));
+        let mut b = Boiler::new(&mut g.world, from, 0.);
+        b.dented(&mut g.world, g.kit.dents);
+        g.world.boiler = Some(b);
     });
     let center = cx.mark('C');
     cx.until(move |g| {
@@ -1727,7 +1779,7 @@ fn boss_talk(cx: &Cx) {
             &[
                 "R espanto/dar_de_ombros: A mão dela virou um canudo?",
                 "M pensativa/pensar: É uma caldeira. Sem água, ela derrete.",
-                "R alegre: E pra beber ela enfia o braço no canal...",
+                "R grito/apontar: E a outra mão solta vapor! Vem pelo lado do canudo!",
             ],
         );
         cx.until(|g| acts(g, |b| b.sips >= 1)).await;
@@ -1750,7 +1802,7 @@ fn boss_talk(cx: &Cx) {
         }
     });
     cx.along(|cx| async move {
-        cx.until(|g| acts(g, |b| b.act == Act::Steam && b.jet))
+        cx.until(|g| acts(g, |b| b.act == Act::Steam && b.steaming))
             .await;
         cx.say(
             "vapor",
@@ -1784,6 +1836,16 @@ fn boss_talk(cx: &Cx) {
         );
     });
     cx.along(|cx| async move {
+        cx.until(|g| acts(g, |b| b.torches)).await;
+        cx.say(
+            "gira",
+            &[
+                "M medo: Ela virou um pião de fogo!",
+                "R confiante: Pião tonto é pião parado. Deixa ela bater num pilar.",
+            ],
+        );
+    });
+    cx.along(|cx| async move {
         cx.until(|g| acts(g, |b| b.act == Act::Dizzy && b.lasts > 3.))
             .await;
         cx.say(
@@ -1797,7 +1859,7 @@ fn boss_talk(cx: &Cx) {
             "umBraco",
             &[
                 "R sorrisao/comemorar: Um já foi! Olha ela, pulando de uma mão só!",
-                "M neutra: Ela tem outra. E continua com sede.",
+                "M neutra: Ela tem outra. E o vapor agora sai pelo ombro.",
             ],
         );
         cx.with(|g| g.call(&[(Kind::Rat, 8)], &[at(21., 12.)]));
@@ -1805,8 +1867,8 @@ fn boss_talk(cx: &Cx) {
         cx.say(
             "semBraco",
             &[
-                "M alegre: Sem braço ela não anda, e não bebe.",
-                "R grito/apontar: E sem beber, ela esquenta. Olha a Fornalha!",
+                "M alegre: Sem braço ela não bebe. Acabou o vapor!",
+                "R grito/susto: Então por que ela está GIRANDO?",
             ],
         );
         cx.with(|g| g.call(&[(Kind::Rat, 10)], &[at(13., 12.5), at(29., 12.5)]));

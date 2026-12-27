@@ -13,8 +13,8 @@ use crate::game::{
         kit::Good,
     },
     rules::{
-        MINE, Phase, RUDEUS, Who,
-        boiler::{Act, MOUTH},
+        MINE, Phase, RUDEUS,
+        boiler::Act,
         land::SCALE,
         parts::Part,
         spell::{Circle, Rune},
@@ -127,7 +127,11 @@ pub struct Hud {
     teach: Option<(Entity, [Entity; 3])>,
     found: Vec<(Good, Entity, Entity, Entity)>,
     parts: Entity,
+    /// Os quatro quartos da vida da Caldeira: moldura, vida e o rastro do que saiu.
     limbs: Vec<(Entity, Entity, Entity)>,
+    /// O retrato dela em camadas, na mesma ordem dos quartos. O corpo é o último.
+    layers: Vec<Entity>,
+    drained: [f32; 4],
     all: Entity,
     all_sign: Option<String>,
     pointers: Vec<Pointer>,
@@ -198,10 +202,11 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
             ChildOf(root),
             Node {
                 position_type: PositionType::Absolute,
-                top: px(16),
+                top: px(8),
                 width: percent(100),
                 justify_content: JustifyContent::Center,
-                column_gap: px(12),
+                align_items: AlignItems::Center,
+                column_gap: px(6),
                 ..default()
             },
             Visibility::Hidden,
@@ -242,6 +247,8 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         found: vec![],
         parts,
         limbs: vec![],
+        layers: vec![],
+        drained: [1.; 4],
         all,
         all_sign: None,
         pointers,
@@ -697,7 +704,7 @@ pub fn refresh(
     talk(hud, &mut ui, &mut b, &studio, g, dt);
     hints(hud, &mut ui, &mut b, &studio, g, device.0, see);
     found(hud, &mut ui, &mut b, &studio, g);
-    limbs(hud, &mut ui, &mut b, &studio, g);
+    limbs(hud, &mut ui, &mut b, &studio, g, dt);
     list(hud, &mut ui, &mut b, &studio, g, device.0, see);
     around(hud, &mut ui, &mut b, &studio, &stage, g, &sight, device.0);
     signal(hud, &mut ui, &mut b, &studio, &stage, g, &sight, dt);
@@ -1036,6 +1043,11 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt
             ..rect(414., 0., 452., 0.)
         };
         node.height = auto();
+        // Na fuga o alto do meio é dela, e o lado esquerdo é só lava.
+        if top {
+            node.left = px(18);
+            node.width = px(346);
+        }
         node.top = if top { px(18) } else { auto() };
         node.bottom = if top { auto() } else { px(22) };
         let root = ui.panel(hud.root, node, 0x0b1424, 0.94);
@@ -1368,116 +1380,120 @@ fn found(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game) {
     }
 }
 
-fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game) {
+/// A vida da Caldeira: o retrato dela, que perde as peças junto com o corpo, e uma
+/// barra em quatro quartos. A placa, os dois braços e a Fornalha.
+fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, dt: f32) {
+    const PORTRAIT: f32 = 136.;
     let w = &g.world;
-    let boss = w
-        .boiler
-        .as_ref()
-        .filter(|b| !b.over && !w.fleeing && !g.scene);
-    // O nome dela vem antes. As partes esperam o título sair.
+    let boss = w.boiler.as_ref().filter(|b| !b.over && !g.scene);
+    // O nome dela vem antes. A barra espera o título sair.
     let titled = g.title.is_some() && hud.title_at.1 < TITLE + 0.6;
     b.show(hud.parts, boss.is_some() && !titled);
-    let Some(boss) = boss else { return };
+    let Some(boss) = boss else {
+        hud.drained = [1.; 4];
+        return;
+    };
     if hud.limbs.is_empty() {
-        let list = [
-            Shot::Hand,
-            Shot::Hand,
-            Shot::Mouth,
-            Shot::Part(Part::Plate),
-            Shot::Part(Part::Furnace),
-        ];
-        for (k, shot) in list.into_iter().enumerate() {
-            let e = ui.panel(
-                hud.parts,
-                Node {
-                    width: px(58),
-                    height: px(58),
-                    border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::px(13., 5., 13., 5.),
-                    ..default()
-                },
-                0x0b1424,
-                0.82,
-            );
-            let mut image = studio.image(&ui.assets, Pic::Shot(shot));
-            image.flip_x = k == 1;
-            let pic = ui
-                .cmd
-                .spawn((ChildOf(e), rect(3., -1., 48., 48.), image))
-                .id();
-            let bar = ui.panel(e, rect(4., 46., 46., 5.), INK, 1.);
-            let fill = ui.panel(
-                bar,
-                Node {
+        let frame = Node {
+            width: px(PORTRAIT),
+            height: px(PORTRAIT),
+            // O desenho tem folga em cima e embaixo, e só no retrato.
+            margin: UiRect::vertical(px(-22)),
+            ..default()
+        };
+        let portrait = ui.panel(hud.parts, frame, 0, 0.);
+        let mut layer = |name| {
+            let node = rect(0., 0., PORTRAIT, PORTRAIT);
+            studio.pic(ui, portrait, node, Pic::File(name))
+        };
+        let body = layer("caldeira_corpo");
+        hud.layers = ["caldeira_placa", "caldeira_braco_d", "caldeira_braco_e"]
+            .map(&mut layer)
+            .to_vec();
+        hud.layers.push(body);
+        for k in 0..4 {
+            let radius = match k {
+                0 => BorderRadius::px(10., 3., 3., 10.),
+                3 => BorderRadius::px(3., 10., 10., 3.),
+                _ => BorderRadius::all(px(3)),
+            };
+            let node = Node {
+                width: px(112),
+                height: px(18),
+                border: UiRect::all(px(2)),
+                border_radius: radius,
+                overflow: Overflow::clip(),
+                ..default()
+            };
+            let cell = ui.panel(hud.parts, node, INK, 0.9);
+            let mut stripe = |c| {
+                let node = Node {
+                    position_type: PositionType::Absolute,
                     width: percent(100),
                     height: percent(100),
                     ..default()
-                },
-                0xff6a4a,
-                1.,
-            );
-            hud.limbs.push((e, pic, fill));
+                };
+                ui.panel(cell, node, c, 1.)
+            };
+            let trail = stripe(0xffe9c8);
+            let fill = stripe(0xff6a3a);
+            hud.limbs.push((cell, fill, trail));
         }
     }
     let part = |id: u32| w.foe(id).filter(|f| !f.dead).map_or(0., |f| f.hp / f.max);
     let hands = boss.hands.each_ref().map(|h| {
         let v = if h.alive { part(h.part) } else { 0. };
-        let i = usize::from(h.side > 0.);
-        let tone = if i != boss.arm {
-            0
-        } else {
-            match boss.act {
-                Act::Held => 2,
-                Act::Stuck => 1,
-                _ => 0,
-            }
+        let mine = usize::from(h.side > 0.) == boss.arm;
+        let tone = match boss.act {
+            Act::Held if mine => 2,
+            Act::Stuck if mine => 1,
+            _ => 0,
         };
         (v, tone)
     });
-    let jaw = (boss.mouth.max(0) as f32 / MOUTH as f32, u8::from(boss.open));
-    let core = if boss.act == Act::Panic {
-        0.
-    } else {
-        part(boss.furnace)
-    };
+    let live = f32::from(boss.act != Act::Panic);
+    let bare = u8::from(boss.exposed(w) && boss.chase.is_none());
+    // Visto de frente, o braço direito dela fica à esquerda da tela.
     let all = [
-        hands[0],
+        (
+            part(boss.plate),
+            u8::from(boss.open || boss.chase.is_some()),
+        ),
         hands[1],
-        jaw,
-        (part(boss.plate), 0),
-        (core, u8::from(boss.exposed(w))),
-    ];
-    let ids = [
-        boss.hands[0].part,
-        boss.hands[1].part,
-        0,
-        boss.plate,
-        boss.furnace,
-    ];
-    let aimed = match g.orders.on[g.who] {
-        Some(Who::Foe(id)) => id,
-        _ => u32::MAX,
-    };
-    for (((e, pic, fill), (v, tone)), id) in hud.limbs.iter().zip(all).zip(ids) {
-        let gone = v <= 0.;
-        b.wide(*fill, v);
-        let (edge, scale) = match tone {
-            _ if gone => (0x3a2c33, 0.86),
-            1 => (0xffd25a, 1.12),
-            2 => (0x9ff6ff, 1.12),
-            _ if id == aimed => (0xff8a6a, 1.06),
-            _ => (0x5a3a3a, 1.),
+        hands[0],
+        (part(boss.furnace), bare),
+    ]
+    .map(|(v, tone)| (v * live, tone));
+    let beat = 0.5 + 0.5 * (hud.clock * 7.).sin();
+    for (k, (v, tone)) in all.into_iter().enumerate() {
+        let (cell, fill, trail) = hud.limbs[k];
+        // O rastro claro mostra o tamanho da pancada antes de sumir.
+        let old = &mut hud.drained[k];
+        *old = if v > *old {
+            v
+        } else {
+            *old - (*old - v) * (1. - (-3.5 * dt).exp())
         };
-        b.border(*e, color(edge));
-        b.tint(
-            *pic,
-            if gone {
-                Color::srgba(0.35, 0.35, 0.4, 0.45)
-            } else {
-                Color::WHITE
-            },
-        );
-        b.place(*e, Vec2::ZERO, scale, if gone { -0.1 } else { 0. });
+        b.wide(fill, v);
+        b.wide(trail, *old);
+        let gone = v <= 0.;
+        let edge = match tone {
+            _ if gone => 0x3a2c33,
+            1 => 0xffd25a,
+            2 => 0x9ff6ff,
+            _ => 0x6a4a44,
+        };
+        b.border(cell, color(edge));
+        // Na silhueta, a parte aberta pulsa e a que caiu some.
+        let tint = match tone {
+            _ if gone && k < 3 => Color::NONE,
+            0 => Color::WHITE,
+            _ => {
+                let glow = color(edge).to_linear() * (0.4 + beat * 0.9);
+                Color::from(LinearRgba::WHITE.mix(&glow, 0.55).with_alpha(1.))
+            }
+        };
+        b.tint(hud.layers[k], tint);
     }
 }
 

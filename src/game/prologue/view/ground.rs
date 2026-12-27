@@ -818,6 +818,20 @@ fn pipe(p: &mut Painter, root: At, at: Vec3, h: f32, hot: bool) {
     }
 }
 
+/// Três divisas acesas no chão, uma atrás da outra, para se ler de longe.
+fn arrow(p: &mut Painter, root: At, at: Vec3, way: f32) {
+    for k in 0..3 {
+        let x = way * (k as f32 - 1.) * 1.5;
+        for s in [-1., 1.] {
+            let spot = at + v(x - way * 0.42, 0.05, s * 0.5);
+            let turn = yaw(way * s * 0.7);
+            p.part(root, Box, 0x3a2620, spot, v(1.55, 0.06, 0.62), turn);
+            let lit = spot + Vec3::Y * 0.03;
+            p.part(root, Box, 0xffc23a | GLOW, lit, v(1.36, 0.06, 0.4), turn);
+        }
+    }
+}
+
 fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
     let (here, z) = {
         let mut prop = prop;
@@ -895,6 +909,7 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
         }
         Prop::Flag(x, z, h) => flag(p, root, put(x, z), h, seed),
         Prop::Dock(x, z) => dock(p, root, put(x, z)),
+        Prop::Arrow(x, z, way) => arrow(p, root, put(x, z), way),
         Prop::Vault(x, z, wide, deep, h) => {
             let q = play(x, z);
             vault(p, root, theme, v(q.x, level + h, q.y), wide, deep);
