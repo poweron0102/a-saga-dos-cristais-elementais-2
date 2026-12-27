@@ -778,26 +778,42 @@ impl World {
             q as f32 >= least || (now as f32) < least && q >= now
         };
         let by = m.vel * 0.16;
-        // Na fuga ele também desvia de pilar e de muro. Parede rachada, não.
-        let bare = |by: Vec2| {
+        // Na fuga ele também desvia de pilar e de muro. Parede rachada, não. `slack` é
+        // a folga que ele quer de cada lado.
+        let bare = |by: Vec2, slack: f32| {
             base.iter().all(|p| {
-                [-0.3, 0.3].into_iter().all(|x| {
+                [-slack, slack].into_iter().all(|x| {
                     self.land
                         .find(*p + by + Vec2::X * x)
                         .is_some_and(|i| !self.land.solid(i) || self.land.cells[i].tile.brittle())
                 })
             })
         };
-        let runs = |by: Vec2| hold(by) as f32 >= least && bare(by);
+        let runs = |by: Vec2, slack: f32| hold(by) as f32 >= least && bare(by, slack);
+        const EASY: f32 = 0.3;
         let ahead = Vec2::new(by.x, by.y.min(-0.5));
         // O escorregão para o lado acaba logo. O chão reto à frente também conta.
-        if self.fleeing && !(runs(ahead) && runs(Vec2::new(0., ahead.y))) {
-            // Na fuga ele não para: raspa a beirada até a faixa livre mais perto.
-            let lane = (1..40)
-                .flat_map(|n| [n as f32 * 0.25, n as f32 * -0.25])
-                .find(|x| runs(Vec2::new(*x, -0.8)));
+        if self.fleeing && !(runs(ahead, EASY) && runs(Vec2::new(0., ahead.y), EASY)) {
+            // Na fuga ele não para: raspa a beirada até a faixa livre mais perto. Faixa
+            // do outro lado de um pilar não serve, porque ele não o atravessa. Num
+            // aperto, vale a que só deixa passar raspando.
+            let lane = [EASY, 0.05].into_iter().find_map(|slack| {
+                let mut open = [1., -1.].map(Some);
+                (1..40).find_map(|n| {
+                    open.iter_mut().find_map(|side| {
+                        let x = (*side)? * n as f32 * 0.25;
+                        if !bare(Vec2::new(x, 0.), 0.) {
+                            *side = None;
+                            return None;
+                        }
+                        runs(Vec2::new(x, -0.8), slack).then_some(x)
+                    })
+                })
+            });
             // Beirada ao lado: segue reto rente a ela, quase sem perder velocidade.
-            let along = runs(Vec2::new(0., -0.6));
+            let along = runs(Vec2::new(0., -0.6), EASY)
+                || lane.is_none() && runs(Vec2::new(0., -0.6), 0.05);
+            let lane = lane.or(along.then_some(0.));
             if let Some(x) = lane {
                 let at = m.pos();
                 let m = &mut self.machines[k];

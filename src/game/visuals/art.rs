@@ -903,6 +903,57 @@ impl Painter<'_, '_> {
         b.append(&wall, local, world, side, at.fixed, pixel);
     }
 
+    /// Folha curva de água que corre, em fileiras da nascente ao pé. Cada ponto leva a
+    /// própria espuma, de 0 a 1. A textura desce pelo comprimento da folha, e não pela
+    /// altura, para a curva do alto não a esticar.
+    pub fn stream(&mut self, parent: impl Into<At>, c: u32, rows: &[Vec<(Vec3, f32)>]) {
+        if *self.scouting {
+            return;
+        }
+        let at: At = parent.into();
+        let wide = rows[0].len();
+        let spot = |j: usize, i: usize| at.world.transform_point3(rows[j][i].0);
+        let cell = at.cell(spot(rows.len() / 2, wide / 2));
+        let b = self
+            .batch
+            .parts
+            .entry((at.entity, Coat::Solid, cell))
+            .or_default();
+        b.rig = Some(at.rig);
+        b.fixed = at.fixed;
+        let [r, g, blue, _] = color(c).to_linear().to_f32_array();
+        let base = b.pos.len() as u32;
+        let mut run = 0.;
+        for (j, row) in rows.iter().enumerate() {
+            if j > 0 {
+                run += rows[j - 1][wide / 2].0.distance(row[wide / 2].0);
+            }
+            for (i, (p, foam)) in row.iter().enumerate() {
+                let across = rows[j][(i + 1).min(wide - 1)].0 - rows[j][i.saturating_sub(1)].0;
+                let down = rows[(j + 1).min(rows.len() - 1)][i].0 - rows[j.saturating_sub(1)][i].0;
+                let n = down.cross(across).normalize_or(Vec3::Y);
+                b.pos.push(at.local.transform_point3(*p).to_array());
+                b.nor.push(at.local.transform_vector3(n).to_array());
+                if at.fixed {
+                    b.spot.push((spot(j, i), at.world.transform_vector3(n)));
+                }
+                b.uv.push([p.x, run]);
+                // Abaixo de -2 a camada da água é queda, e o resto é a espuma.
+                b.kind.push([10., -2. - foam.clamp(0., 1.)]);
+                b.lamp.push([0.; 4]);
+                b.tint.push([r, g, blue, 0.55]);
+            }
+        }
+        let wide = wide as u32;
+        for j in 0..rows.len() as u32 - 1 {
+            for i in 0..wide - 1 {
+                let a = base + j * wide + i;
+                b.idx
+                    .extend([a, a + wide, a + wide + 1, a, a + wide + 1, a + 1]);
+            }
+        }
+    }
+
     /// Face com recorte próprio da textura, para blocos e plantas. A tinta só
     /// escurece ou tinge, porque a camada já vem colorida.
     #[cfg(feature = "lab")]

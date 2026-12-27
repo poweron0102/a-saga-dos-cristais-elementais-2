@@ -26,6 +26,9 @@ pub const LAVA: f32 = VALLEY - 0.4;
 /// Quanto a água fica abaixo da margem.
 pub const POOL: f32 = 0.66;
 
+/// Quanto a paisagem fica abaixo de uma ponte: some a viga e aparece o guarda-corpo.
+const UNDER: f32 = 1.;
+
 /// Do que é feita a face de cima de um bloco.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ground {
@@ -605,6 +608,9 @@ impl Sculptor {
     /// câmera olha do sudeste.
     fn ceiling(&self, lay: &impl Fn(IVec2) -> Lay) -> Vec<f32> {
         let mut cap = vec![f32::INFINITY; self.cells.len()];
+        for &(i, top) in &self.decks {
+            cap[i] = top - UNDER;
+        }
         for z in 0..self.h {
             let back = lay(IVec2::new(0, z - MARGIN)).calm;
             for x in 0..self.w {
@@ -766,6 +772,17 @@ impl Sculptor {
         }
     }
 
+    /// O morro passa por baixo da ponte e ao lado dela, nunca por dentro do tabuleiro.
+    fn clear_decks(&self, hills: &mut [Option<Wild>]) {
+        for &(i, top) in &self.decks {
+            for k in self.sides(i).chain([i]) {
+                if let Some(hill) = &mut hills[k] {
+                    hill.top = hill.top.min(top - UNDER);
+                }
+            }
+        }
+    }
+
     /// `lay` diz o que é cada lugar do mapa, em blocos da área de jogo.
     pub fn finish(mut self, lay: impl Fn(IVec2) -> Lay) -> Room {
         self.banks();
@@ -788,6 +805,7 @@ impl Sculptor {
             })
             .collect();
         self.fill_wells(&mut hills);
+        self.clear_decks(&mut hills);
         self.rims(&mut hills);
         let mut land = Land::empty(self.w, self.h);
         let mut scape = Vec::with_capacity(self.cells.len());

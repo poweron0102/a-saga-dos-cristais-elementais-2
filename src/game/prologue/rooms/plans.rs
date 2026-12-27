@@ -444,8 +444,8 @@ pub fn canal(s: &mut Sculptor) {
         Prop::Crystal(31., 18.2, 0x49edcb),
         Prop::Gear(11.9, 6.2, 4.4, 0.25),
         Prop::Gear(24.1, 6.2, 4.4, -0.25),
-        Prop::Fall(-9., 43.2, 6.8),
-        Prop::Fall(-13., 43.2, 6.8),
+        Prop::Fall(-9., 43., 7.7),
+        Prop::Fall(-13., 43., 7.7),
         Prop::Crystal(-5.4, 50.8, 0x58b4ff),
         Prop::Crystal(-12.4, 51.6, 0x58b4ff),
         Prop::Torch(1.6, 54.2),
@@ -705,8 +705,9 @@ pub fn chase(s: &mut Sculptor) {
             }
             "pilares" => {
                 let top = base(from) + 2.;
-                s.block(x0 + 3..x0 + 6, from + 1..from + 4, top, Brick)
-                    .block(x1 - 6..x1 - 3, from + 7..from + 9, top, Brick);
+                // Entre o pilar e a mureta o carro passa com folga, até de viés.
+                s.block(x0 + 5..x0 + 8, from + 1..from + 4, top, Brick)
+                    .block(x1 - 8..x1 - 5, from + 7..from + 9, top, Brick);
             }
             "barris" => {
                 s.mark(
@@ -774,6 +775,9 @@ pub fn heart(s: &mut Sculptor) {
     }
     // Os dois canais em que ela bebe.
     s.river(2..8, 17..32, 0.).river(34..40, 17..32, 0.);
+    // De cada lado, o pilar por onde o cano sai.
+    s.block(4..6, 15..17, 4.5, Brick)
+        .block(36..38, 15..17, 4.5, Brick);
     // Pilares que seguram a investida.
     s.block(9..11, 13..15, 3., Brick)
         .block(31..33, 13..15, 3., Brick)
@@ -799,12 +803,9 @@ pub fn heart(s: &mut Sculptor) {
         Prop::Brazier(26.2, 11.6),
         Prop::Brazier(12.4, 37.4),
         Prop::Brazier(29.6, 37.4),
-        Prop::Pipe(3.6, 14.6, 5.),
-        Prop::Pipe(38.2, 14.6, 5.),
-        Prop::Pipe(6., 12.4, 3.6),
         Prop::Gear(12., 6.4, 5.4, 0.3),
         Prop::Gear(30., 6.4, 5.4, -0.3),
-        Prop::Fall(5., 17., 5.),
-        Prop::Fall(37., 17., 5.),
+        Prop::Fall(5., 17., 3.4),
+        Prop::Fall(37., 17., 3.4),
     ]);
 }

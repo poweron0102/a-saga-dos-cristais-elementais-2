@@ -659,6 +659,29 @@ mod tests {
         assert!(leaks.is_empty(), "{} buracos: {leaks:?}", leaks.len());
     }
 
+    /// O morro atravessava o tabuleiro da ponte do canal, com pedra e grama por cima.
+    #[test]
+    fn nada_atravessa_a_ponte() {
+        let r = map();
+        let mut decks = 0;
+        for (i, c) in r.land.cells.iter().enumerate() {
+            let Some(deck) = c.deck.map(|d| d / CELL) else {
+                continue;
+            };
+            decks += 1;
+            let (x, z) = r.land.column(i);
+            let here = &r.scape[i];
+            assert!(here.top < deck - 0.5, "em {x} {z}: {} em {deck}", here.top);
+            for a in [-1, 1] {
+                let side = r.land.index(x + a, z).unwrap();
+                let bank = &r.scape[side];
+                let open = r.land.cells[side].deck.is_some() || bank.top < deck - 0.5;
+                assert!(open || !bank.wild, "morro ao lado, em {x} {z}");
+            }
+        }
+        assert_eq!(decks, 28);
+    }
+
     #[test]
     fn alturas_sao_meias_lajes_e_cabe_uma_maquina() {
         let r = map();

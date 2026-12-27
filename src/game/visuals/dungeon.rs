@@ -569,13 +569,9 @@ fn horizon(p: &mut Painter, root: At, terrain: &Terrain, theme: &Theme) {
                 match theme.biome {
                     Biome::Court => tree(p, root, top, seed),
                     Biome::Tide if i % 4 == 0 => {
-                        falls(p, root, pos, h);
-                        // Nas margens laterais a coluna vizinha cobre a queda,
-                        // menos na última.
-                        if !along_z || i == n {
-                            let foot = pos + v(0., -2.36, 1.14);
-                            super::liquids::splash(p, root, terrain, foot, 1.1);
-                        }
+                        // Nas margens laterais a coluna vizinha cobre o pé da queda, menos
+                        // na última.
+                        falls(p, root, terrain, pos, h, !along_z || i == n);
                     }
                     Biome::Basalt | Biome::Reactor if i % 3 == 0 => {
                         crystals(p, root, top, theme.crystal, seed);
@@ -677,16 +673,25 @@ pub fn round_tree(p: &mut Painter, root: At, at: Vec3, seed: u32) {
     p.still();
 }
 
-/// Queda-d'água na margem distante.
-fn falls(p: &mut Painter, root: At, pos: Vec3, h: f32) {
-    p.piece(
-        root,
-        Box,
-        0x8fdcff | WATER | GLOW,
-        pos + v(0., h * 0.5 - 1.6, 1.04),
-        v(1.1, h + 1.6, 0.1),
-    );
-    p.piece(root, Box, IRON, pos + v(0., h - 1.1, 0.9), v(1.5, 0.3, 0.7));
+/// Queda-d'água na margem distante: corre pelo alto da coluna e cai no leito.
+fn falls(p: &mut Painter, root: At, terrain: &Terrain, pos: Vec3, h: f32, open: bool) {
+    let (top, bed) = (h - 1.46, -2.36);
+    let fall = super::liquids::Cascade {
+        foot: pos + v(0., bed, 1.),
+        wide: 1.3,
+        high: top - bed,
+        run: 1.7,
+    };
+    fall.sheets(p, root);
+    if open {
+        super::liquids::splash(p, root, terrain, fall);
+    }
+    for s in [-1., 1.] {
+        let at = pos + v(s * 0.83, top + 0.05, 0.15);
+        p.piece(root, Box, IRON, at, v(0.32, 0.4, 1.7));
+    }
+    let back = pos + v(0., top + 0.05, -0.75);
+    p.piece(root, Box, IRON, back, v(1.98, 0.4, 0.3));
 }
 
 /// Moinho de vento das torres. Nas margens laterais ele olha para o lado, para

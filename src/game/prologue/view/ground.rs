@@ -13,7 +13,7 @@ use crate::game::{
     visuals::{
         art::{Shape::*, *},
         dungeon::{brazier, crystals, theme as dungeon_theme},
-        liquids::spray,
+        liquids::Cascade,
         scenery::*,
         surfaces::*,
     },
@@ -790,32 +790,87 @@ fn scrap(p: &mut Painter, root: At, at: Vec3, n: u32, seed: u32) {
     }
 }
 
-/// Cano grosso com flanges, em pé, com uma curva no alto.
-fn pipe(p: &mut Painter, root: At, at: Vec3, h: f32, hot: bool) {
+/// Cano grosso com flanges, que sobe de `from`, dobra em `high` e desce até `to`. As
+/// duas pontas ficam presas em alguma coisa.
+fn pipe(p: &mut Painter, root: At, from: Vec3, to: Vec3, high: f32, hot: bool) {
     let c = 0x9c6a50;
-    p.piece(root, Tube, c, at + Vec3::Y * h * 0.5, v(0.62, h, 0.62));
-    for y in [0.12, h * 0.5, h - 0.1] {
-        p.piece(root, Tube, BRASS, at + Vec3::Y * y, v(0.82, 0.16, 0.82));
+    for foot in [from, to] {
+        let h = high - foot.y;
+        p.piece(root, Tube, c, foot + Vec3::Y * h * 0.5, v(0.62, h, 0.62));
+        for y in [0.12, h - 0.42] {
+            p.piece(root, Tube, BRASS, foot + Vec3::Y * y, v(0.82, 0.16, 0.82));
+        }
+        let bend = v(foot.x, high, foot.z);
+        p.piece(root, Ball, c, bend, Vec3::splat(0.68));
     }
-    p.part(
-        root,
-        Tube,
-        c,
-        at + v(-0.6, h + 0.16, 0.),
-        v(0.6, 1.5, 0.6),
-        roll(FRAC_PI_2),
-    );
-    p.piece(root, Ball, c, at + Vec3::Y * (h + 0.16), Vec3::splat(0.68));
+    let (a, b) = (v(from.x, high, from.z), v(to.x, high, to.z));
+    let way = b - a;
+    let turn = Quat::from_rotation_arc(Vec3::Y, way.normalize_or(Vec3::Y));
+    let long = way.length();
+    p.part(root, Tube, c, (a + b) * 0.5, v(0.6, long, 0.6), turn);
+    p.part(root, Tube, BRASS, (a + b) * 0.5, v(0.8, 0.16, 0.8), turn);
     if hot {
-        p.piece(
-            root,
-            Box,
-            0xff7a2a | GLOW,
-            at + v(0., h * 0.72, 0.31),
-            v(0.2, 0.34, 0.06),
-        );
-        p.lamp(root, at + v(0., h * 0.72, 0.9), 0xff7a2a, 90000., 1.);
+        let window = from + Vec3::Y * (high - from.y) * 0.62;
+        let lit = v(0.2, 0.34, 0.06);
+        p.piece(root, Box, 0xff7a2a | GLOW, window + Vec3::Z * 0.31, lit);
+        p.lamp(root, window + Vec3::Z * 0.9, 0xff7a2a, 90000., 1.);
     }
+}
+
+/// Saída de água da Forja: um cano largo que atravessa o pilar de tijolo e despeja no
+/// canal. `h` é a altura da boca. O pilar está na planta.
+fn outlet(p: &mut Painter, root: At, foot: Vec3, h: f32) {
+    let c = 0x9c6a50;
+    let round = pitch(FRAC_PI_2);
+    let middle = foot + Vec3::Y * (h + 0.52);
+    let mut tube = |c: u32, z: f32, d: f32, long: f32| {
+        p.part(root, Tube, c, middle + Vec3::Z * z, v(d, long, d), round);
+    };
+    tube(c, 0.1, 1.9, 1.);
+    tube(BRASS, 0.06, 2.2, 0.2);
+    tube(BRASS, 0.56, 2.3, 0.26);
+    tube(0x2a1c22, 0.6, 1.7, 0.22);
+    for k in 0..8 {
+        let a = k as f32 * PI / 4. + 0.39;
+        let at = middle + v(a.cos() * 1.0, a.sin() * 1.0, 0.7);
+        p.part(root, Tube, 0x6b4636, at, v(0.17, 0.12, 0.17), round);
+    }
+    let fall = Cascade {
+        foot: foot + Vec3::Z * 0.72,
+        wide: 1.5,
+        high: h,
+        run: 0.,
+    };
+    fall.sheets(p, root);
+    fall.churn(p, root);
+}
+
+/// Nascente da montanha: a água sai de uma gruta, corre entre dois blocos e cai.
+fn spring(p: &mut Painter, root: At, foot: Vec3, h: f32) {
+    let fall = Cascade {
+        foot,
+        wide: 2.5,
+        high: h,
+        run: 3.,
+    };
+    fall.sheets(p, root);
+    fall.churn(p, root);
+    let mut rock = |x: f32, y: f32, z: f32, s: Vec3, c: u32| {
+        let turn = yaw((x * 3.1 + z).sin() * 0.16);
+        p.part(root, Box, c | ROCK, foot + v(x, y, z), s, turn);
+    };
+    for s in [-1., 1.] {
+        rock(s * 1.55, h + 0.05, -0.35, v(0.8, 0.9, 1.1), 0x9d968a);
+        rock(s * 1.5, h - 0.05, -1.7, v(0.7, 0.6, 1.3), 0x8f887f);
+        rock(s * 1.5, 0.1, 0.75, v(0.9, 0.8, 0.9), 0x7d8580);
+    }
+    rock(1.95, 0., 1.35, v(0.6, 0.5, 0.6), 0x8f887f);
+    for s in [-1., 1.] {
+        rock(s * 1.45, h + 0.6, -2.75, v(0.7, 1.4, 0.8), 0x9d968a);
+    }
+    rock(0., h + 1.45, -2.7, v(3.5, 0.6, 0.9), 0xa7a194);
+    let dark = foot + v(0., h + 0.6, -2.94);
+    p.piece(root, Box, 0x141c26, dark, v(2.6, 1.3, 0.1));
 }
 
 /// Três divisas acesas no chão, uma atrás da outra, para se ler de longe.
@@ -867,7 +922,10 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
             let base = relief.top(q);
             gear(p, root, v(q.x, base + d * 0.12, q.y), face, d, pace);
         }
-        Prop::Pipe(x, z, h) => pipe(p, root, put(x, z), h, theme == Theme::Ember),
+        Prop::Pipe(x, z, h) => {
+            let (from, to) = (put(x, z), put(x - 1.4, z));
+            pipe(p, root, from, to, from.y + h, theme == Theme::Ember);
+        }
         Prop::Crystal(x, z, c) => crystals(p, root, put(x, z), c, seed),
         Prop::Arch(x, z) => {
             let mut look = dungeon_theme(1);
@@ -880,22 +938,16 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
         Prop::Coil(x, z) => coil(p, root, put(x, z), FRAC_PI_2),
         Prop::Fall(x, z, h) => {
             let q = play(x, z);
-            let pool = relief.top(q) + 2. - POOL;
-            p.piece(
-                root,
-                Box,
-                0x8fdcff | WATER | GLOW,
-                v(q.x, pool + h * 0.5, q.y),
-                v(3., h, 0.24),
-            );
-            p.piece(
-                root,
-                Box,
-                BRASS,
-                v(q.x, pool + h, q.y - 0.1),
-                v(3.4, 0.5, 0.8),
-            );
-            spray(p, root, v(q.x, pool, q.y + 0.4), 2.4);
+            let pool = relief.top(q + Vec2::Y) + 2. - POOL;
+            let foot = v(q.x, pool, q.y);
+            if theme == Theme::Ember {
+                outlet(p, root, foot, h);
+                // O cano que traz a água: sobe atrás do pilar e entra nele por cima.
+                let (from, pier) = (put(x, z - 2.7), put(x, z - 1.));
+                pipe(p, root, from, pier, pier.y + 1.1, true);
+            } else {
+                spring(p, root, foot, h);
+            }
         }
         Prop::Crane(x, z) => crane(p, root, put(x, z)),
         Prop::Rails(x, z, long, turns) => {

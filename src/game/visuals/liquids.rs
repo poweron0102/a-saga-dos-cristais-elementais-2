@@ -30,6 +30,8 @@ enum Act {
     /// Clarão macio sob a bolha. Sem contorno, para não lembrar o aviso dos
     /// gêiseres.
     Glow,
+    /// Bola de espuma: nasce no pé da queda, incha, é levada e some.
+    Froth(Vec3),
     /// Gota do estouro. Fica escondida até lá.
     Burst(Vec3),
 }
@@ -113,46 +115,165 @@ pub(super) fn boil(p: &mut Painter, root: At, terrain: &Terrain, level: f32) {
     }
 }
 
-/// Gotas e anéis no pé de uma queda-d'água.
-pub(super) fn splash(p: &mut Painter, root: At, terrain: &Terrain, at: Vec3, width: f32) {
-    if seen(terrain, at.xz(), at.y) {
-        spray(p, root, at, width);
+/// O pé de uma queda na margem do mapa, se a câmera o enxerga.
+pub(super) fn splash(p: &mut Painter, root: At, terrain: &Terrain, fall: Cascade) {
+    if seen(terrain, fall.foot.xz() + Vec2::Y, fall.foot.y) {
+        fall.churn(p, root);
     }
 }
 
-pub fn spray(p: &mut Painter, root: At, at: Vec3, width: f32) {
-    let drops = 9 * p.settings.particles / 100;
-    for i in 0..drops {
-        let k = i as f32 / drops as f32;
-        let side = (k * 7.7).sin();
-        drip(
-            p,
-            root,
-            Orb,
-            0xd8f6ff,
-            Drip {
-                at: at + Vec3::X * side * width * 0.45,
-                life: 0.62 + 0.16 * (k * 5.).fract(),
-                phase: (k * 3.7).fract(),
-                size: 0.11,
-                act: Act::Drop(v(side * 0.8, 1.5 + (k * 9.).fract(), 0.5 + k)),
-            },
-        );
+/// Uma queda-d'água: por onde a água sai, quanto cai e onde bate.
+#[derive(Clone, Copy)]
+pub struct Cascade {
+    /// Meio da borda, na altura da superfície de baixo. Ela cai para +Z.
+    pub foot: Vec3,
+    pub wide: f32,
+    pub high: f32,
+    /// Quanto da água se vê antes da borda.
+    pub run: f32,
+}
+
+impl Cascade {
+    /// Quanto a água se afasta da borda até bater embaixo.
+    const THROW: f32 = 0.85;
+
+    /// Folhas curvas, uma atrás da outra: a de trás cobre a largura toda, e as da
+    /// frente são línguas mais claras.
+    pub fn sheets(self, p: &mut Painter, root: At) {
+        self.sheet(p, root, 0x6cc4ee, 0., 1., 0.);
+        for (k, (x, w)) in [(-0.27, 0.34), (0.05, 0.24), (0.31, 0.28)]
+            .into_iter()
+            .enumerate()
+        {
+            self.sheet(p, root, 0xb4e8ff, x, w, 0.09 + 0.05 * k as f32);
+        }
     }
-    for i in 0..3 {
-        drip(
-            p,
-            root,
-            Hoop,
-            0xbfeaff | GLASS,
-            Drip {
-                at: at + v(0., 0.04, 0.2),
-                life: 1.5,
-                phase: i as f32 / 3.,
-                size: width * 1.45,
-                act: Act::Ring,
-            },
+
+    fn sheet(self, p: &mut Painter, root: At, c: u32, x: f32, w: f32, front: f32) {
+        const ACROSS: usize = 10;
+        const DOWN: usize = 14;
+        let front_most = front > 0.;
+        let row = |y: f32, z: f32, s: f32, foam: f32| {
+            (0..=ACROSS)
+                .map(|i| {
+                    let a = i as f32 / ACROSS as f32 * 2. - 1.;
+                    // Abre um pouco ao cair, e a língua da frente afina no alto.
+                    let open = if front_most {
+                        0.5 + 0.6 * s
+                    } else {
+                        0.94 + 0.12 * s
+                    };
+                    let across = (x * (0.9 + 0.2 * s) + a * w * 0.5 * open) * self.wide;
+                    let fold = 0.05 * (across * 5.3 + x * 9.).sin() * s.min(0.4) * 2.5;
+                    let belly = 0.16 * (1. - a * a) * w.sqrt();
+                    let edge = 0.35 * a.abs().powi(4);
+                    let at = v(
+                        across,
+                        y - 0.4 * a.powi(4) * s.min(0.3),
+                        z + front * s + belly * s.min(0.5) * 2. + fold,
+                    );
+                    (self.foot + at, foam + edge)
+                })
+                .collect::<Vec<_>>()
+        };
+        let lift = 0.05 + front * 0.25;
+        let mut rows = vec![];
+        if self.run > 0. {
+            for k in 0..3 {
+                rows.push(row(
+                    self.high + lift,
+                    self.run * (k as f32 / 3. - 1.),
+                    0.,
+                    0.1,
+                ));
+            }
+        }
+        for k in 0..=DOWN {
+            let s = k as f32 / DOWN as f32;
+            let y = (self.high + lift) * (1. - s * s) - 0.15 * s;
+            // Espuma na borda, onde a água quebra, e no pé.
+            let foam = 0.45 * (1. - s * 5.).max(0.) + 0.95 * ((s - 0.72) / 0.28).max(0.).powi(2);
+            rows.push(row(y, Self::THROW * s, s, foam + 0.12));
+        }
+        p.stream(root, c, &rows);
+    }
+
+    /// Espuma, anéis, respingos e bruma onde ela bate.
+    pub fn churn(self, p: &mut Painter, root: At) {
+        let foot = self.foot + Vec3::Z * (Self::THROW + 0.12);
+        // Manchas claras na superfície, deitadas, que somem na beirada.
+        for (x, z, d, c) in [(0., 0., 1.35, 0x8fc4d6), (0.1, 0.3, 1.8, 0x5f9fb8)] {
+            p.part(
+                root,
+                Halo,
+                c | GLASS | GLOW,
+                foot + v(x, 0.13 - z * 0.05, z),
+                v(self.wide * d, 2.2 * d.sqrt(), 1.),
+                Quat::from_rotation_x(-FRAC_PI_2),
+            );
+        }
+        let many = |n: i32| n * p.settings.particles as i32 / 100;
+        let (froth, drops) = (
+            many((self.wide * 11.) as i32),
+            many((self.wide * 5.) as i32),
         );
+        for i in 0..froth {
+            let n = noise(i, 17);
+            let side = ((i as f32 + 0.5) / froth as f32 - 0.5) * self.wide;
+            let near = (n % 7) as f32 / 7.;
+            drip(
+                p,
+                root,
+                Ball,
+                if n.is_multiple_of(3) {
+                    0xa9c9d4
+                } else {
+                    0x86b0c0
+                },
+                Drip {
+                    at: foot + v(side, 0.02, -0.25 + near * 0.35),
+                    life: 0.9 + (n / 7 % 9) as f32 * 0.09,
+                    phase: (n / 63 % 11) as f32 / 11.,
+                    size: 0.17 + (n / 700 % 6) as f32 * 0.03,
+                    act: Act::Froth(v(side * 0.3, 0.04, 0.35 + near * 0.7)),
+                },
+            );
+        }
+        for i in 0..drops {
+            let k = i as f32 / drops as f32;
+            let side = (k * 7.7).sin();
+            drip(
+                p,
+                root,
+                Orb,
+                0xd8f6ff,
+                Drip {
+                    at: foot + Vec3::X * side * self.wide * 0.45,
+                    life: 0.62 + 0.16 * (k * 5.).fract(),
+                    phase: (k * 3.7).fract(),
+                    size: 0.1,
+                    act: Act::Drop(v(side * 0.8, 1.5 + (k * 9.).fract(), 0.4 + k)),
+                },
+            );
+        }
+        for i in 0..3 {
+            drip(
+                p,
+                root,
+                Hoop,
+                0xbfeaff | GLASS,
+                Drip {
+                    at: foot + v(0., 0.06, 0.3),
+                    life: 2.1,
+                    phase: i as f32 / 3.,
+                    size: self.wide * 1.25,
+                    act: Act::Ring,
+                },
+            );
+        }
+        for (x, y, d) in [(-0.3, 0.5, 1.5), (0.32, 0.4, 1.3), (0., 0.75, 1.9)] {
+            p.halo(root, 0x5c8aa0, foot + v(x * self.wide, y, 0.2), d);
+        }
     }
 }
 
@@ -353,6 +474,10 @@ pub fn animate(time: Res<Time>, mut drips: Query<(&Drip, &mut Transform)>) {
                     d.at + wander() + Vec3::Y * 0.1,
                     Vec3::splat(d.size * rise * fade),
                 )
+            }
+            Act::Froth(way) => {
+                let grow = (k * PI).sin().max(0.).sqrt();
+                (d.at + way * k, v(1.25, 0.6, 1.) * d.size * grow)
             }
             Act::Burst(speed) => {
                 let after = ((k - POP) / (1. - POP)).clamp(0., 1.);

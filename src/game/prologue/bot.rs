@@ -971,6 +971,18 @@ mod tests {
         }
     }
 
+    /// Por onde o carro andou no último segundo. A velocidade não serve para saber se ele
+    /// travou: empurrado contra um pilar ela é alta, e ele não sai do lugar.
+    #[derive(Default)]
+    struct Trail(std::collections::VecDeque<Vec2>);
+
+    impl Trail {
+        fn stalled(&mut self, at: Vec2) -> bool {
+            self.0.push_back(at);
+            self.0.len() > 60 && self.0.pop_front().unwrap().distance(at) < 0.6
+        }
+    }
+
     /// Quem dirige mal raspa na beirada e perde tempo, mas o carro nunca empaca. Aqui
     /// ele vai encostado num lado, no outro, reto, e trocando de lado sem olhar.
     #[test]
@@ -984,7 +996,7 @@ mod tests {
         ];
         for (name, hand) in hands {
             let mut s = Session::new(Kit::arriving(CHASE, Level::Easy), false);
-            let (mut t, mut still) = (0., 0.);
+            let (mut t, mut trail) = (0., Trail::default());
             loop {
                 s.tick();
                 t += TICK;
@@ -1001,10 +1013,9 @@ mod tests {
                 if let Some(id) = g.world.heroes[RUDEUS].ride {
                     g.world.mend(id);
                     let m = g.world.machine(id).unwrap();
-                    let slow = t > 3. && m.vel.length() < 1.;
-                    still = if slow { still + TICK } else { 0. };
+                    let stalled = trail.stalled(m.at) && t > 3.;
                     let at = (m.at - rooms::spot(CHASE, 0., 0.)) / CELL;
-                    assert!(still < 0.5, "{name}: parado em {at:.0}");
+                    assert!(!stalled, "{name}: parado em {at:.0}");
                 }
                 g.orders.walk[RUDEUS].x = hand(t);
                 let at = (g.world.heroes[RUDEUS].at - rooms::spot(CHASE, 0., 0.)) / CELL;
@@ -1019,6 +1030,83 @@ mod tests {
                 assert!(t < 150., "{name}: parou em {at:.0}");
             }
         }
+    }
+
+    /// Entre um pilar e a mureta o carro cabe folgado. Ele chega nos pilares de cada
+    /// ponto da largura, em cada direção, e nenhum deles o prende.
+    #[test]
+    fn nenhum_pilar_da_pista_prende_o_carro() {
+        let corner = rooms::spot(CHASE, 0., 0.);
+        let land = rooms::map().land;
+        // A fileira do sul de cada pilar no meio da pista.
+        let wall = |x: i32, z: i32| {
+            let c = land.cell(corner + Vec2::new(x as f32 + 0.5, z as f32 + 0.5) * CELL);
+            c.is_some_and(|c| c.tile == Tile::Wall)
+        };
+        let feet: Vec<i32> = (6..rooms::LONG - 6)
+            .filter(|&z| (2..18).any(|x| wall(x, z) && !wall(x, z + 1)))
+            .collect();
+        assert!(feet.len() >= 4, "{feet:?}");
+        let run = |foot: i32| -> Vec<String> {
+            let mut held = vec![];
+            for (x, hand, lean) in (0..14).flat_map(|i| {
+                [
+                    (-1., 0.),
+                    (0., 0.),
+                    (1., 0.),
+                    (0., 0.5),
+                    (0., -0.5),
+                    (9., 0.),
+                ]
+                .map(|(hand, lean)| (3.5 + i as f32, hand, lean))
+            }) {
+                // Só de onde ele cabe inteiro na largada.
+                let z = foot + 6;
+                if (-3..3).any(|k| (-2..=1).any(|d| wall((x + d as f32) as i32, z + k))) {
+                    continue;
+                }
+                let mut s = Session::new(Kit::arriving(CHASE, Level::Easy), false);
+                for _ in 0..(1. / TICK) as usize {
+                    s.tick();
+                }
+                {
+                    let mut g = s.game.lock().unwrap();
+                    let car = g.world.heroes[RUDEUS].ride.unwrap();
+                    let from = rooms::spot(CHASE, x, z as f32);
+                    g.world.ready_car(car, from, lean);
+                }
+                let mut trail = Trail::default();
+                for k in 0..(4. / TICK) as usize {
+                    s.tick();
+                    let mut g = s.game.lock().unwrap();
+                    g.cues.clear();
+                    g.sounds.clear();
+                    if let Some(c) = g.world.boiler.as_mut().and_then(|b| b.chase.as_mut()) {
+                        c.distance = 10.;
+                    }
+                    let Some(id) = g.world.heroes[RUDEUS].ride else {
+                        break;
+                    };
+                    g.world.mend(id);
+                    let m = g.world.machine(id).unwrap();
+                    if trail.stalled(m.at) {
+                        let at = (m.at - corner) / CELL;
+                        held.push(format!("de {x} com {hand} e {lean}: preso em {at:.1}"));
+                        break;
+                    }
+                    // 9 é a mão que não se decide.
+                    let t = k as f32 * TICK;
+                    let sway = (t * 5.).sin().signum();
+                    g.orders.walk[RUDEUS].x = if hand == 9. { sway } else { hand };
+                }
+            }
+            held
+        };
+        let held: Vec<String> = std::thread::scope(|s| {
+            let all: Vec<_> = feet.iter().map(|&z| s.spawn(move || run(z))).collect();
+            all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        assert!(held.is_empty(), "{}: {held:#?}", held.len());
     }
 
     /// Um dardo da Mine, mirado na pedra em voo, a quebra antes de cair.
