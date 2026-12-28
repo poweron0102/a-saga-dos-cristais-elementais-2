@@ -26,6 +26,7 @@ Rode `olhar` no GLB e abra `fotos.png`, `corte_rosto.png` e as fotos das mãos. 
 | Olhe | Bom | Ruim |
 |---|---|---|
 | Boca, no corte do rosto | Qualquer uma: é refeita na etapa 7 | Só reprova se a pele em volta estiver torta ou derretida |
+| Em volta da boca | Pele lisa: uns 2% da altura do modelo até o nariz e 4% até a ponta do queixo | Nariz colado na boca ou queixo curto: o riso e o grito não cabem |
 | Atrás da boca | Vazio de uns 5% da altura do modelo | Malha cheia: a cavidade não cabe |
 | Olhos e sobrancelhas | Íris e sobrancelha em peças soltas | Íris só pintada: o olhar terá de ser feito na textura |
 | Mãos | Dedos separados, palma para a coxa | Dedos fundidos; palma para a frente pede giro antes do esqueleto (mesmo script) |

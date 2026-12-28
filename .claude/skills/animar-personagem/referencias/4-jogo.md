@@ -20,6 +20,17 @@ filmar.sh rosto pasta saida.mp4 rudeus.glb
 
 `cargo elenco` abre uma janela com todos os bonecos, movimentos, rostos e falas sobre o mapa de relevo (`src/game/visuals/cast.rs`). O Nathan usa para avaliar. Um `prototipos/tripo/<nome>/<nome>_animado.glb` aparece sozinho na lista; o de `assets/modelos/` vale mais que ele. Nome bonito e grupo de movimento novo: `LABELS` em `cast/roster.rs`. Falas: `lines`, no mesmo arquivo.
 
+## Trocar a malha ou o rosto sem regravar movimentos
+
+Quando os ossos não mudam, gere o GLB com um movimento só e traga os outros do GLB que está no jogo:
+
+```
+rodar.sh ossos novo.blend pasta && rodar.sh animar pasta novo.glb parada
+python3 prototipos/tripo/rudeus/ferramentas/enxerta.py assets/modelos/<nome>.glb novo.glb saida.glb
+```
+
+Regravar tudo pode trazer poses diferentes das aprovadas. Foi assim a troca da boca do Rudeus.
+
 ## Como o jogo usa
 
 O prólogo usa os modelos animados de `assets/modelos/`: a dupla e os ratos em `src/game/prologue/view/actors.rs`, a Caldeira em `view/boss.rs`. O laboratório continua: `CRISTAIS_MINE=1 cargo run --features lab`. O que os dois usam em comum está em `src/game/visuals/mine.rs`.
@@ -27,7 +38,7 @@ O prólogo usa os modelos animados de `assets/modelos/`: a dupla e os ratos em `
 - **Trocar um modelo do prólogo:** basta trocar o GLB em `assets/modelos/`, com os mesmos nomes de movimento e de osso. O martelo prende em `pega_D` e o escudo em `antebraco_E`. O escudo não segue o giro do osso: `src/game/visuals/buckler.rs` o vira para fora do corpo, ergue na defesa e afasta a mão e o martelo dele.
 - **Filmar a Caldeira de perto:** `prologo 6 normal robo; ritmo 12; wait 400; filma solo; filma perto caldeira 11; filma frente; filma fogo; filme 95 pasta` em `CRISTAIS_LAB`. Vale também `beber`, `vapor`, `soco`, `mao` e `gelo`.
 
-- **Tabela de movimentos:** `mine/clips.rs` é gerado por `prototipos/tripo/mine/ferramentas/tabela_rust.py` a partir do `clipes.json`. Não edite à mão. O código pede pelo nome `parada`, `guarda`, `correr`, `cair` e `pousar`: todo personagem precisa deles.
+- **Tabela de movimentos:** `mine/clips.rs` é gerado por `prototipos/tripo/mine/ferramentas/tabela_rust.py` a partir do `clipes.json`. Não edite à mão. Um segundo `.json` acrescenta os movimentos que só outro personagem tem; é assim que o `gerar.sh` da Mine preserva os golpes do Rudeus. O código pede pelo nome `parada`, `guarda`, `correr`, `cair` e `pousar`: todo personagem precisa deles.
 - **Movimento de um personagem só** (os golpes do Rudeus) vai no fim da tabela. Quem não o tem no GLB usa `guarda` no lugar.
 - **Correr e atacar ao mesmo tempo:** o grafo separa pernas e resto pelo começo do nome do osso (`raiz, quadril, coxa, canela, pe_, saia, cinto`). Osso novo de perna ou roupa de baixo entra nessa lista.
 - **Rosto:** `mine/face.rs` mistura as formas em expressões, pisca, move o olhar e segue o texto da fala. Procura pelo nome e ignora a forma que faltar.
