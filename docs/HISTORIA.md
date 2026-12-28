@@ -369,7 +369,8 @@ A última repete de propósito a piada do cristal de terra.
 - **Rosto corado e virar o rosto**, para a Mine: `corada`, `emburrada` e `terna`. Nenhuma das 18 expressões que ela já tinha era de vergonha. **[decidido]**
 - **A cidade vista de longe. [decidido]** A câmera vira para o sul, como na fuga, e:
   - levanta o olhar até aparecer o horizonte;
-  - mostra uma cidade simples e escura, bem ao longe, e o vale com a cor mudando do cinza ao verde;
+  - mostra a cidade escura ao longe, com a torre do relógio, os quatro cristais partidos e o aqueduto, e o vale com a cor mudando do cinza ao verde. O vale é feito dos mesmos blocos, texturas e árvores do jogo;
+  - fica no alto: o pico do passo e o mirante do fim passam por cima do resto do mapa, que some enquanto a câmera está virada;
   - vê o lado norte dos blocos do passo, que antes só existia na área da fuga, porque em outro lugar ninguém o via.
   - A mesma cidade serve aos dois mirantes.
 - **Três imagens novas** da abertura.

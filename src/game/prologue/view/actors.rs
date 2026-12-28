@@ -92,6 +92,38 @@ pub fn plugin(app: &mut App) {
         );
 }
 
+/// Some com quem ficou embaixo do mirante enquanto a câmera mostra o vale.
+pub fn recede(
+    stage: Res<Stage>,
+    troupe: Res<Troupe>,
+    mut all: Query<(&Transform, &mut Visibility)>,
+    mut away: Local<bool>,
+) {
+    let turned = stage.swing > 0. && stage.game().vista.is_some();
+    // Na volta, mais uma passada mostra todo mundo de novo.
+    if !turned && !*away {
+        return;
+    }
+    *away = turned;
+    let g = stage.game();
+    let cars = troupe.machines.values().map(|m| m.0);
+    for e in troupe
+        .foes
+        .values()
+        .chain(troupe.items.values())
+        .copied()
+        .chain(cars)
+    {
+        if let Ok((tr, mut seen)) = all.get_mut(e) {
+            seen.set_if_neq(if stage.hides(&g, tr.translation.xz()) {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            });
+        }
+    }
+}
+
 /// Quem já tem boneco na tela.
 #[derive(Resource, Default)]
 pub struct Troupe {

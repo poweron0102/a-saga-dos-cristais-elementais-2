@@ -297,14 +297,15 @@ pub fn gale(s: &mut Sculptor) {
             }
         }
     }
-    // O pico do cristal, numa ponta que o vento varre por todos os lados.
+    // O pico do cristal, numa ponta que o vento varre por todos os lados. É alto para o
+    // vale aparecer dali por cima da crista inteira.
     s.trail(
-        &[(31., 23., 3.), (36., 22., 3.5), (41., 20., 4.5)],
+        &[(31., 23., 3.), (36., 22., 6.5), (41., 20., 10.5)],
         3.,
         Stone,
     )
-    .disc(44., 18.5, 5.2, 4.5, Grass)
-    .disc(44., 18.5, 2.6, 5., Mosaic);
+    .disc(44., 18.5, 5.2, 10.5, Grass)
+    .disc(44., 18.5, 2.6, 11., Mosaic);
     // Uma ilha a oeste da praça. A pedra que está em pé nela é a única ponte.
     s.floor(12..16, 23..28, 3., Cobble)
         .disc(1.5, 25.5, 4.8, 3., Grass)
@@ -889,11 +890,11 @@ fn summit(s: &mut Sculptor) {
         &[
             (21., -31., 2.),
             (22., -35., 2.),
-            (29., -37., 2.5),
-            (39., -40., 5.),
-            (49., -40.5, 6.),
-            (54., -40.5, 6.5),
-            (54., -35., 9.),
+            (29., -37., 4.),
+            (39., -40., 9.),
+            (49., -40.5, 12.),
+            (54., -40.5, 13.),
+            (54., -35., 15.),
         ],
         5.,
         Stone,
@@ -903,11 +904,11 @@ fn summit(s: &mut Sculptor) {
     .block(9..18, -31..-28, 8., Rock)
     .block(24..30, -31..-28, 4., Rock);
     // O mirante, com o que sobrou da mureta nos dois cantos da beirada.
-    s.disc(54.5, -31.5, 4.8, 9., Stone)
-        .disc(54.5, -31.5, 2.6, 9., Mosaic)
-        .floor(51..58, -30..-26, 9., Stone)
-        .block(51..52, -27..-26, 10., Brick)
-        .block(56..58, -27..-26, 9.5, Brick);
+    s.disc(54.5, -31.5, 4.8, 15., Stone)
+        .disc(54.5, -31.5, 2.6, 15., Mosaic)
+        .floor(51..58, -30..-26, 15., Stone)
+        .block(51..52, -27..-26, 16., Brick)
+        .block(56..58, -27..-26, 15.5, Brick);
     s.mark('M', &[(21., -13.)])
         .mark('F', &[(LOOKOUT.x, LOOKOUT.y)]);
     s.props([

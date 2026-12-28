@@ -1097,7 +1097,7 @@ pub fn paint(
     if let Some(l) = stage.lead.filter(|_| !g.scene) {
         lead(c, &stage, &g, l, top);
     }
-    if let Some((p, r)) = g.mark {
+    if let Some((p, r)) = g.mark.filter(|m| !stage.hides(&g, m.0 * SCALE)) {
         let y = flat(p) + 0.08;
         let at = v(p.x * SCALE, y, p.y * SCALE);
         let k = 1. + (now * 3.).sin() * 0.06;
@@ -1190,6 +1190,9 @@ pub fn paint(
                 },
             )
             .0;
+        if stage.hides(&g, at.xz()) {
+            continue;
+        }
         let y = f.ground * SCALE + 0.05;
         c.stain(v(at.x, y, at.z), f.r * SCALE * 3., Ink::flat(0x140c1e), 0.3);
         let tall = f.tall * SCALE;
@@ -1332,6 +1335,9 @@ pub fn paint(
     // ---------- máquinas ----------
     for m in &w.machines {
         let at = m.pos() * SCALE;
+        if stage.hides(&g, at.xz()) {
+            continue;
+        }
         let r = m.radius * SCALE;
         c.stain(
             v(at.x, m.ground * SCALE + 0.05, at.z),

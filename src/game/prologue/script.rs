@@ -570,10 +570,13 @@ async fn canal(cx: Cx) {
     cx.along(|cx| async move {
         cx.until(|g| {
             let r = &g.world.heroes[RUDEUS];
-            r.airborne && r.ride.is_none() && r.at.y < at(0., 36.).y
+            r.airborne && r.ride.is_none() && r.at.y < at(0., 36.).y || g.room != CANAL
         })
         .await;
-        cx.shout("voou");
+        // Quem atravessou de outro jeito e só voa mais adiante não grita por causa do rio.
+        if cx.with(|g| g.room == CANAL) {
+            cx.shout("voou");
+        }
     });
     cx.clue("rio", crossed, &[9., 24., 40.]).await;
     cx.until(crossed).await;

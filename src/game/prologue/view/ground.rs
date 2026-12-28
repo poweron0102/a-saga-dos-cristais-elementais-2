@@ -276,6 +276,8 @@ pub struct Terra {
     plots: HashMap<IVec2, Plot>,
     /// Versão do terreno que a camada viva mostra.
     version: u32,
+    /// A câmera está num mirante, e o que fica embaixo dele está escondido.
+    tight: bool,
 }
 
 impl Terra {
@@ -324,6 +326,7 @@ impl Terra {
             heights,
             plots: default(),
             version: land.version,
+            tight: false,
         }
     }
 
@@ -357,16 +360,23 @@ impl Terra {
         eye: Vec3,
         sight: Option<Sight>,
     ) {
-        // Com a câmera virada, o que o mirante não mostra está tão longe quanto pode.
-        let far = |terra: &Self, plot: IVec2| match sight {
-            Some(s) if s.tight && !s.holds(plot) => f32::INFINITY,
-            _ => terra.away(view, plot),
-        };
         let waited = |plot: IVec2| sight.is_some_and(|s| s.holds(plot));
+        // O que o mirante não mostra só se esconde: a câmera logo volta para ele.
+        let tight = sight.is_some_and(|s| s.tight);
+        if self.tight != tight {
+            self.tight = tight;
+            for (_, plot) in self.plots.iter().filter(|p| !waited(*p.0)) {
+                p.commands.entity(plot.root).insert(if tight {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                });
+            }
+        }
         let gone: Vec<IVec2> = self
             .plots
             .keys()
-            .filter(|plot| far(self, **plot) > GONE && !waited(**plot))
+            .filter(|plot| !tight && self.away(view, **plot) > GONE && !waited(**plot))
             .copied()
             .collect();
         for plot in gone {
@@ -382,10 +392,11 @@ impl Terra {
             for x in low.x..high.x {
                 let plot = IVec2::new(x, z);
                 let empty = !self.heights.contains_key(&plot) && lava(plot).is_none();
-                if empty || self.plots.contains_key(&plot) {
+                let below = tight && !waited(plot);
+                if empty || below || self.plots.contains_key(&plot) {
                     continue;
                 }
-                let away = far(self, plot);
+                let away = self.away(view, plot);
                 if away <= NEEDED {
                     self.add(p, land, plot);
                 } else if (away < SOON || waited(plot)) && next.is_none_or(|n| away < n.0) {

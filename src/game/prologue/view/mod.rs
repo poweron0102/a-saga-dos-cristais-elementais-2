@@ -86,6 +86,7 @@ impl Plugin for PrologueView {
                         .chain(),
                     boss::stand,
                     camera::follow,
+                    actors::recede,
                     climate,
                     vista::unroll,
                     scenery_plots,
@@ -265,6 +266,14 @@ impl Stage {
                 .collect();
             line(name, &all);
         }
+    }
+
+    /// Com a câmera virada num mirante, só aparece o que está em cima dele: o terreno em
+    /// volta não está pintado, e um boneco ali ficaria solto no ar. Em blocos da tela.
+    pub fn hides(&self, g: &Game, at: Vec2) -> bool {
+        self.swing > ALOFT
+            && g.vista
+                .is_some_and(|v| at.distance((v.posts[0] + v.posts[1]) / 2. * SCALE) > 9.)
     }
 
     pub fn game(&self) -> MutexGuard<'_, Game> {
@@ -783,6 +792,10 @@ fn climate(
     }
 }
 
+/// De que ponto do giro em diante o mirante esconde o resto do mapa. No meio da volta a
+/// câmera anda mais depressa, e a troca passa sem se notar.
+const ALOFT: f32 = 0.5;
+
 /// Pinta o cenário onde a câmera está, e o que mudou nele durante a luta.
 fn scenery_plots(
     mut p: Painter,
@@ -798,9 +811,9 @@ fn scenery_plots(
     let view = lens.compute_frustum(&GlobalTransform::from(*place));
     let sight = g.vista.map(|v| ground::Sight {
         at: (v.posts[0] + v.posts[1]) / 2. * SCALE,
-        // Do mirante do fim se vê também o lago de lava, até a arena.
-        reach: if v.last { 72. } else { 40. },
-        tight: stage.swing > 0.,
+        // Só o próprio mirante: o resto do mapa fica embaixo dele e tiraria a vista.
+        reach: 15.,
+        tight: stage.swing > ALOFT,
     });
     #[cfg(feature = "lab")]
     let began = std::time::Instant::now();
