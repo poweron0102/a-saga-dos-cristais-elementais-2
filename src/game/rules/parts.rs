@@ -1,5 +1,6 @@
 //! Peças das máquinas do Rudeus: encaixe por face, espelho e leitura do projeto.
 //! Porte de `prototipos/arsenal/src/maquina.js`, com os bancos do prólogo.
+use crate::game::lang::t;
 use serde::{Deserialize, Serialize};
 
 /// Casa da peça: x para a direita, y para cima, z = -1 é a frente.
@@ -80,18 +81,25 @@ pub enum Family {
 }
 
 impl Family {
-    pub const SHOWN: [(Self, &'static str); 5] = [
-        (Self::Body, "Estrutura"),
-        (Self::Motion, "Movimento"),
-        (Self::Near, "De perto"),
-        (Self::Far, "De longe"),
-        (Self::Trick, "Truques"),
-    ];
+    /// As que a estante mostra, na ordem dela.
+    pub const SHOWN: [Self; 5] = [Self::Body, Self::Motion, Self::Near, Self::Far, Self::Trick];
+
+    pub fn name(self) -> &'static str {
+        t!(match self {
+            // Toda máquina nasce com a Fornalha, e ela não vai para a estante.
+            Self::Core => "peca.fornalha",
+            Self::Body => "familia.estrutura",
+            Self::Motion => "familia.movimento",
+            Self::Near => "familia.perto",
+            Self::Far => "familia.longe",
+            Self::Trick => "familia.truques",
+        })
+    }
 }
 
 pub struct Sheet {
+    /// O nome do modelo e, na tabela de textos, da peça.
     pub id: &'static str,
-    pub name: &'static str,
     pub family: Family,
     pub charge: u32,
     pub hp: f32,
@@ -100,7 +108,6 @@ pub struct Sheet {
     pub mouth: bool,
     /// Em cima de outra peça, aponta para este lado em vez de para o céu.
     pub lying: Option<u8>,
-    pub about: &'static str,
 }
 
 impl Part {
@@ -134,254 +141,49 @@ impl Part {
 
     pub fn sheet(self) -> &'static Sheet {
         macro_rules! sheet {
-            ($id:literal, $name:literal, $family:ident, $charge:literal, $hp:literal, $mass:literal, $mouth:literal, $lying:expr, $about:literal) => {{
+            ($id:literal, $family:ident, $charge:literal, $hp:literal, $mass:literal, $mouth:literal, $lying:expr) => {{
                 static S: Sheet = Sheet {
                     id: $id,
-                    name: $name,
                     family: Family::$family,
                     charge: $charge,
                     hp: $hp,
                     mass: $mass,
                     mouth: $mouth,
                     lying: $lying,
-                    about: $about,
                 };
                 &S
             }};
         }
         match self {
-            Self::Furnace => sheet!(
-                "fornalha",
-                "Fornalha",
-                Core,
-                0,
-                110.,
-                2.2,
-                false,
-                None,
-                "O coração a vapor. Tudo que se prende nela funciona. Se cair, a máquina explode."
-            ),
-            Self::Block => sheet!(
-                "bloco",
-                "Bloco",
-                Body,
-                1,
-                60.,
-                0.7,
-                false,
-                None,
-                "Dá forma e protege. Também atropela."
-            ),
-            Self::Plate => sheet!(
-                "placa",
-                "Blindagem",
-                Body,
-                2,
-                190.,
-                1.2,
-                true,
-                None,
-                "Aguenta muito, para tiro e varre inimigos pela frente."
-            ),
-            Self::Head => sheet!(
-                "cabeca",
-                "Cabeça",
-                Body,
-                3,
-                80.,
-                0.8,
-                false,
-                None,
-                "Olha sempre para o inimigo. O que estiver preso nela mira junto."
-            ),
-            Self::Rotor => sheet!(
-                "rotor",
-                "Rotor",
-                Body,
-                3,
-                80.,
-                0.8,
-                false,
-                None,
-                "Gira sem parar. O que estiver preso nele vira hélice."
-            ),
-            Self::Wheel => sheet!(
-                "roda",
-                "Roda",
-                Motion,
-                1,
-                60.,
-                0.5,
-                false,
-                None,
-                "Com rodas a máquina caça sozinha, ou você sobe e dirige."
-            ),
-            Self::Rocket => sheet!(
-                "rojao",
-                "Rojão",
-                Motion,
-                3,
-                50.,
-                0.6,
-                true,
-                Some(2),
-                "Arranque violento para o lado oposto da chama. Voa por cima de buraco."
-            ),
-            Self::Fan => sheet!(
-                "ventilador",
-                "Ventilador",
-                Motion,
-                3,
-                55.,
-                0.7,
-                true,
-                Some(0),
-                "Sopra inimigos para longe e espalha o fogo deles. Devolve pedrada."
-            ),
-            Self::Saw => sheet!(
-                "serra",
-                "Serra",
-                Near,
-                3,
-                80.,
-                0.8,
-                true,
-                Some(0),
-                "Corta sem parar tudo que encosta. Fatia de verdade."
-            ),
-            Self::Spikes => sheet!(
-                "espinhos",
-                "Espinhos",
-                Near,
-                2,
-                100.,
-                0.7,
-                true,
-                None,
-                "Quanto mais rápida a batida, maior o estrago."
-            ),
-            Self::Fist => sheet!(
-                "punho",
-                "Punho",
-                Near,
-                3,
-                80.,
-                1.0,
-                true,
-                Some(0),
-                "Soca quem chega perto e manda para longe. Quebra parede rachada."
-            ),
-            Self::Spring => sheet!(
-                "mola",
-                "Mola",
-                Near,
-                2,
-                60.,
-                0.5,
-                true,
-                None,
-                "Arremessa quem encosta, inimigo ou herói, para o alto e para a frente dela."
-            ),
-            Self::Repeater => sheet!(
-                "repetidora",
-                "Repetidora",
-                Far,
-                4,
-                55.,
-                0.8,
-                true,
-                Some(0),
-                "Virotes rápidos em linha reta."
-            ),
-            Self::Cannon => sheet!(
-                "canhao",
-                "Canhão",
-                Far,
-                5,
-                65.,
-                1.4,
-                true,
-                Some(0),
-                "Bala explosiva em arco. Passa por cima de muro e dá coice."
-            ),
-            Self::Emitter => sheet!(
-                "emissor",
-                "Lança-chamas",
-                Far,
-                4,
-                60.,
-                0.8,
-                true,
-                Some(0),
-                "Cospe fogo da fornalha. Com magia da Mine, cospe o elemento dela."
-            ),
-            Self::Coil => sheet!(
-                "bobina",
-                "Bobina",
-                Far,
-                4,
-                50.,
-                0.8,
-                false,
-                None,
-                "Raio que salta entre inimigos. Molhados conduzem longe."
-            ),
-            Self::Magnet => sheet!(
-                "ima",
-                "Ímã",
-                Trick,
-                4,
-                60.,
-                1.0,
-                false,
-                None,
-                "Puxa autômatos para perto. Ponha algo cruel ao lado."
-            ),
-            Self::Reliquary => sheet!(
-                "relicario",
-                "Relicário",
-                Trick,
-                4,
-                80.,
-                0.8,
-                false,
-                None,
-                "Engole a magia da Mine e a repete. A arma encostada nele passa a dispará-la."
-            ),
-            Self::Barrel => sheet!(
-                "barril",
-                "Barril",
-                Trick,
-                2,
-                25.,
-                0.7,
-                false,
-                None,
-                "Explode numa batida forte, com fogo ou quando quebra."
-            ),
-            Self::Driver => sheet!(
-                "piloto",
-                "Banco piloto",
-                Motion,
-                1,
-                70.,
-                0.4,
-                false,
-                None,
-                "Rudeus senta aqui e dirige. Vai em cima de outra peça."
-            ),
-            Self::Rider => sheet!(
-                "carona",
-                "Banco carona",
-                Motion,
-                1,
-                70.,
-                0.4,
-                false,
-                None,
-                "Mine vai junto e lança magia daqui. Vai em cima de outra peça."
-            ),
+            Self::Furnace => sheet!("fornalha", Core, 0, 110., 2.2, false, None),
+            Self::Block => sheet!("bloco", Body, 1, 60., 0.7, false, None),
+            Self::Plate => sheet!("placa", Body, 2, 190., 1.2, true, None),
+            Self::Head => sheet!("cabeca", Body, 3, 80., 0.8, false, None),
+            Self::Rotor => sheet!("rotor", Body, 3, 80., 0.8, false, None),
+            Self::Wheel => sheet!("roda", Motion, 1, 60., 0.5, false, None),
+            Self::Rocket => sheet!("rojao", Motion, 3, 50., 0.6, true, Some(2)),
+            Self::Fan => sheet!("ventilador", Motion, 3, 55., 0.7, true, Some(0)),
+            Self::Saw => sheet!("serra", Near, 3, 80., 0.8, true, Some(0)),
+            Self::Spikes => sheet!("espinhos", Near, 2, 100., 0.7, true, None),
+            Self::Fist => sheet!("punho", Near, 3, 80., 1.0, true, Some(0)),
+            Self::Spring => sheet!("mola", Near, 2, 60., 0.5, true, None),
+            Self::Repeater => sheet!("repetidora", Far, 4, 55., 0.8, true, Some(0)),
+            Self::Cannon => sheet!("canhao", Far, 5, 65., 1.4, true, Some(0)),
+            Self::Emitter => sheet!("emissor", Far, 4, 60., 0.8, true, Some(0)),
+            Self::Coil => sheet!("bobina", Far, 4, 50., 0.8, false, None),
+            Self::Magnet => sheet!("ima", Trick, 4, 60., 1.0, false, None),
+            Self::Reliquary => sheet!("relicario", Trick, 4, 80., 0.8, false, None),
+            Self::Barrel => sheet!("barril", Trick, 2, 25., 0.7, false, None),
+            Self::Driver => sheet!("piloto", Motion, 1, 70., 0.4, false, None),
+            Self::Rider => sheet!("carona", Motion, 1, 70., 0.4, false, None),
         }
+    }
+
+    pub fn name(self) -> &'static str {
+        t!(&format!("peca.{}", self.sheet().id))
+    }
+    pub fn about(self) -> &'static str {
+        t!(&format!("peca.{}.sobre", self.sheet().id))
     }
 
     pub fn seat(self) -> bool {
@@ -403,21 +205,10 @@ impl Part {
     /// O que a peça faz com a magia de um Relicário encostado nela.
     pub fn relays(self) -> Option<&'static str> {
         use Part::*;
-        Some(match self {
-            Cannon => "a bala abre a magia onde cair",
-            Fist => "o soco solta a magia",
-            Saw => "o corte solta a magia",
-            Spikes => "a batida solta a magia",
-            Spring => "o arremesso solta a magia",
-            Repeater => "um virote em cada seis leva a magia",
-            Emitter => "a magia sai na ponta do jato",
-            Coil => "a magia sai onde o raio termina",
-            Fan => "sopra a magia para longe",
-            Rocket => "solta a magia ao acender",
-            Plate => "a pancada recebida solta a magia",
-            Barrel => "a explosão solta a magia em dobro",
-            _ => return None,
-        })
+        let near = matches!(self, Fist | Saw | Spikes | Spring | Plate | Barrel);
+        let far = matches!(self, Cannon | Repeater | Emitter | Coil);
+        let does = near || far || matches!(self, Fan | Rocket);
+        does.then(|| t!(&format!("peca.{}.magia", self.sheet().id)))
     }
 }
 
@@ -561,43 +352,43 @@ impl Plan {
     pub fn refuse(&self, on: Key, d: u8, part: Part, limits: Limits) -> Option<String> {
         let (k, sheet) = (beside(on, d), part.sheet());
         if part.seat() && d != UP {
-            return Some("O banco vai em cima de uma peça.".into());
+            return Some(t!("recusa.banco_em_cima").into());
         }
         if self
             .get(beside(k, DOWN))
             .is_some_and(|below| below.part.seat())
         {
-            return Some("Aí em cima já senta alguém.".into());
+            return Some(t!("recusa.ja_senta").into());
         }
         if part.seat() && self.count(part) > 0 {
-            return Some("Um banco desses por máquina.".into());
+            return Some(t!("recusa.um_banco").into());
         }
         if !self.has(on) {
-            return Some("Encaixe em uma peça da máquina.".into());
+            return Some(t!("recusa.solta").into());
         }
         if !inside(k) {
-            return Some("Passou do tamanho máximo.".into());
+            return Some(t!("recusa.tamanho").into());
         }
         if self.has(k) {
-            return Some("Já tem uma peça aqui.".into());
+            return Some(t!("recusa.ocupada").into());
         }
         if part == Part::Wheel && (k[1] > 0 || d == UP) {
-            return Some("Roda vai rente ao chão, do lado de uma peça de baixo.".into());
+            return Some(t!("recusa.roda").into());
         }
         for x in 0..5 {
             if let Some(b) = self.get(beside(k, opposite(x)))
                 && b.part.sheet().mouth
                 && b.dir == x
             {
-                return Some(format!("Taparia a frente de {}.", b.part.sheet().name));
+                return Some(t!("recusa.tapa", peca = b.part.name()));
             }
         }
         let total = self.charge() + sheet.charge;
         if total > limits.project {
-            return Some(format!("Passou da Carga: {total} de {}.", limits.project));
+            return Some(t!("recusa.carga", total = total, limite = limits.project));
         }
         if self.directions(k, d, part).is_empty() {
-            return Some("Não sobra lado livre para apontar.".into());
+            return Some(t!("recusa.sem_lado").into());
         }
         None
     }
@@ -793,23 +584,20 @@ impl Plan {
 
     pub fn name(&self) -> String {
         if let Some((name, _)) = MODELS.iter().find(|(_, p)| p().same(self)) {
-            return (*name).into();
+            return t!(name).into();
         }
         use Part::*;
+        let [car, tower, top, engine] = BASES;
         let base = if self.wheels() > 0 {
-            "Carro"
+            car
         } else if self.count(Head) > 0 {
-            "Torre"
+            tower
         } else if self.count(Rotor) > 0 {
-            "Pião"
+            top
         } else {
-            "Engenho"
+            engine
         };
-        let rune = match (self.count(Reliquary) > 0, base) {
-            (false, _) => "",
-            (_, "Torre") => " rúnica",
-            _ => " rúnico",
-        };
+        let runic = self.count(Reliquary) > 0;
         let guns = [
             Cannon, Emitter, Coil, Repeater, Saw, Fist, Spring, Spikes, Fan, Barrel, Magnet,
         ];
@@ -824,11 +612,14 @@ impl Plan {
             },
         );
         match best {
-            Some((g, _)) => format!("{base} de {}{rune}", g.sheet().name),
-            None if !rune.is_empty() => format!("{base}{rune}"),
-            None if !self.ready() => "Vazio".into(),
-            None if self.wheels() > 0 => "Carroça".into(),
-            None => "Barricada".into(),
+            Some((g, _)) => {
+                let tail = if runic { "arma_runica" } else { "arma" };
+                t!(&format!("maquina.{base}.{tail}"), arma = g.name())
+            }
+            None if runic => t!(&format!("maquina.{base}.runica")).into(),
+            None if !self.ready() => t!("maquina.vazia").into(),
+            None if self.wheels() > 0 => t!("maquina.carroca").into(),
+            None => t!("maquina.barricada").into(),
         }
     }
 
@@ -836,20 +627,16 @@ impl Plan {
     pub fn advice(&self) -> Option<String> {
         for (k, p) in &self.0 {
             if p.part.turns() && !self.0.iter().any(|(_, q)| q.on == Some(*k)) {
-                return Some(format!(
-                    "{} sem nada preso. Encaixe uma arma nela.",
-                    p.part.sheet().name
-                ));
+                return Some(t!("conselho.nada_preso", peca = p.part.name()));
             }
         }
         if self.0.len() == 1 {
-            return Some("Encaixe a primeira peça em uma face da Fornalha.".into());
+            return Some(t!("conselho.primeira").into());
         }
         if self.count(Part::Wheel) > self.wheels() {
-            return Some("Roda atravessada não puxa a máquina. Vire a roda.".into());
+            return Some(t!("conselho.vire_a_roda").into());
         }
-        (self.wheels() == 1)
-            .then(|| "Uma roda só arrasta de lado. Ponha pelo menos duas.".to_owned())
+        (self.wheels() == 1).then(|| t!("conselho.uma_roda").to_owned())
     }
 }
 
@@ -857,13 +644,17 @@ pub fn speed_of(mass: f32, wheels: u32) -> f32 {
     (2.6 + wheels.min(8) as f32 * 6.5 / mass).clamp(2.4, 7.)
 }
 
+/// De que jeito a máquina anda, na tabela de textos: carro, torre, pião e engenho.
+pub const BASES: [&str; 4] = ["carro", "torre", "piao", "engenho"];
+
+/// O nome, na tabela de textos, e como se monta.
 type Model = (&'static str, fn() -> Plan);
 
 /// Projetos com nome próprio: os que o prólogo entrega.
 pub const MODELS: [Model; 3] = [
-    ("Carrinho", cart),
-    ("Carro de Serra", saw_cart),
-    ("Carro da dupla", duo_cart),
+    ("maquina.carrinho", cart),
+    ("maquina.carro_de_serra", saw_cart),
+    ("maquina.carro_da_dupla", duo_cart),
 ];
 
 pub fn cart() -> Plan {

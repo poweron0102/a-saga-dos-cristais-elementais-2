@@ -888,7 +888,8 @@ mod tests {
         for who in [RUDEUS, MINE] {
             let (mut g, mut h) = (game(false), Hand::new(who));
             g.who = who;
-            g.say("teste", &["R neutra: Uma frase comprida de propósito."]);
+            // Uma fala só, e comprida.
+            g.say("beco-1");
             g.tick();
             let o = h.tap(&mut g, B::DPadDown);
             assert_eq!((o.ask, o.hold), ([false; 4], None));
@@ -899,7 +900,7 @@ mod tests {
         }
         // A dois, qualquer um dos dois passa a fala, e ninguém pede nada.
         let (mut g, mut h) = (game(true), Hand::new(MINE));
-        g.say("teste", &["R neutra: Oi."]);
+        g.say("derrete");
         g.tick();
         h.tap(&mut g, B::DPadDown);
         h.tap(&mut g, B::DPadDown);

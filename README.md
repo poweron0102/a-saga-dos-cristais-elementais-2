@@ -134,9 +134,13 @@ Tab abre a tela fora de combate. No solo, cada lado ocupa a tela inteira e G tro
 
 ## Desempenho e opções
 
-Na primeira execução o jogo mede a máquina e escolhe um dos cinco níveis: Mínimo, Baixo, Médio, Alto ou Ultra. No celular ele já começa no Baixo. Tudo pode ser ajustado em **Opções**, no menu ou na pausa: resolução do 3D (a interface continua nítida), sombras, antisserrilhado, brilho, partículas, luzes de magia, sincronia vertical, limite de quadros, tela cheia, contador de quadros, tremor, clarões e volumes.
+Na primeira execução o jogo mede a máquina e escolhe um dos cinco níveis: Mínimo, Baixo, Médio, Alto ou Ultra. No celular ele já começa no Baixo. Tudo pode ser ajustado em **Opções**, no menu ou na pausa: idioma, resolução do 3D (a interface continua nítida), sombras, antisserrilhado, brilho, partículas, luzes de magia, sincronia vertical, limite de quadros, tela cheia, contador de quadros, tremor, clarões e volumes.
 
 Com o **Ajuste automático** ligado, a resolução do 3D baixa por conta própria quando o ritmo cai, por exemplo quando o notebook esquenta. Se ainda travar, reduza as **Sombras** e ponha a energia do sistema em modo de desempenho.
+
+## Idiomas
+
+O jogo está em português e inglês, do menu até o fim do prólogo. A vila e os setores, que ainda vão ser refeitos, continuam só em português. A primeira vez abre na língua do aparelho, e depois vale a que estiver em **Opções**.
 
 ## Arquivos salvos
 
@@ -159,6 +163,17 @@ cargo build --release
 - **Mapa gigante.** `CRISTAIS_BENCH=5 cargo run --release` abre o jogo num campo aberto com o prólogo inteiro repetido cinco vezes, sem mexer no save. No laboratório, `prologo bench 5` abre o mesmo mapa e `filma passeio 20` leva a dupla por ele a 20 blocos por segundo, para o `bench` medir o cenário entrando e saindo da memória. O mapa está em [src/game/prologue/bench.rs](src/game/prologue/bench.rs).
 - **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
 - **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
+
+### Textos e idiomas
+
+Até o fim do prólogo, nenhum texto fica no código. Cada língua é uma tabela em [assets/idiomas](assets/idiomas), com duas partes: `textos`, que são os menus, a HUD, as peças e as magias, e `falas`, que são as conversas do roteiro.
+
+- **Mudar um texto.** Edite a frase em cada tabela. Não precisa mexer em Rust.
+- **Texto novo.** Ponha a chave em todas as tabelas e peça com `t!("menu.sair")`. Se a frase tem um lugar a preencher, `t!("quem.controle", n = 2)` preenche o `{n}`.
+- **Conversa nova.** Ponha as falas na tabela e chame pelo nome no [roteiro](src/game/prologue/script.rs): `cx.say("chegada")`. Cada fala diz quem fala, o rosto e o gesto: `R grito/apontar: ...`.
+- **Língua nova.** Copie `pt.ron` com outro nome, traduza, e acrescente a linha dela em `FILES`, no começo de [src/game/lang.rs](src/game/lang.rs). Ela já aparece nas Opções. As fontes cobrem o alfabeto latino; outra escrita pede outra fonte.
+- **Conferir.** `cargo test --features dev,lab lang` lista o que falta traduzir, o que sobra, chave repetida e fala com rosto ou gesto que não existe. Enquanto uma tabela está incompleta, o que falta sai em português.
+- **Ver na tela.** No laboratório, `idioma en` troca a língua na hora.
 
 ### Versão web
 

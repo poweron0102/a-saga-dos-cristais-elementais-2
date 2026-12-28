@@ -5,7 +5,10 @@
 //! As áreas vão do sul para o norte, sempre com `z` menor. Um caminho liga a saída de
 //! uma à entrada da outra, e no meio dele a luz e o chão mudam aos poucos.
 use super::sculpt::*;
-use crate::game::rules::land::{self, CELL, Land, Tile};
+use crate::game::{
+    lang::t,
+    rules::land::{self, CELL, Land, Tile},
+};
 use bevy::prelude::*;
 use std::sync::OnceLock;
 
@@ -91,9 +94,10 @@ pub const COUNT: usize = 8;
 pub const BENCH_ROOM: usize = 99;
 
 pub struct Area {
+    /// O nome dela na tabela de textos.
     pub name: &'static str,
-    /// Linha pequena em cima do título.
-    pub over: &'static str,
+    /// Linha pequena em cima do título, também na tabela.
+    pub over: Option<&'static str>,
     pub theme: Theme,
     /// Altura do enquadramento, em blocos.
     pub zoom: f32,
@@ -143,7 +147,7 @@ const fn area(
 ) -> Area {
     Area {
         name,
-        over: if n == 0 { "Prólogo" } else { "" },
+        over: if n == 0 { Some("prologo.nome") } else { None },
         theme,
         zoom: match n {
             SCRAPYARD | CHASE => 17.,
@@ -164,7 +168,7 @@ const TUNNEL: f32 = 17.;
 pub static AREAS: [Area; COUNT] = [
     area(
         GATE,
-        "Portão da Forja",
+        "area.portao",
         Theme::Cold,
         0.,
         Vec2::new(17., 1.),
@@ -172,7 +176,7 @@ pub static AREAS: [Area; COUNT] = [
     ),
     area(
         QUARRY,
-        "A pedreira",
+        "area.pedreira",
         Theme::Earth,
         4.5,
         Vec2::new(36., 2.),
@@ -180,7 +184,7 @@ pub static AREAS: [Area; COUNT] = [
     ),
     area(
         SCRAPYARD,
-        "O ferro-velho",
+        "area.ferro_velho",
         Theme::Rust,
         8.,
         Vec2::new(17., 1.),
@@ -188,7 +192,7 @@ pub static AREAS: [Area; COUNT] = [
     ),
     area(
         GALE,
-        "O passo dos ventos",
+        "area.ventos",
         Theme::Gale,
         12.,
         Vec2::new(12., 2.),
@@ -196,7 +200,7 @@ pub static AREAS: [Area; COUNT] = [
     ),
     area(
         CANAL,
-        "O canal",
+        "area.canal",
         Theme::Canal,
         8.,
         Vec2::new(18., 1.),
@@ -204,7 +208,7 @@ pub static AREAS: [Area; COUNT] = [
     ),
     area(
         GARAGE,
-        "A garagem",
+        "area.garagem",
         Theme::Rust,
         TUNNEL - 3.,
         Vec2::new(18., -2.6),
@@ -212,7 +216,7 @@ pub static AREAS: [Area; COUNT] = [
     ),
     area(
         CHASE,
-        "Corre",
+        "area.fuga",
         Theme::Ember,
         TUNNEL,
         Vec2::new(10., 1.),
@@ -220,7 +224,7 @@ pub static AREAS: [Area; COUNT] = [
     ),
     area(
         HEART,
-        "Coração da Forja",
+        "area.coracao",
         Theme::Ember,
         TUNNEL + plans::CLIMB,
         Vec2::new(21., 1.),
@@ -229,7 +233,7 @@ pub static AREAS: [Area; COUNT] = [
 ];
 
 pub fn name(n: usize) -> &'static str {
-    AREAS.get(n).map_or("Mapa gigante", |a| a.name)
+    AREAS.get(n).map_or("Mapa gigante", |a| t!(a.name))
 }
 
 /// Ponto da área `n`, em blocos na conta dela, na medida das regras.

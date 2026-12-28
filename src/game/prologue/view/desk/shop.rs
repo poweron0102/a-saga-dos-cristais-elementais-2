@@ -89,25 +89,29 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> 
     for key in press(sign.gear, "X", Knob::Rt) {
         cap(ui, e, key, 21.);
     }
-    let text = if on { "Espelho ligado" } else { "Sem espelho" };
+    let text = t!(if on {
+        "oficina.espelho_ligado"
+    } else {
+        "oficina.sem_espelho"
+    });
     word(ui, e, text, 13.5, if on { CREAM } else { MUTED }, false);
     edges
 }
 
 /// O que a peça faz numa briga, em duas palavras.
 pub fn trait_of(part: Part) -> &'static str {
-    match part {
-        Part::Driver => "o Rudeus dirige",
-        Part::Rider => "a Mine lança dali",
-        Part::Reliquary => "guarda a magia",
-        _ if part.melee() => "ao encostar",
-        _ if part.shoots() => "atira em frente",
+    t!(match part {
+        Part::Driver => "traco.dirige",
+        Part::Rider => "traco.lanca",
+        Part::Reliquary => "traco.guarda",
+        _ if part.melee() => "traco.encosta",
+        _ if part.shoots() => "traco.atira",
         _ => match part.sheet().family {
-            Family::Motion => "leva a briga",
-            Family::Body => "segura a pancada",
-            _ => "",
+            Family::Motion => "traco.leva",
+            Family::Body => "traco.segura",
+            _ => return "",
         },
-    }
+    })
 }
 
 /// O que cada magia da Mine faz com a máquina.
@@ -118,41 +122,36 @@ fn combos(plan: &Plan) -> Vec<(Pic, &'static str)> {
     let mut out = vec![];
     if vault {
         let pic = Pic::Shot(Shot::Part(Part::Reliquary));
-        out.push((pic, "O Relicário guarda a magia que acertar nele"));
+        out.push((pic, t!("combo.relicario")));
     }
     let form = |f| pics::rune(Rune::Form(f));
     if has(&[Part::Saw]) && !vault {
-        out.push((form(F::Dart), "O Dardo carrega a arma que acertar"));
+        out.push((form(F::Dart), t!("combo.dardo")));
     }
-    out.push((form(F::Wave), "A Onda ecoa em volta da máquina"));
+    out.push((form(F::Wave), t!("combo.onda")));
     if has(&[Part::Saw, Part::Spikes, Part::Fist, Part::Cannon]) {
-        let text = "Inimigo congelado se estilhaça: dano triplo";
+        let text = t!("combo.gelo");
         out.push((pics::effect(E::Ice), text));
     }
     if has(&[Part::Barrel, Part::Cannon]) {
-        out.push((pics::effect(E::Blast), "Explosão bem maior"));
+        out.push((pics::effect(E::Blast), t!("combo.explosao")));
     }
     if has(&[Part::Saw]) {
-        out.push((pics::effect(E::Roots), "Quem está preso não sai da frente"));
+        out.push((pics::effect(E::Roots), t!("combo.raizes")));
     }
     if has(&[Part::Wheel]) {
-        let text = "Empurrão: a máquina dispara para a frente";
+        let text = t!("combo.ar");
         out.push((pics::effect(E::Air), text));
     }
-    out.push((
-        pics::effect(E::Fire),
-        "Fornalha em brasa: tudo mais rápido por 6 s",
-    ));
-    out.push((
-        pics::effect(E::Earth),
-        "Conserta e deixa a lataria dura por 10 s",
-    ));
+    out.push((pics::effect(E::Fire), t!("combo.fogo")));
+    out.push((pics::effect(E::Earth), t!("combo.terra")));
     out.truncate(4);
     out
 }
 
 fn number(v: f32) -> String {
-    format!("{v:.1}").replace(".0", "").replace('.', ",")
+    let text = format!("{v:.1}").replace(".0", "");
+    text.replace('.', t!("numero.decimal"))
 }
 
 /// A Carga e a vida da máquina.
@@ -161,19 +160,19 @@ pub fn meters(g: &Game, slot: usize) -> [Meter; 2] {
     let limit = g.world.limits.project;
     let (charge, hp) = (plan.charge(), plan.hp());
     let speed = if plan.wheels() > 0 {
-        format!("{} casas/s", number(plan.speed()))
+        t!("oficina.velocidade", n = number(plan.speed()))
     } else {
-        "fica parada".into()
+        t!("oficina.parada").into()
     };
     [
         Meter {
-            value: format!("{charge} de Carga"),
-            end: format!("limite {limit}"),
+            value: t!("oficina.carga", n = charge),
+            end: t!("oficina.limite", n = limit),
             part: charge as f32 / limit as f32,
             tone: GOLD,
         },
         Meter {
-            value: format!("{} de vida", hp.round()),
+            value: t!("oficina.vida", n = hp.round()),
             end: speed,
             part: hp / 1000.,
             tone: 0x7ddc6a,
@@ -190,7 +189,7 @@ pub fn crew(plan: &Plan) -> Vec<(Part, String)> {
         }
     }
     parts.sort_by_key(|p| std::cmp::Reverse((p.melee() || p.shoots(), p.sheet().charge)));
-    let name = |part: Part| match (plan.count(part), part.sheet().name) {
+    let name = |part: Part| match (plan.count(part), part.name()) {
         (1, name) => name.to_owned(),
         (n, name) => format!("{n}× {name}"),
     };
@@ -198,7 +197,7 @@ pub fn crew(plan: &Plan) -> Vec<(Part, String)> {
 }
 
 /// Quando ainda não há nada além da Fornalha.
-pub const BARE: &str = "Só a Fornalha por enquanto. Escolha uma peça na esquerda.";
+pub const BARE: &str = "oficina.so_fornalha";
 
 pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize) {
     let plan = &g.kit.plans[slot];
@@ -214,11 +213,11 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         ui.label(parent, x + 42., y + 18., trait_of(*part), 12.5, MUTED);
     }
     if parts.is_empty() {
-        prose(ui, parent, (14., 296., 360.), BARE, 13.5, MUTED);
+        prose(ui, parent, (14., 296., 360.), t!(BARE), 13.5, MUTED);
         return;
     }
     ui.panel(parent, rect(14., 424., 362., 1.), LINE, 1.);
-    title(ui, parent, 14., 430., "Com a magia da Mine");
+    title(ui, parent, 14., 430., t!("combo.titulo"));
     for (i, (pic, text)) in combos(plan).into_iter().take(3).enumerate() {
         let y = 451. + i as f32 * 26.;
         studio.pic(ui, parent, rect(14., y, 20., 20.), pic);
@@ -231,11 +230,11 @@ pub fn facts(g: &Game, part: Part) -> Vec<(&'static str, String)> {
     let sheet = part.sheet();
     let left = g.kit.left(Good::Part(part));
     let mut all = vec![
-        ("s_carga", format!("{} de Carga", sheet.charge)),
-        ("s_vida", format!("{} de vida", sheet.hp.round())),
+        ("s_carga", t!("oficina.carga", n = sheet.charge)),
+        ("s_vida", t!("oficina.vida", n = sheet.hp.round())),
     ];
     if part != Part::Furnace {
-        all.push(("i_mochila", format!("{left} sobrando")));
+        all.push(("i_mochila", t!("oficina.sobrando", n = left)));
     }
     all
 }
@@ -264,10 +263,9 @@ pub fn card(
         ui.cmd.entity(e).insert(font);
         return;
     };
-    let sheet = part.sheet();
     let pic = Pic::Shot(Shot::Part(part));
     studio.pic(ui, parent, rect(12., 14., 124., 124.), pic);
-    let e = ui.label(parent, 146., 18., sheet.name, 22., CREAM);
+    let e = ui.label(parent, 146., 18., part.name(), 22., CREAM);
     let font = ui.font(40.).with_font_size(22.);
     ui.cmd.entity(e).insert(font);
     for (i, (file, text)) in facts(g, part).into_iter().enumerate() {
@@ -275,5 +273,5 @@ pub fn card(
         studio.pic(ui, parent, rect(146., y, 23., 23.), Pic::File(file));
         ui.label(parent, 176., y + 1., text, 14.5, CREAM);
     }
-    prose(ui, parent, (16., 146., 358.), sheet.about, 14., MUTED);
+    prose(ui, parent, (16., 146., 358.), part.about(), 14., MUTED);
 }

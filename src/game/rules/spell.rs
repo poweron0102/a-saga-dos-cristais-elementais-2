@@ -1,5 +1,6 @@
 //! O círculo de magia da Mine: casas de seis lados e uma regra só, **o que
 //! encosta, liga**. Porte de `prototipos/magia/src/magia.js`.
+use crate::game::lang::t;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -52,6 +53,10 @@ pub enum Trigger {
     Pulse,
 }
 
+impl Trigger {
+    pub const ALL: [Self; 3] = [Self::Touch, Self::End, Self::Pulse];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Glyph {
     Enlarge,
@@ -62,6 +67,19 @@ pub enum Glyph {
     Echo,
     Trail,
     Guide,
+}
+
+impl Glyph {
+    pub const ALL: [Self; 8] = [
+        Self::Enlarge,
+        Self::Split,
+        Self::Ricochet,
+        Self::Pierce,
+        Self::Swift,
+        Self::Echo,
+        Self::Trail,
+        Self::Guide,
+    ];
 }
 
 /// Uma peça do círculo.
@@ -115,7 +133,7 @@ impl Rune {
         Self::Glyph(Glyph::Guide),
     ];
 
-    /// Nome curto, o mesmo dos protótipos e dos arquivos de imagem.
+    /// Nome curto, o mesmo dos protótipos, dos arquivos de imagem e da tabela de textos.
     pub fn id(self) -> &'static str {
         match self {
             Self::Gem(g) => g.effect().id(),
@@ -138,22 +156,19 @@ impl Rune {
         Self::ALL.into_iter().find(|r| r.id() == id)
     }
 
+    /// Onde ela está na tabela de textos.
+    fn key(self) -> String {
+        let topic = match self {
+            Self::Gem(_) => "efeito",
+            Self::Form(_) => "forma",
+            Self::Trigger(_) => "gatilho",
+            Self::Glyph(_) => "glifo",
+        };
+        format!("{topic}.{}", self.id())
+    }
+
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Gem(g) => g.effect().name(),
-            Self::Form(f) => f.name(),
-            Self::Trigger(Trigger::Touch) => "Ao tocar",
-            Self::Trigger(Trigger::End) => "Ao acabar",
-            Self::Trigger(Trigger::Pulse) => "Em pulsos",
-            Self::Glyph(Glyph::Enlarge) => "Ampliar",
-            Self::Glyph(Glyph::Split) => "Dividir",
-            Self::Glyph(Glyph::Ricochet) => "Ricochete",
-            Self::Glyph(Glyph::Pierce) => "Atravessar",
-            Self::Glyph(Glyph::Swift) => "Acelerar",
-            Self::Glyph(Glyph::Echo) => "Eco",
-            Self::Glyph(Glyph::Trail) => "Rastro",
-            Self::Glyph(Glyph::Guide) => "Guiar",
-        }
+        t!(&self.key())
     }
 
     pub fn mana(self) -> u32 {
@@ -175,31 +190,8 @@ impl Rune {
 
     pub fn about(self) -> &'static str {
         match self {
-            Self::Gem(_) => "Cristal. Alimenta toda forma em que encosta.",
-            Self::Form(Form::Dart) => "Voa reto até bater em algo.",
-            Self::Form(Form::Breath) => "Um cone contínuo à frente, por meio segundo.",
-            Self::Form(Form::Wave) => "Estoura em círculo no lugar onde nasce.",
-            Self::Form(Form::Wall) => {
-                "Uma barreira atravessada na mira. Terra, Gelo e Raízes ficam sólidos."
-            }
-            Self::Form(Form::Seal) => "Fica no chão, na mira, até alguém pisar.",
-            Self::Form(Form::Orbit) => "Três esferas giram em volta de quem a recebeu.",
-            Self::Form(Form::Link) => "Prende a magia no Rudeus. O que vier depois sai dele.",
-            Self::Trigger(Trigger::Touch) => {
-                "Solta a próxima forma no ponto em que a anterior acertar."
-            }
-            Self::Trigger(Trigger::End) => "Solta a próxima forma onde a anterior terminar.",
-            Self::Trigger(Trigger::Pulse) => {
-                "Solta a próxima forma várias vezes, enquanto a anterior durar."
-            }
-            Self::Glyph(Glyph::Enlarge) => "Tudo fica maior.",
-            Self::Glyph(Glyph::Split) => "Uma forma vira três.",
-            Self::Glyph(Glyph::Ricochet) => "Rebate em vez de parar.",
-            Self::Glyph(Glyph::Pierce) => "Passa pelo que acertar.",
-            Self::Glyph(Glyph::Swift) => "Mais rápido, e pulsa no dobro do ritmo.",
-            Self::Glyph(Glyph::Echo) => "Repete logo depois, mais fraco.",
-            Self::Glyph(Glyph::Trail) => "Deixa o elemento no chão por onde passa.",
-            Self::Glyph(Glyph::Guide) => "Faz curva até o alvo mais perto.",
+            Self::Gem(_) => t!("cristal.sobre"),
+            _ => t!(&format!("{}.sobre", self.key())),
         }
     }
 }
@@ -229,15 +221,11 @@ impl Form {
     }
 
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Dart => "Dardo",
-            Self::Breath => "Sopro",
-            Self::Wave => "Onda",
-            Self::Wall => "Muro",
-            Self::Seal => "Selo",
-            Self::Orbit => "Órbita",
-            Self::Link => "Elo",
-        }
+        Rune::Form(self).name()
+    }
+    /// O nome da magia que não tem cristal nenhum.
+    pub fn bare(self) -> &'static str {
+        t!(&format!("forma.{}.arcana", self.id()))
     }
 }
 
@@ -273,19 +261,7 @@ impl Effect {
     }
 
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Arcane => "Arcano",
-            Self::Fire => "Fogo",
-            Self::Water => "Água",
-            Self::Earth => "Terra",
-            Self::Air => "Ar",
-            Self::Steam => "Vapor",
-            Self::Magma => "Magma",
-            Self::Blast => "Explosão",
-            Self::Ice => "Gelo",
-            Self::Roots => "Raízes",
-            Self::Shards => "Estilhaços",
-        }
+        t!(&format!("efeito.{}", self.id()))
     }
 
     pub fn color(self) -> u32 {
@@ -321,19 +297,7 @@ impl Effect {
 
     /// O que faz com um inimigo, numa palavra ou duas.
     pub fn deed(self) -> &'static str {
-        match self {
-            Self::Arcane => "fere pouco",
-            Self::Fire => "queima",
-            Self::Water => "molha e empurra de leve",
-            Self::Earth => "atordoa",
-            Self::Air => "empurra longe",
-            Self::Steam => "cega",
-            Self::Magma => "derrete armaduras",
-            Self::Blast => "arremessa",
-            Self::Ice => "congela",
-            Self::Roots => "prende no lugar",
-            Self::Shards => "perfura e segue",
-        }
+        t!(&format!("efeito.{}.feito", self.id()))
     }
 
     /// Acende o que queima e derrete gelo.
@@ -366,40 +330,17 @@ fn fuse(gems: &[Gem]) -> Effect {
 pub fn glyph_on(glyph: Glyph, form: Form) -> Option<&'static str> {
     use Form::*;
     use Glyph::*;
-    Some(match (glyph, form) {
-        (Enlarge, Dart) => "mais largo, com impacto maior",
-        (Enlarge, Breath) => "cone mais longo e aberto",
-        (Enlarge, Wave) => "alcança bem mais longe",
-        (Enlarge, Wall) => "cinco blocos em vez de três",
-        (Enlarge, Seal) => "armadilha maior",
-        (Enlarge, Orbit) => "gira mais afastada",
-        (Enlarge, Link) => "alcança mais longe",
-        (Split, Dart) => "três em leque",
-        (Split, Breath) => "sopra para três lados",
-        (Split, Wave) => "três ondas à frente",
-        (Split, Wall) => "dois muros paralelos",
-        (Split, Seal) => "três selos em fila",
-        (Split, Orbit) => "seis esferas",
-        (Ricochet, Dart) => "rebate duas vezes",
-        (Ricochet, Seal) => "dispara duas vezes",
-        (Pierce, Dart) => "não para no primeiro alvo",
-        (Pierce, Breath) => "passa por paredes",
-        (Pierce, Orbit) => "não se gasta ao acertar",
-        (Swift, Dart) => "bem mais veloz",
-        (Swift, Breath) => "empurra com mais força",
-        (Swift, Seal) => "arma na hora",
-        (Swift, Orbit) => "gira mais rápido",
-        (Swift, Link | Wall) => "pulsa no dobro do ritmo",
-        (Echo, Dart | Breath) => "repete mais fraco",
-        (Echo, Wave) => "repete mais fraca",
-        (Echo, Wall | Seal | Orbit | Link) => "dura o dobro",
-        (Trail, Dart) => "marca o chão no caminho",
-        (Trail, Wave) => "o chão guarda o elemento",
-        (Trail, Orbit) => "marca o chão ao girar",
-        (Trail, Link) => "Rudeus marca o chão ao andar",
-        (Guide, Dart) => "persegue o alvo mais perto",
-        _ => return None,
-    })
+    let works = match glyph {
+        Enlarge => true,
+        Split => form != Link,
+        Ricochet => matches!(form, Dart | Seal),
+        Pierce => matches!(form, Dart | Breath | Orbit),
+        Swift => form != Wave,
+        Echo => true,
+        Trail => matches!(form, Dart | Wave | Orbit | Link),
+        Guide => form == Dart,
+    };
+    works.then(|| t!(&format!("{}.{}", Rune::Glyph(glyph).key(), form.id())))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -417,10 +358,7 @@ impl Glyphs {
         self
     }
     pub fn iter(self) -> impl Iterator<Item = Glyph> {
-        use Glyph::*;
-        [Enlarge, Split, Ricochet, Pierce, Swift, Echo, Trail, Guide]
-            .into_iter()
-            .filter(move |g| self.has(*g))
+        Glyph::ALL.into_iter().filter(move |g| self.has(*g))
     }
 }
 
@@ -455,17 +393,19 @@ pub struct Node {
 
 impl Node {
     pub fn title(&self) -> String {
-        let p = self.form.name();
         if self.effect == Effect::Arcane {
-            let female = matches!(self.form, Form::Wave | Form::Orbit);
-            return format!("{p} {}", if female { "Arcana" } else { "Arcano" });
+            return self.form.bare().into();
         }
-        let level = if self.level > 1 {
-            format!(" {}", "I".repeat(self.level as usize))
-        } else {
-            String::new()
-        };
-        format!("{p} de {}{level}", self.effect.name())
+        let mut title = t!(
+            "magia.nome",
+            forma = self.form.name(),
+            efeito = self.effect.name()
+        );
+        if self.level > 1 {
+            title.push(' ');
+            title.push_str(&"I".repeat(self.level as usize));
+        }
+        title
     }
 
     /// Solta alguma coisa quando `t` acontece?
@@ -525,7 +465,7 @@ impl Spell {
 
     pub fn name(&self) -> String {
         let Some(a) = self.roots.first() else {
-            return "Vazia".into();
+            return t!("grimorio.vazia").into();
         };
         if self.roots.len() > 1 {
             let all: Vec<_> = self.roots.iter().map(|n| n.title()).collect();
@@ -571,13 +511,8 @@ impl Spell {
             kinds.dedup();
             let brawl = kinds.len() > 2;
             if brawl {
-                out.problems.push(note(
-                    key,
-                    format!(
-                        "Três elementos brigam em {}. Deixe no máximo dois encostados.",
-                        form.name()
-                    ),
-                ));
+                out.problems
+                    .push(note(key, t!("circulo.briga", forma = form.name())));
             }
             let level = (gems.len() + 1).saturating_sub(kinds.len()).clamp(1, 3) as u8;
             out.forms.insert(
@@ -651,25 +586,15 @@ impl Spell {
         used.sort();
         used.dedup();
         if circle.is_empty() {
-            out.problems.push(note(
-                FOCUS,
-                "Encoste uma forma na Mine para começar.".into(),
-            ));
+            out.problems.push(note(FOCUS, t!("circulo.comece").into()));
         } else if roots.is_empty() {
-            out.problems.push(note(
-                FOCUS,
-                "Nenhuma forma encosta na Mine. Sem isso nada sai.".into(),
-            ));
+            out.problems
+                .push(note(FOCUS, t!("circulo.sem_mine").into()));
         }
         for (k, f) in &out.forms {
             if f.order.is_none() && !roots.is_empty() {
-                out.warnings.push(note(
-                    *k,
-                    format!(
-                        "{} está solta. Ponha um gatilho entre ela e outra forma.",
-                        f.node.form.name()
-                    ),
-                ));
+                out.warnings
+                    .push(note(*k, t!("circulo.solta", forma = f.node.form.name())));
             }
         }
         for (k, r) in circle {
@@ -679,13 +604,13 @@ impl Spell {
             let near = around(*k).into_iter().find_map(|v| out.forms.get(&v));
             let text = match (r, near) {
                 (Rune::Glyph(_), Some(f)) => {
-                    format!("{} não muda {}.", r.name(), f.node.form.name())
+                    let form = f.node.form.name();
+                    t!("circulo.nao_muda", runa = r.name(), forma = form)
                 }
-                (Rune::Trigger(_), Some(f)) if f.order.is_some() => format!(
-                    "\"{}\" ainda não solta nada. Encoste outra forma nele.",
-                    r.name()
-                ),
-                (_, None) => format!("{} não encosta em nenhuma forma.", r.name()),
+                (Rune::Trigger(_), Some(f)) if f.order.is_some() => {
+                    t!("circulo.gatilho_vazio", gatilho = r.name())
+                }
+                (_, None) => t!("circulo.longe", runa = r.name()),
                 _ => continue,
             };
             out.warnings.push(note(*k, text));
@@ -694,7 +619,7 @@ impl Spell {
         if out.mana > LIMIT {
             out.problems.push(note(
                 FOCUS,
-                format!("Passou do limite: {} de {LIMIT} de mana.", out.mana),
+                t!("circulo.limite", mana = out.mana, limite = LIMIT),
             ));
         }
         out.used = used;
@@ -718,11 +643,12 @@ impl Spell {
     }
 }
 
-fn when(t: Trigger) -> &'static str {
-    match t {
-        Trigger::Touch => "Quando tocar",
-        Trigger::End => "Quando acabar",
-        Trigger::Pulse => "Em pulsos",
+/// O que o gatilho `t` solta depois de `form`. Sem `next`, ele ainda espera uma forma.
+pub fn when(t: Trigger, form: Form, next: Option<&str>) -> String {
+    let (id, form) = (Rune::Trigger(t).id(), form.name());
+    match next {
+        Some(next) => t!(&format!("previa.solta.{id}"), forma = form, magia = next),
+        None => t!(&format!("previa.espera.{id}"), forma = form),
     }
 }
 
@@ -759,25 +685,13 @@ pub fn foresee(circle: &Circle, key: Hex, rune: Rune) -> (Tone, String) {
         Rune::Form(form) => {
             let f = &after.forms[&key];
             match (f.order, parent(key)) {
-                (Some(0), _) => (
-                    Tone::Good,
-                    format!("Encosta na Mine: {} sai no clique.", f.node.title()),
-                ),
-                (Some(_), Some((p, t))) => (
-                    Tone::Good,
-                    format!(
-                        "{} {}: solta {}.",
-                        when(t),
-                        p.node.form.name(),
-                        f.node.title()
-                    ),
-                ),
+                (Some(0), _) => (Tone::Good, t!("previa.encosta", magia = f.node.title())),
+                (Some(_), Some((p, t))) => {
+                    (Tone::Good, when(t, p.node.form, Some(&f.node.title())))
+                }
                 _ => (
                     Tone::Idle,
-                    format!(
-                        "{} longe da Mine. Vai precisar de um gatilho no meio.",
-                        form.name()
-                    ),
+                    t!("previa.precisa_gatilho", forma = form.name()),
                 ),
             }
         }
@@ -787,12 +701,16 @@ pub fn foresee(circle: &Circle, key: Hex, rune: Rune) -> (Tone, String) {
                 .iter()
                 .filter(|(_, f)| f.gems.contains(&key))
                 .map(|(k, f)| match before.forms.get(k) {
-                    Some(old) => format!("{} vira {}", old.node.title(), f.node.title()),
+                    Some(old) => t!(
+                        "previa.vira",
+                        antes = old.node.title(),
+                        depois = f.node.title()
+                    ),
                     None => f.node.title(),
                 })
                 .collect();
             if lines.is_empty() {
-                (Tone::Idle, "Nenhuma forma ao lado para alimentar.".into())
+                (Tone::Idle, t!("previa.sem_cristal").into())
             } else {
                 (Tone::Good, format!("{}.", lines.join(". ")))
             }
@@ -803,10 +721,11 @@ pub fn foresee(circle: &Circle, key: Hex, rune: Rune) -> (Tone, String) {
                 .values()
                 .filter(|f| f.marks.contains(&key))
                 .filter_map(|f| {
-                    Some(format!(
-                        "{}: {}",
-                        f.node.form.name(),
-                        glyph_on(g, f.node.form)?
+                    let change = glyph_on(g, f.node.form)?;
+                    Some(t!(
+                        "previa.muda",
+                        forma = f.node.form.name(),
+                        mudanca = change
                     ))
                 })
                 .collect();
@@ -815,8 +734,11 @@ pub fn foresee(circle: &Circle, key: Hex, rune: Rune) -> (Tone, String) {
             }
             let idle = after.forms.values().find(|f| f.idle.contains(&key));
             let text = match idle {
-                Some(f) => format!("{} não muda {}.", rune.name(), f.node.form.name()),
-                None => "Nenhuma forma ao lado para mudar.".into(),
+                Some(f) => {
+                    let form = f.node.form.name();
+                    t!("circulo.nao_muda", runa = rune.name(), forma = form)
+                }
+                None => t!("previa.sem_glifo").into(),
             };
             (Tone::Idle, text)
         }
@@ -834,7 +756,11 @@ pub fn foresee(circle: &Circle, key: Hex, rune: Rune) -> (Tone, String) {
                     .collect();
                 return (
                     Tone::Good,
-                    format!("Liga {} a {}.", f.node.form.name(), to.join(" e ")),
+                    t!(
+                        "previa.liga",
+                        forma = f.node.form.name(),
+                        magias = to.join(t!("previa.e"))
+                    ),
                 );
             }
             let near = around(key)
@@ -842,18 +768,8 @@ pub fn foresee(circle: &Circle, key: Hex, rune: Rune) -> (Tone, String) {
                 .filter_map(|v| after.forms.get(&v))
                 .find(|f| f.order.is_some());
             match near {
-                Some(f) => (
-                    Tone::Good,
-                    format!(
-                        "{} {}, solta a forma que você encostar aqui.",
-                        when(t),
-                        f.node.form.name()
-                    ),
-                ),
-                None => (
-                    Tone::Idle,
-                    "Encoste o gatilho numa forma que já funciona.".into(),
-                ),
+                Some(f) => (Tone::Good, when(t, f.node.form, None)),
+                None => (Tone::Idle, t!("previa.sem_gatilho").into()),
             }
         }
     }

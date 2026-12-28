@@ -7,11 +7,14 @@ use super::{
     rooms::{self, Prop},
     sculpt::{Marks, Room, Scape},
 };
-use crate::game::rules::{
-    Arrival, Cue, Foe, Kind, MINE, Phase, RUDEUS, TICK, Who, World, angle_of,
-    machine::Command,
-    parts::{Part, Plan},
-    spell::{Circle, Spell},
+use crate::game::{
+    lang,
+    rules::{
+        Arrival, Cue, Foe, Kind, MINE, Phase, RUDEUS, TICK, Who, World, angle_of,
+        machine::Command,
+        parts::{Part, Plan},
+        spell::{Circle, Spell},
+    },
 };
 use bevy::prelude::*;
 use std::{
@@ -70,12 +73,49 @@ pub struct Line {
     /// Expressão e gesto do rosto de quem fala.
     pub mood: &'static str,
     pub act: &'static str,
-    pub text: &'static str,
+    /// A conversa e a fala dela, na tabela de textos.
+    talk: String,
+    at: usize,
     /// Letras já ditas.
     pub shown: f32,
     left: f32,
     /// Muda a cada fala, para a tela saber que é outra.
     pub serial: u32,
+}
+
+impl Line {
+    /// O que se diz. Vem da tabela a cada vez, porque a língua pode mudar na pausa.
+    pub fn text(&self) -> &'static str {
+        lang::talk(&self.talk).get(self.at).map_or("", |l| cue(l).3)
+    }
+}
+
+/// Lê uma fala da tabela, `R alegre: texto` ou `M ironica/apontar: texto`: quem diz, o
+/// rosto, o gesto e o texto.
+pub fn cue(line: &str) -> (Voice, &str, &str, &str) {
+    let (head, text) = line.split_once(": ").expect("fala com dois pontos");
+    let (who, tone) = head.split_once(' ').expect("fala com rosto");
+    let (mood, act) = tone.split_once('/').unwrap_or((tone, "conversa"));
+    let who = match who {
+        "R" => Voice::Rudeus,
+        "M" => Voice::Mine,
+        _ => panic!("ninguém se chama {who}: {line}"),
+    };
+    (who, mood, act, text)
+}
+
+/// O que não deu para fazer. A tela mostra com um gesto no lugar certo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// A máquina desta casa ainda leva tantos segundos para voltar.
+    Waits(usize, u32),
+    /// A máquina desta casa se perdeu.
+    Lost(Option<usize>),
+    NoMana,
+    /// Nenhuma máquina por perto, ou nenhum lugar nela.
+    NoSeat,
+    /// O resto se diz com palavras: a chave da tabela de textos.
+    Says(&'static str),
 }
 
 /// Dica da primeira vez: ícone com a tecla. Some com o uso ou com o tempo.
@@ -234,14 +274,15 @@ pub struct Game {
     pub behind: bool,
     /// Durante uma cena, para onde o carro anda sozinho.
     pub haul: Option<Vec2>,
-    pub title: Option<(String, String, bool)>,
+    /// A linha de cima, o título, os dois na tabela de textos, e se é má notícia.
+    pub title: Option<(Option<&'static str>, &'static str, bool)>,
     pub titles: u32,
     /// A dica no ar. Com um jogador vale só a primeira; a dois, cada um tem a sua.
     hints: [Option<(Hint, f32)>; 2],
     hinted: std::collections::HashMap<Hint, u32>,
     pub found: Vec<(Good, u32, f32)>,
     pub loot: Vec<Loot>,
-    pub notice: Option<(String, f32)>,
+    pub notice: Option<(Notice, f32)>,
     /// De quem é o aviso, para ele aparecer em cima de quem errou.
     pub told: usize,
     pub sounds: Vec<(&'static str, f32)>,
@@ -505,26 +546,20 @@ impl Game {
     }
 
     // ---------- conversa ----------
-    /// Cada conversa tem um nome e só acontece uma vez. As linhas são
-    /// `R alegre: texto` ou `M ironica/conversa: texto`.
-    pub fn say(&mut self, id: &str, lines: &[&'static str]) {
+    /// Cada conversa tem um nome, que é o dela na tabela de textos, e só acontece uma vez.
+    pub fn say(&mut self, id: &str) {
         if !self.kit.said.insert(id.into()) {
             return;
         }
-        for l in lines {
-            let (head, text) = l.split_once(": ").expect("fala com dois pontos");
-            let (who, tone) = head.split_once(' ').unwrap_or((head, "neutra"));
-            let (mood, act) = tone.split_once('/').unwrap_or((tone, "conversa"));
+        for (at, l) in lang::talk(id).iter().enumerate() {
+            let (who, mood, act, text) = cue(l);
             self.serials += 1;
             self.lines.push_back(Line {
-                who: if who == "R" {
-                    Voice::Rudeus
-                } else {
-                    Voice::Mine
-                },
+                who,
                 mood,
                 act,
-                text,
+                talk: id.into(),
+                at,
                 shown: 0.,
                 left: (0.7 + text.split(' ').count() as f32 * 0.3).max(1.5),
                 serial: self.serials,
@@ -532,12 +567,12 @@ impl Game {
         }
     }
     /// Fala urgente: corta a conversa que estiver no ar.
-    pub fn shout(&mut self, id: &str, lines: &[&'static str]) {
+    pub fn shout(&mut self, id: &str) {
         if self.kit.said.contains(id) {
             return;
         }
         self.hush();
-        self.say(id, lines);
+        self.say(id);
     }
     pub fn hush(&mut self) {
         self.lines.clear();
@@ -551,7 +586,7 @@ impl Game {
         let Some(l) = &mut self.line else {
             return false;
         };
-        let whole = l.text.chars().count() as f32;
+        let whole = l.text().chars().count() as f32;
         if l.shown < whole {
             l.shown = whole;
         } else {
@@ -566,7 +601,7 @@ impl Game {
         }
         let more = !self.lines.is_empty();
         let Some(l) = &mut self.line else { return };
-        let whole = l.text.chars().count() as f32;
+        let whole = l.text().chars().count() as f32;
         let before = l.shown;
         l.shown = (l.shown + dt * PACE).min(whole);
         if (l.shown / 5.).floor() != (before / 5.).floor() && l.shown < whole {
@@ -581,8 +616,8 @@ impl Game {
     }
 
     // ---------- tela ----------
-    pub fn show_title(&mut self, over: &str, name: &str, bad: bool) {
-        self.title = Some((over.into(), name.into(), bad));
+    pub fn show_title(&mut self, over: Option<&'static str>, name: &'static str, bad: bool) {
+        self.title = Some((over, name, bad));
         self.titles += 1;
     }
     pub fn hint(&mut self, h: Hint) {
@@ -635,11 +670,11 @@ impl Game {
         };
         slot.map(|h| h.0)
     }
-    pub fn tell(&mut self, text: impl Into<String>) {
-        self.tell_to(self.lead(), text);
+    pub fn tell(&mut self, what: Notice) {
+        self.tell_to(self.lead(), what);
     }
-    pub fn tell_to(&mut self, i: usize, text: impl Into<String>) {
-        self.notice = Some((text.into(), 2.2));
+    pub fn tell_to(&mut self, i: usize, what: Notice) {
+        self.notice = Some((what, 2.2));
         self.told = i;
     }
     pub fn sound(&mut self, name: &'static str, volume: f32) {
@@ -901,7 +936,7 @@ impl Game {
         }
         if self.world.mana < spell.mana as f32 {
             if !alone {
-                self.tell_to(MINE, "Mine está sem mana");
+                self.tell_to(MINE, Notice::NoMana);
             }
             return false;
         }
@@ -954,9 +989,9 @@ impl Game {
             return;
         }
         match self.car_beside(i) {
-            None => self.tell_to(i, "Nenhuma máquina por perto"),
+            None => self.tell_to(i, Notice::NoSeat),
             Some(id) if self.world.mount(i, id) => self.sound("metal", 0.3),
-            Some(_) => self.tell_to(i, "Essa máquina não tem o seu banco"),
+            Some(_) => self.tell_to(i, Notice::NoSeat),
         }
     }
 
@@ -1058,9 +1093,8 @@ impl Game {
             }
             self.pick[RUDEUS] = slot;
             if self.waits[slot] > 0. {
-                let name = self.kit.plans[slot].name();
-                let left = self.waits[slot].ceil();
-                return self.tell(format!("{name} volta em {left} s"));
+                let left = self.waits[slot].ceil() as u32;
+                return self.tell(Notice::Waits(slot, left));
             }
             self.ghost_turn = 0.;
             self.aim_ghost(slot, by);
@@ -1085,7 +1119,7 @@ impl Game {
                 self.rest(g.slot, 4.);
                 self.waits[g.slot] = 4.;
             }
-            Err(e) => self.tell(e),
+            Err(e) => self.tell(Notice::Says(e)),
         }
     }
 
@@ -1311,16 +1345,11 @@ impl Game {
                     health,
                     ..
                 } => self.rest(*s, 1.2 + 9. * (1. - health)),
-                Cue::MachineLost { slot, name, fell } => {
+                Cue::MachineLost { slot } => {
                     if let Some(s) = slot.filter(|_| !self.world.fleeing) {
                         self.rest(s, 10.);
                     }
-                    let how = if *fell {
-                        "O buraco levou"
-                    } else {
-                        "Você perdeu"
-                    };
-                    self.tell(format!("{how} {name}. Refazer leva 10 s"));
+                    self.tell(Notice::Lost(*slot));
                 }
                 Cue::Picked(item, _) => self.take(*item),
                 Cue::Boom { r, .. } => self.shake = self.shake.max((r * 0.22).min(0.8)),
@@ -1345,7 +1374,7 @@ impl Game {
         self.lost = if down { self.lost + dt } else { 0. };
         if self.lost > 1.4 {
             self.lost = 0.;
-            self.show_title("", "A dupla caiu", true);
+            self.show_title(None, "titulo.queda", true);
             self.fell();
         }
         if self
@@ -1507,11 +1536,11 @@ impl Cx {
         let task = f(self.clone());
         self.with(|g| g.spawn(task));
     }
-    pub fn say(&self, id: &str, lines: &[&'static str]) {
-        self.with(|g| g.say(id, lines));
+    pub fn say(&self, id: &str) {
+        self.with(|g| g.say(id));
     }
-    pub fn shout(&self, id: &str, lines: &[&'static str]) {
-        self.with(|g| g.shout(id, lines));
+    pub fn shout(&self, id: &str) {
+        self.with(|g| g.shout(id));
     }
     pub fn mark(&self, c: char) -> Vec2 {
         let area = self.1;
@@ -1532,15 +1561,16 @@ impl Cx {
     }
 
     /// Conversa que vai ficando mais clara se a dupla demora. Só conta o tempo em
-    /// silêncio e sem luta, e para assim que `done` valer.
+    /// silêncio e sem luta, e para assim que `done` valer. Cada passo é uma conversa da
+    /// tabela: com `raizes` e três tempos, `raizes-0`, `raizes-1` e `raizes-2`.
     pub async fn clue(
         &self,
         id: &str,
         done: impl Fn(&mut Game) -> bool + Send + Sync + Copy + Unpin,
-        steps: &[(f32, &[&'static str])],
+        steps: &[f32],
     ) {
-        for (k, (secs, lines)) in steps.iter().enumerate() {
-            let (secs, mut t) = (*secs, 0.);
+        for (k, &secs) in steps.iter().enumerate() {
+            let mut t = 0.;
             self.until(move |g| {
                 if g.quiet() && !g.world.fighting() {
                     t += TICK;
@@ -1551,7 +1581,7 @@ impl Cx {
             if self.with(done) {
                 return;
             }
-            self.say(&format!("{id}-{k}"), lines);
+            self.say(&format!("{id}-{k}"));
         }
     }
 

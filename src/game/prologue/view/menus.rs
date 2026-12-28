@@ -4,6 +4,7 @@ use super::{
     Opening, Stage,
     desk::Desk,
     hands::{Gear, Grip, Hands},
+    hud::NAMES,
     seats::{self, Table, Then},
     touch::{Fingers, Spot},
     widgets::{Brush, Deed, Key, Knob, Seat, cap, keys, knob, row, sheet, wide, word},
@@ -11,13 +12,15 @@ use super::{
 use crate::game::{
     GameState,
     campaign::Progress,
+    lang::{Spoken, t},
     prologue::{
-        game::Turn,
-        kit::{Kit, Level, SECRETS},
+        game::{Game, Turn},
+        kit::{Kit, LATER, Level, SECRETS},
     },
     rules::{MINE, RUDEUS},
     ui::{
         CREAM, Cover, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, Nav, RED, Tap, Ui, options, rect,
+        spaced, stopwatch,
     },
     visuals::art::color,
 };
@@ -27,25 +30,11 @@ use bevy::{picking::events::PointerClick, prelude::*, ui::UiSystems};
 #[derive(Resource, Default)]
 pub struct Launch(pub Option<bool>);
 
-const LEVELS: [&str; 3] = [
-    "Para passear pela história. Menos inimigos, e eles batem fraco.",
-    "O jogo como foi pensado.",
-    "Mais inimigos, golpes mais fortes e menos aviso.",
-];
-
+/// Os quadros da abertura: a imagem e o que se lê embaixo dela, na tabela de textos.
 const SCENES: [(&str, &str); 3] = [
-    (
-        "ui/cena-cidade.png",
-        "A Cidadela-Forja nasceu sobre quatro Veios de cristal: Fogo, Água, Terra e Ar.",
-    ),
-    (
-        "ui/cena-colapso.png",
-        "Numa única noite, os quatro se apagaram. Ninguém nas duas guildas soube dizer por quê.",
-    ),
-    (
-        "ui/cena-dupla.png",
-        "A Ordem mandou seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
-    ),
+    ("ui/cena-cidade.png", "abertura.1"),
+    ("ui/cena-colapso.png", "abertura.2"),
+    ("ui/cena-dupla.png", "abertura.3"),
 ];
 
 #[derive(Resource, Default)]
@@ -244,26 +233,20 @@ fn levels(
     if let Some(coop) = launch.0.take() {
         let (top, root) = sheet(&mut ui, 9);
         ui.veil(root, 0.965);
-        ui.center(root, 150., "P R Ó L O G O", 17., MINT);
-        ui.center(root, 184., "Como vocês querem jogar?", 44., CREAM);
+        ui.center(root, 150., spaced(t!("prologo.nome")), 17., MINT);
+        ui.center(root, 184., t!("nivel.titulo"), 44., CREAM);
         for (i, level) in Level::ALL.into_iter().enumerate() {
             let y = 282. + i as f32 * 88.;
             let row = ui.item(root, rect(360., y, 560., 74.), DEPTH, i);
             ui.diamond(row, 24., 30., 11., GOLD);
             ui.label(row, 58., 12., level.name(), 21., CREAM);
-            ui.label(row, 58., 41., LEVELS[i], 14.5, MUTED);
+            ui.label(row, 58., 41., level.about(), 14.5, MUTED);
         }
-        ui.center(
-            root,
-            566.,
-            "Dá para mudar durante o jogo, na pausa.",
-            15.5,
-            MUTED,
-        );
+        ui.center(root, 566., t!("nivel.nota"), 15.5, MUTED);
         let list = [
-            (Act::Choose, "Selecionar"),
-            (Act::Ok, "Confirmar"),
-            (Act::Back, "Voltar"),
+            (Act::Choose, t!("rodape.selecionar")),
+            (Act::Ok, t!("rodape.confirmar")),
+            (Act::Back, t!("rodape.voltar")),
         ];
         tips(&mut ui, root, middle(628.), &list);
         focus.open(DEPTH, 3, 1);
@@ -348,7 +331,7 @@ fn open(ui: &mut Ui, i: usize) -> (usize, f32, Entity, Entity, Entity) {
         .cmd
         .spawn((ChildOf(root), low(0., px(132)), Pickable::IGNORE))
         .id();
-    let text = ui.block(line, (0., 0., 900.), SCENES[i].1, 30., CREAM);
+    let text = ui.block(line, (0., 0., 900.), t!(SCENES[i].1), 30., CREAM);
     let font = ui.font(40.).with_font_size(25.);
     ui.cmd.entity(text).insert((
         font,
@@ -366,7 +349,10 @@ fn open(ui: &mut Ui, i: usize) -> (usize, f32, Entity, Entity, Entity) {
         right: px(48),
         ..default()
     };
-    let list = [(Act::Ok, "Seguir"), (Act::Back, "Pular tudo")];
+    let list = [
+        (Act::Ok, t!("abertura.seguir")),
+        (Act::Back, t!("abertura.pular")),
+    ];
     tips(ui, root, node, &list);
     (i, 0., top, picture, text)
 }
@@ -426,13 +412,14 @@ enum Pick {
     Quit,
 }
 
+/// As linhas da pausa, com o nome na tabela de textos.
 const PAUSE: [(Pick, &str); 6] = [
-    (Pick::Go, "Continuar"),
-    (Pick::Seats, "Quem é quem"),
-    (Pick::Level, "Dificuldade"),
-    (Pick::Options, "Opções"),
-    (Pick::Restart, "Recomeçar a sala"),
-    (Pick::Quit, "Menu principal"),
+    (Pick::Go, "pausa.continuar"),
+    (Pick::Seats, "quem.titulo"),
+    (Pick::Level, "pausa.dificuldade"),
+    (Pick::Options, "opcoes.titulo"),
+    (Pick::Restart, "pausa.recomecar"),
+    (Pick::Quit, "pausa.menu"),
 ];
 
 /// Sozinho não há aparelhos para dividir.
@@ -475,10 +462,18 @@ fn pause(
     mut options: ResMut<options::Open>,
     mut table: ResMut<Table>,
     hands: Res<Hands>,
+    spoken: Res<Spoken>,
     mut next: ResMut<NextState<GameState>>,
 ) {
     if std::mem::take(&mut state.thaw) {
         stage.halted = false;
+    }
+    if spoken.is_changed()
+        && let Some(old) = state.root
+    {
+        // A língua mudou nas opções, que ficam por cima: escreve tudo de novo.
+        ui.cmd.entity(old).despawn();
+        board(&mut ui, &stage.game(), hands.menu().touch(), &mut state);
     }
     let start = pads.iter().any(|p| p.just_pressed(GamepadButton::Start));
     let Some(root) = state.root else {
@@ -494,47 +489,9 @@ fn pause(
             return;
         }
         g.ghost = None;
-        let (top, root) = sheet(&mut ui, 14);
-        ui.veil(root, 0.84);
-        ui.label(root, 440., 92., "Jogo pausado", 42., CREAM);
-        let name = crate::game::prologue::rooms::name(g.room);
-        ui.label(root, 442., 146., name, 17., MINT);
-        let list = picks(g.coop);
-        let pitch = if g.coop { 56. } else { 62. };
-        for (i, (pick, name)) in list.iter().enumerate() {
-            let node = rect(440., 194. + i as f32 * pitch, 400., pitch - 10.);
-            let row = ui.item(root, node, 1, i);
-            let y = pitch / 2. - 18.;
-            ui.diamond(row, 22., y + 7., 10., GOLD);
-            ui.label(row, 52., y, *name, 19., CREAM);
-            if *pick == Pick::Level {
-                let text = format!("‹  {}  ›", g.kit.level.name());
-                state.level = Some(ui.label(row, 252., y + 2., text, 16., GOLD));
-            }
-        }
-        let count = list.len();
-        let y = 214. + count as f32 * pitch;
-        let t = g.kit.seconds as u32;
-        let facts = format!(
-            "{} min {:02} s        Quedas  {}        Segredos  {} de {}",
-            t / 60,
-            t % 60,
-            g.kit.falls,
-            g.kit.secrets.len(),
-            SECRETS.len()
-        );
-        ui.label(root, 442., y, facts, 15.5, MUTED);
-        help(&mut ui, root, y + 30., g.coop, hands.menu().touch());
-        let list = [
-            (Act::Choose, "Selecionar"),
-            (Act::Ok, "Confirmar"),
-            (Act::Back, "Voltar ao jogo"),
-        ];
-        tips(&mut ui, root, rect(442., 650., 600., 26.), &list);
-        focus.open(1, count, 0);
+        board(&mut ui, &g, hands.menu().touch(), &mut state);
+        focus.open(1, picks(g.coop).len(), 0);
         drop(g);
-        state.alarm = Some(alert(&mut ui, root));
-        state.root = Some(top);
         state.owed = false;
         stage.halted = true;
         return;
@@ -587,11 +544,52 @@ fn pause(
     state.thaw = true;
 }
 
+/// Escreve a pausa inteira.
+fn board(ui: &mut Ui, g: &Game, touch: bool, state: &mut Pause) {
+    let (top, root) = sheet(ui, 14);
+    ui.veil(root, 0.84);
+    ui.label(root, 440., 92., t!("pausa.titulo"), 42., CREAM);
+    let name = crate::game::prologue::rooms::name(g.room);
+    ui.label(root, 442., 146., name, 17., MINT);
+    let list = picks(g.coop);
+    let pitch = if g.coop { 56. } else { 62. };
+    for (i, (pick, name)) in list.iter().enumerate() {
+        let node = rect(440., 194. + i as f32 * pitch, 400., pitch - 10.);
+        let row = ui.item(root, node, 1, i);
+        let y = pitch / 2. - 18.;
+        ui.diamond(row, 22., y + 7., 10., GOLD);
+        ui.label(row, 52., y, t!(name), 19., CREAM);
+        if *pick == Pick::Level {
+            let text = format!("‹  {}  ›", g.kit.level.name());
+            state.level = Some(ui.label(row, 252., y + 2., text, 16., GOLD));
+        }
+    }
+    let y = 214. + list.len() as f32 * pitch;
+    let facts = [
+        stopwatch(g.kit.seconds as u32),
+        t!("pausa.quedas", n = g.kit.falls),
+        t!(
+            "pausa.segredos",
+            n = g.kit.secrets.len(),
+            total = SECRETS.len()
+        ),
+    ];
+    ui.label(root, 442., y, facts.join("        "), 15.5, MUTED);
+    help(ui, root, y + 30., g.coop, touch);
+    let list = [
+        (Act::Choose, t!("rodape.selecionar")),
+        (Act::Ok, t!("rodape.confirmar")),
+        (Act::Back, t!("pausa.voltar")),
+    ];
+    tips(ui, root, rect(442., 650., 600., 26.), &list);
+    state.alarm = Some(alert(ui, root));
+    state.root = Some(top);
+}
+
 /// Como ver os comandos durante o jogo. A dois, cada um com a própria tecla.
 fn help(ui: &mut Ui, root: Entity, y: f32, coop: bool, touch: bool) {
     if touch {
-        let text = "Toque no seu retrato para ver os nomes e os números.";
-        ui.label(root, 442., y, text, 16., MUTED);
+        ui.label(root, 442., y, t!("pausa.retrato"), 16., MUTED);
         return;
     }
     let node = Node {
@@ -601,13 +599,14 @@ fn help(ui: &mut Ui, root: Entity, y: f32, coop: bool, touch: bool) {
     };
     let line = ui.cmd.spawn((ChildOf(root), node)).id();
     if coop {
-        word(ui, line, "Para ver os comandos, segure", 16., MUTED, false);
-        for (who, name) in [(RUDEUS, "Rudeus"), (MINE, "Mine")] {
-            tips_of(ui, line, default(), Some(who), &[(Act::See, name)]);
+        word(ui, line, t!("pausa.segurem"), 16., MUTED, false);
+        for who in [RUDEUS, MINE] {
+            let list = [(Act::See, t!(NAMES[who]))];
+            tips_of(ui, line, default(), Some(who), &list);
         }
     } else {
-        word(ui, line, "Segure", 16., MUTED, false);
-        let list = [(Act::See, "durante o jogo para ver os comandos.")];
+        word(ui, line, t!("pausa.segure"), 16., MUTED, false);
+        let list = [(Act::See, t!("pausa.segure_fim"))];
         tips(ui, line, default(), &list);
     }
 }
@@ -628,20 +627,20 @@ fn alarm(state: Res<Pause>, hands: Res<Hands>, mut brush: Brush) {
         return;
     };
     let lost = match hands.lost {
-        Some(RUDEUS) => Some("O controle do Rudeus desligou."),
-        Some(_) => Some("O controle da Mine desligou."),
-        None => state.fallen.map(|_| "O controle desligou."),
+        Some(RUDEUS) => Some("pausa.caiu.rudeus"),
+        Some(_) => Some("pausa.caiu.mine"),
+        None => state.fallen.map(|_| "pausa.caiu"),
     };
     brush.show(plate, lost.is_some());
     let Some(lost) = lost else { return };
-    brush.text(head, lost);
+    brush.text(head, t!(lost));
     brush.text(
         body,
-        if hands.lost.is_some() {
-            "Ligue de novo, aperte um botão em outro controle ou abra Quem é quem."
+        t!(if hands.lost.is_some() {
+            "pausa.religue_dupla"
         } else {
-            "Ligue de novo ou siga com outro aparelho."
-        },
+            "pausa.religue"
+        }),
     );
 }
 
@@ -697,24 +696,24 @@ fn end(
             ..ImageNode::new(picture)
         },
     ));
-    ui.center(root, 96., "F I M   D O   P R Ó L O G O", 17., MINT);
-    ui.center(root, 130., "A caminho da vila", 54., GOLD);
+    ui.center(root, 96., spaced(t!("fim.selo")), 17., MINT);
+    ui.center(root, 130., t!("fim.titulo"), 54., GOLD);
     let panel = ui.plate(root, rect(400., 228., 480., 214.), NAVY, LINE);
-    let t = kit.seconds as u32;
-    let later = if kit.seen.is_empty() {
-        "Há dois lugares que vocês não viram".into()
-    } else {
-        kit.seen.iter().cloned().collect::<Vec<_>>().join(", ")
-    };
+    let seen = LATER.iter().filter(|l| kit.seen.contains(l.0));
+    let mut later = seen.map(|l| t!(l.1)).collect::<Vec<_>>().join(", ");
+    if later.is_empty() {
+        later = t!("fim.nada_visto").into();
+    }
+    let (n, total) = (kit.secrets.len(), SECRETS.len());
     let facts = [
-        ("Tempo", format!("{} min {:02} s", t / 60, t % 60)),
-        ("Quedas", kit.falls.to_string()),
+        (t!("fim.tempo"), stopwatch(kit.seconds as u32)),
+        (t!("fim.quedas"), kit.falls.to_string()),
         (
-            "Segredos",
-            format!("{} de {}", kit.secrets.len(), SECRETS.len()),
+            t!("fim.segredos"),
+            t!("fim.segredos_de", n = n, total = total),
         ),
-        ("Dificuldade", kit.level.name().into()),
-        ("Para voltar um dia", later),
+        (t!("pausa.dificuldade"), kit.level.name().into()),
+        (t!("fim.outro_dia"), later),
     ];
     for (i, (name, value)) in facts.into_iter().enumerate() {
         let y = 18. + i as f32 * 37.;
@@ -724,24 +723,21 @@ fn end(
     drop(g);
     state.bare = hands.bare(pads.iter());
     let ways: &[&str] = if state.bare {
-        ui.center(
-            root,
-            556.,
-            "A vila ainda precisa de um controle. O progresso está guardado.",
-            17.,
-            MUTED,
-        );
-        &["Menu principal"]
+        ui.center(root, 556., t!("fim.sem_controle"), 17., MUTED);
+        &["pausa.menu"]
     } else {
-        &["Subir para a vila", "Menu principal"]
+        &["fim.vila", "pausa.menu"]
     };
     focus.open(1, ways.len(), 0);
     for (i, name) in ways.iter().enumerate() {
         let node = rect(450., 474. + i as f32 * 64., 380., 54.);
         let row = ui.item(root, node, 1, i);
-        ui.center(row, 14., *name, 19., CREAM);
+        ui.center(row, 14., t!(name), 19., CREAM);
     }
-    let list = [(Act::Choose, "Selecionar"), (Act::Ok, "Confirmar")];
+    let list = [
+        (Act::Choose, t!("rodape.selecionar")),
+        (Act::Ok, t!("rodape.confirmar")),
+    ];
     tips(&mut ui, root, middle(632.), &list);
     state.end = Some(top);
 }

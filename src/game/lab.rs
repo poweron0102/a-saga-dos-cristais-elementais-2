@@ -357,6 +357,15 @@ fn advance(world: &mut World) {
                     .set(GameState::Prologue);
                 script.wait = 5;
             }
+            // idioma <código>: muda a língua, como nas opções. Os códigos estão em `lang.rs`.
+            "idioma" => {
+                use super::{lang::Lang, settings::Settings};
+                world.resource_mut::<Settings>().language = Lang::find(arg).unwrap_or_else(|| {
+                    error!("não há a língua {arg}");
+                    Lang::default()
+                });
+                script.wait = 2;
+            }
             // cristais <n>: quantos setores já foram vencidos.
             "cristais" => {
                 let n: usize = arg.parse().unwrap_or(0);

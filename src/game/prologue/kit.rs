@@ -1,6 +1,7 @@
 //! O que a dupla tem: peças e cristais contados, os quatro projetos, as quatro
 //! magias e o que já foi visto. É também o que fica salvo.
 use crate::game::{
+    lang::t,
     rules::{
         Rigor,
         parts::{Family, Part, Plan},
@@ -16,6 +17,7 @@ const SAVE: &str = "save/prologo.ron";
 const MAP: u32 = 1;
 /// O livro do prólogo tem um anel só: sete casas com a Mine no meio.
 pub const RINGS: i8 = 1;
+/// Os segredos, pelo nome que têm nos saves. Não aparece na tela.
 pub const SECRETS: [&str; 7] = [
     "Canto das raízes",
     "Poço da pedreira",
@@ -24,6 +26,11 @@ pub const SECRETS: [&str; 7] = [
     "Pedra bamba",
     "Ilhota",
     "Atrás da parede",
+];
+/// Os lugares que ficam para outro dia: o nome nos saves e o texto na tela.
+pub const LATER: [(&str, &str); 2] = [
+    ("Baú do outro lado", "fim.bau"),
+    ("Porta de bobina", "fim.bobina"),
 ];
 
 /// Uma coisa que se acha: peça de máquina ou peça de magia.
@@ -36,7 +43,7 @@ pub enum Good {
 impl Good {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Part(p) => p.sheet().name,
+            Self::Part(p) => p.name(),
             Self::Rune(r) => r.name(),
         }
     }
@@ -57,11 +64,18 @@ pub enum Level {
 impl Level {
     pub const ALL: [Self; 3] = [Self::Easy, Self::Normal, Self::Hard];
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Easy => "Leve",
-            Self::Normal => "Normal",
-            Self::Hard => "Difícil",
-        }
+        t!(match self {
+            Self::Easy => "nivel.leve",
+            Self::Normal => "nivel.normal",
+            Self::Hard => "nivel.dificil",
+        })
+    }
+    pub fn about(self) -> &'static str {
+        t!(match self {
+            Self::Easy => "nivel.leve.sobre",
+            Self::Normal => "nivel.normal.sobre",
+            Self::Hard => "nivel.dificil.sobre",
+        })
     }
     pub fn rigor(self) -> Rigor {
         match self {
@@ -173,15 +187,15 @@ impl Kit {
             .filter(|p| *p != Part::Furnace && self.has(Good::Part(*p)) > 0)
             .collect()
     }
-    pub fn families(&self) -> Vec<(Family, &'static str, Vec<Part>)> {
+    pub fn families(&self) -> Vec<(Family, Vec<Part>)> {
         let known = self.parts();
         Family::SHOWN
             .into_iter()
-            .map(|(f, name)| {
+            .map(|f| {
                 let own = known.iter().copied().filter(|p| p.sheet().family == f);
-                (f, name, own.collect::<Vec<_>>())
+                (f, own.collect::<Vec<_>>())
             })
-            .filter(|(_, _, own)| !own.is_empty())
+            .filter(|(_, own)| !own.is_empty())
             .collect()
     }
     pub fn runes(&self) -> Vec<Rune> {
@@ -265,10 +279,10 @@ impl Kit {
 /// Todas as peças de magia que existem no livro, para a paleta separar por tipo.
 pub fn shelf(r: Rune) -> (&'static str, usize) {
     match r {
-        Rune::Gem(_) => ("Cristais", 0),
-        Rune::Form(_) => ("Formas", 1),
-        Rune::Trigger(_) => ("Gatilhos", 2),
-        Rune::Glyph(_) => ("Glifos", 3),
+        Rune::Gem(_) => (t!("estante.cristais"), 0),
+        Rune::Form(_) => (t!("estante.formas"), 1),
+        Rune::Trigger(_) => (t!("estante.gatilhos"), 2),
+        Rune::Glyph(_) => (t!("estante.glifos"), 3),
     }
 }
 

@@ -28,7 +28,7 @@ pub fn name(circle: &Circle) -> String {
     if spell.valid() || circle.is_empty() {
         spell.name()
     } else {
-        "Incompleta".into()
+        t!("grimorio.incompleta").into()
     }
 }
 
@@ -277,20 +277,24 @@ pub fn table(ui: &mut Ui, studio: &Studio, middle: Entity, g: &Game, slot: usize
     ghost
 }
 
-/// O que cada elemento faz com o mapa.
+/// O que cada elemento faz com o mapa, na tabela de textos.
 fn scenery(e: Effect) -> &'static [&'static str] {
     match e {
         Effect::Arcane => &[],
-        Effect::Fire => &["Queima raízes", "Derrete gelo", "Acende braseiro"],
-        Effect::Water => &["Apaga fogo", "Empurra de leve"],
-        Effect::Earth => &["Ergue terra fofa", "Com 2, faz banco de areia no rio"],
-        Effect::Air => &["Empurra quem estiver perto", "Espalha fogo"],
-        Effect::Steam => &["Faz flutuar por 1,6 s", "Derrete gelo"],
-        Effect::Magma => &["Vira pedra no rio, para sempre", "Queima raízes"],
-        Effect::Blast => &["Quebra rocha rachada", "Queima raízes"],
-        Effect::Ice => &["Congela o rio por 10 s", "Chão escorregadio"],
-        Effect::Roots => &["Ponte viva no rio", "A ponte pega fogo"],
-        Effect::Shards => &["Corta raízes"],
+        Effect::Fire => &[
+            "cenario.queima_raizes",
+            "cenario.derrete_gelo",
+            "cenario.acende_braseiro",
+        ],
+        Effect::Water => &["cenario.apaga_fogo", "cenario.empurra_leve"],
+        Effect::Earth => &["cenario.ergue_terra", "cenario.banco_de_areia"],
+        Effect::Air => &["cenario.empurra_perto", "cenario.espalha_fogo"],
+        Effect::Steam => &["cenario.flutua", "cenario.derrete_gelo"],
+        Effect::Magma => &["cenario.vira_pedra", "cenario.queima_raizes"],
+        Effect::Blast => &["cenario.quebra_rocha", "cenario.queima_raizes"],
+        Effect::Ice => &["cenario.congela_rio", "cenario.escorrega"],
+        Effect::Roots => &["cenario.ponte_viva", "cenario.ponte_queima"],
+        Effect::Shards => &["cenario.corta_raizes"],
     }
 }
 
@@ -300,12 +304,12 @@ pub fn meter(circle: &Circle, spell: &Spell) -> Meter {
     let end = if circle.is_empty() {
         String::new()
     } else if times > 1 {
-        format!("{times} seguidas")
+        t!("grimorio.seguidas", n = times)
     } else {
-        "uma por vez".into()
+        t!("grimorio.uma_por_vez").into()
     };
     Meter {
-        value: format!("{} de mana", spell.mana),
+        value: t!("grimorio.mana", n = spell.mana),
         end,
         part: spell.mana as f32 / 60.,
         tone: 0x5ab8ff,
@@ -314,20 +318,21 @@ pub fn meter(circle: &Circle, spell: &Spell) -> Meter {
 
 /// O que falta para a magia existir.
 pub fn lack(circle: &Circle) -> &'static str {
-    if circle.is_empty() {
-        "O círculo está vazio."
+    t!(if circle.is_empty() {
+        "grimorio.circulo_vazio"
     } else {
-        "Nenhuma forma encosta na Mine."
-    }
+        "grimorio.nada_encosta"
+    })
 }
 
 /// O que a forma faz, com o que os cristais põem nela.
 pub fn deed(form: Form, effect: Effect) -> String {
-    let text = Rune::Form(form).about().to_owned();
+    let text = Rune::Form(form).about();
     if effect == Effect::Arcane {
-        return text;
+        return text.into();
     }
-    text + &format!(" Em inimigos, {}.", effect.deed())
+    let then = t!("grimorio.em_inimigos", feito = effect.deed());
+    format!("{text} {then}")
 }
 
 /// O que a magia muda no mapa.
@@ -339,7 +344,7 @@ pub fn changes(spell: &Spell) -> Vec<(Effect, &'static str)> {
         }
     }
     let all = effects.into_iter();
-    all.flat_map(|e| scenery(e).iter().map(move |t| (e, *t)))
+    all.flat_map(|e| scenery(e).iter().map(move |t| (e, t!(t))))
         .collect()
 }
 
@@ -354,8 +359,22 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         let y = 268. + i as f32 * 74.;
         let pic = pics::rune(Rune::Form(n.form));
         studio.pic(ui, parent, rect(14., y, 36., 36.), pic);
-        ui.label(parent, 58., y + 3., "Na hora", 12.5, GOLD);
-        ui.label(parent, 110., y, n.title(), 15.5, CREAM);
+        let line = row(ui, parent, 7.);
+        ui.cmd.entity(line).insert(Node {
+            position_type: PositionType::Absolute,
+            left: px(58),
+            top: px(y),
+            column_gap: px(7),
+            align_items: AlignItems::Baseline,
+            ..default()
+        });
+        for (text, size, c) in [
+            (t!("grimorio.na_hora"), 12.5, GOLD),
+            (&n.title(), 15.5, CREAM),
+        ] {
+            let e = ui.label(line, 0., 0., text, size, c);
+            ui.cmd.entity(e).insert(Node::default());
+        }
         let text = deed(n.form, n.effect);
         prose(ui, parent, (58., y + 21., 318.), &text, 13.5, MUTED);
     }
@@ -364,7 +383,7 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         return;
     }
     ui.panel(parent, rect(14., 430., 362., 1.), LINE, 1.);
-    title(ui, parent, 14., 437., "No cenário");
+    title(ui, parent, 14., 437., t!("grimorio.no_cenario"));
     for (i, (e, text)) in all.into_iter().take(3).enumerate() {
         let y = 459. + i as f32 * 24.;
         studio.pic(ui, parent, rect(14., y, 19., 19.), pics::effect(e));
@@ -433,13 +452,13 @@ pub fn card(
         parent,
         134.,
         53.,
-        format!("{} de mana", r.mana()),
+        t!("grimorio.mana", n = r.mana()),
         14.5,
         CREAM,
     );
     match r {
         Rune::Gem(gem) => {
-            let deed = format!("Em inimigos, {}.", gem.effect().deed());
+            let deed = t!("grimorio.em_inimigos", feito = gem.effect().deed());
             prose(ui, parent, (18., 96., 356.), &deed, 14., MUTED);
             for (i, (x, e)) in mixes(g, gem).into_iter().enumerate() {
                 let y = 124. + i as f32 * 31.;

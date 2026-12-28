@@ -57,26 +57,24 @@ fn face(ui: &mut Ui, studio: &Studio, parent: Entity, who: usize, size: f32) {
 }
 
 /// Como se monta uma máquina com o dedo.
-const DRAG: &str = "Arraste a máquina até o lugar e solte";
+const DRAG: &str = "gesto.montar";
 
 /// No toque não há tecla a mostrar: o botão pisca, e a frase diz o gesto.
 fn gesture(g: &Game, hint: Hint, s: &Seat) -> Option<&'static str> {
     let any = |deed: fn(usize) -> Deed| (0..4).any(|i| !usable(g, deed(i), s).is_empty());
     let can = |deed| !usable(g, deed, s).is_empty();
-    let (on, text) = match hint {
-        Hint::Walk => (can(Deed::Walk), "Arraste o polegar esquerdo para andar"),
-        Hint::Melee => (can(Deed::Hammer), "Segure o martelo para bater"),
-        Hint::Guard => (can(Deed::Guard), "Segure o escudo para se defender"),
-        Hint::Ask | Hint::Cast if any(Deed::Cast) => {
-            (true, "Toque para lançar. Arraste para mirar")
-        }
-        Hint::Ask | Hint::Cast => (any(Deed::Ask), "Peça uma magia à Mine: toque ou arraste"),
-        Hint::Bench => (can(Deed::Bench), "Toque no livro para abrir a Oficina"),
-        Hint::Book => (can(Deed::Bench), "Toque no livro para abrir o Grimório"),
-        Hint::Drive => (s.rides && can(Deed::Walk), "O polegar esquerdo dirige"),
-        Hint::Flee => (can(Deed::Sway), "Arraste para os lados para desviar"),
+    let (on, text): (bool, &str) = match hint {
+        Hint::Walk => (can(Deed::Walk), "gesto.andar"),
+        Hint::Melee => (can(Deed::Hammer), "gesto.martelo"),
+        Hint::Guard => (can(Deed::Guard), "gesto.escudo"),
+        Hint::Ask | Hint::Cast if any(Deed::Cast) => (true, "gesto.lancar"),
+        Hint::Ask | Hint::Cast => (any(Deed::Ask), "gesto.pedir"),
+        Hint::Bench => (can(Deed::Bench), "gesto.oficina"),
+        Hint::Book => (can(Deed::Bench), "gesto.grimorio"),
+        Hint::Drive => (s.rides && can(Deed::Walk), "gesto.dirigir"),
+        Hint::Flee => (can(Deed::Sway), "gesto.desviar"),
     };
-    on.then_some(text)
+    on.then(|| t!(text))
 }
 
 /// O que uma dica mostra a quem está neste lugar. O que não é dele sai.
@@ -120,10 +118,10 @@ fn acts(g: &Game, hint: Hint, s: &Seat) -> Vec<Act> {
     // WASD todo mundo conhece. O nome de uma alavanca não diz para que ela serve.
     let word = |d| match d {
         _ if !s.gear.pad() => None,
-        Deed::Walk if s.rides => Some("dirigir"),
-        Deed::Walk => Some("andar"),
-        Deed::Sway => Some("desviar"),
-        Deed::Pick => Some("escolher"),
+        Deed::Walk if s.rides => Some(t!("dica.dirigir")),
+        Deed::Walk => Some(t!("dica.andar")),
+        Deed::Sway => Some(t!("dica.desviar")),
+        Deed::Pick => Some(t!("dica.escolher")),
         _ => None,
     };
     let all = list.into_iter().map(|(pic, d)| Act {
@@ -151,7 +149,7 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
         let taught = g.teach_summon && who == g.lead();
         let want = if taught && touch {
             let waits = g.ghost.is_none() && !g.scene;
-            waits.then(|| say(DRAG)).into_iter().collect()
+            waits.then(|| say(t!(DRAG))).into_iter().collect()
         } else {
             hint.map_or(vec![], |h| acts(g, h, &now.seats[who]))
         };
@@ -472,7 +470,7 @@ mod tests {
         }
         (g.spells, g.pick[MINE]) = (g.kit.spells(), 0);
         assert_eq!(ask(&g, Gear::Xbox), [[Key::Cap("↓")]]);
-        g.say("teste", &["R neutra: Oi."]);
+        g.say("chegada");
         assert!(ask(&g, Gear::Xbox).is_empty());
         assert_eq!(ask(&g, Gear::Keys).len(), 1);
         // Quem passou para a Mine vê como se lança, com conversa ou sem.

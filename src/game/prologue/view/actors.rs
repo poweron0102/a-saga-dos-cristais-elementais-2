@@ -612,7 +612,7 @@ pub fn heroes(
             if face.line != key {
                 face.line = key;
                 match line {
-                    Some(l) => face.speak(l.text),
+                    Some(l) => face.speak(l.text()),
                     None => face.hush(),
                 }
             }

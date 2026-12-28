@@ -17,6 +17,7 @@ use super::{
 };
 use crate::game::{
     camera::MainCamera,
+    lang::t,
     prologue::{
         game::{Game, Hint},
         kit::{self, Good, Kit, RINGS},
@@ -297,7 +298,7 @@ impl Default for Desk {
     }
 }
 
-const ACROSS: &str = "Roda atravessada não puxa a máquina.";
+const ACROSS: &str = "oficina.roda_atravessada";
 
 /// A peça que um clique poria agora, ou por que não dá.
 type Trial = Result<(Plan, Vec<Cell>), String>;
@@ -319,11 +320,11 @@ impl Desk {
     fn trial(&self, g: &Game) -> Option<Trial> {
         let ((on, d), part) = (self.face?, self.part?);
         if d == DOWN {
-            return Some(Err("Nada cabe embaixo. Use os lados ou o topo.".into()));
+            return Some(Err(t!("recusa.embaixo").into()));
         }
         let left = g.kit.left(Good::Part(part));
         if left == 0 {
-            return Some(Err(format!("Acabou: {}.", part.sheet().name)));
+            return Some(Err(t!("mesa.acabou", peca = part.name())));
         }
         let plan = &g.kit.plans[self.slots[0]];
         let limits = g.world.limits;
@@ -342,17 +343,18 @@ impl Desk {
         let good = self.tile.filter(|t| self.info == Some(*t))?;
         (g.kit.left(good) == 0).then(|| {
             let more = match good {
-                Good::Part(_) => "Para usar aqui, tire de um projeto.",
-                Good::Rune(_) => "Para usar aqui, tire de outra casa.",
+                Good::Part(_) => t!("oficina.tire_de_outro"),
+                Good::Rune(_) => t!("grimorio.tire_de_outra"),
             };
-            (format!("Acabou: {}.", good.name()), more.into(), Tone::Idle)
+            let text = t!("mesa.acabou", peca = good.name());
+            (text, more.into(), Tone::Idle)
         })
     }
 
     /// O que a faixa diz: a frase principal, a de apoio e o tom.
     fn words(&self, g: &Game) -> (String, String, Tone) {
         let about = |good: Good| match good {
-            Good::Part(p) => p.sheet().about.to_owned(),
+            Good::Part(p) => p.about().to_owned(),
             Good::Rune(r) => r.about().to_owned(),
         };
         if let Some((text, _)) = &self.note {
@@ -365,12 +367,11 @@ impl Desk {
                     Some(Err(e)) => return (e, String::new(), Tone::Bad),
                     Some(Ok((_, new))) => {
                         let part = self.part.unwrap();
-                        let two = if new.len() > 1 {
-                            "Duas de uma vez: "
+                        let text = if new.len() > 1 {
+                            t!("oficina.duas", peca = part.name())
                         } else {
-                            ""
+                            part.name().into()
                         };
-                        let text = format!("{two}{}", part.sheet().name);
                         return (text, about(Good::Part(part)), Tone::Good);
                     }
                     None => {}
@@ -391,19 +392,19 @@ impl Desk {
                     return (text, String::new(), Tone::Idle);
                 }
                 if let Some(p) = self.part {
-                    let text = format!("{} na mão", p.sheet().name);
-                    return (text, "Agora escolha uma face.".into(), Tone::Good);
+                    let text = t!("oficina.na_mao", peca = p.name());
+                    return (text, t!("oficina.escolha_face").into(), Tone::Good);
                 }
                 if plan.ready() && plan.exposed() > 1 {
                     return (
-                        format!("Fornalha exposta em {} lados", plan.exposed()),
-                        "Se ela quebrar, a máquina explode. Encoste peças para proteger.".into(),
+                        t!("oficina.exposta", n = plan.exposed()),
+                        t!("oficina.exposta.sobre").into(),
                         Tone::Idle,
                     );
                 }
                 (
-                    "Encaixou, funciona.".into(),
-                    "Escolha uma peça e encaixe em uma face.".into(),
+                    t!("oficina.lema").into(),
+                    t!("oficina.comece").into(),
                     Tone::Good,
                 )
             }
@@ -411,8 +412,6 @@ impl Desk {
                 let circle = &g.kit.circles[self.slots[1]];
                 if let (Some(k), Some(r)) = (self.cell, self.rune) {
                     let (tone, text) = foresee(circle, k, r);
-                    // A regra fala em clique, e no controle não há.
-                    let text = text.replace("no clique", "na hora");
                     return (text, String::new(), tone);
                 }
                 if let Some(text) = self.gone(g) {
@@ -430,8 +429,8 @@ impl Desk {
                     return (p.text.clone(), String::new(), Tone::Idle);
                 }
                 (
-                    "O que encosta, liga.".into(),
-                    "Encoste uma forma na Mine e cristais na forma.".into(),
+                    t!("grimorio.lema").into(),
+                    t!("grimorio.comece").into(),
                     Tone::Good,
                 )
             }
@@ -730,7 +729,7 @@ pub fn work(
                         continue;
                     };
                     if k == CORE {
-                        desk.say("A Fornalha é o coração. Ela fica.");
+                        desk.say(t!("oficina.fornalha_fica"));
                         continue;
                     }
                     let next = g.kit.plans[desk.slots[0]].detach(k, desk.mirror);
@@ -932,7 +931,7 @@ impl Desk {
             return;
         }
         if g.kit.left(Good::Rune(rune)) == 0 {
-            self.say(format!("{} já está em outra casa.", rune.name()));
+            self.say(t!("grimorio.em_outra_casa", runa = rune.name()));
             speaker.play("aviso", 0.25);
             return;
         }
@@ -952,14 +951,14 @@ impl Desk {
             let at = beside(k, d);
             let ways = plan.directions(at, d, part);
             if ways.len() < 2 {
-                return self.say("Essa peça é igual de todos os lados.");
+                return self.say(t!("oficina.todos_os_lados"));
             }
             let now = self.dir.unwrap_or(ways[0]);
             let i = ways.iter().position(|x| *x == now).unwrap_or(0);
             let dir = ways[(i + 1) % ways.len()];
             self.dir = Some(dir);
             if part == Part::Wheel && dir != ways[0] {
-                self.say(ACROSS);
+                self.say(t!(ACROSS));
             }
             return;
         }
@@ -971,10 +970,10 @@ impl Desk {
                 self.plan(g, next);
                 self.note = None;
                 if idle {
-                    self.say(ACROSS);
+                    self.say(t!(ACROSS));
                 }
             }
-            None => self.say("Essa peça é igual de todos os lados."),
+            None => self.say(t!("oficina.todos_os_lados")),
         }
     }
 
@@ -1131,6 +1130,13 @@ fn dpad(ui: &mut Ui, parent: Entity, size: f32) {
     }
 }
 
+/// A letra das abas: a mesma em todas, e do tamanho em que o nome mais comprido cabe.
+fn tab_size(room: f32, most: f32) -> f32 {
+    let names = [t!("mesa.oficina"), t!("mesa.grimorio")];
+    let long = names.map(|n| n.chars().count()).into_iter().max();
+    most.min(room / 0.62 / long.unwrap_or(1) as f32)
+}
+
 /// Botão da mesa. O clique pede `act`.
 fn button(ui: &mut Ui, parent: Entity, node: Node, act: Do, on: Option<u32>) -> Entity {
     let (fill, edge) = match on {
@@ -1169,7 +1175,7 @@ fn button(ui: &mut Ui, parent: Entity, node: Node, act: Do, on: Option<u32>) -> 
 fn stock(kit: &Kit, tab: Tab) -> Vec<(&'static str, Vec<Good>)> {
     match tab {
         Tab::Shop => (kit.families().into_iter())
-            .map(|(_, name, own)| (name, own.into_iter().map(Good::Part).collect()))
+            .map(|(f, own)| (f.name(), own.into_iter().map(Good::Part).collect()))
             .collect(),
         Tab::Book => {
             let mut all: Vec<(&str, Vec<Good>)> = vec![];
@@ -1446,8 +1452,8 @@ pub fn paint(
     // ---------- rodapé do controle ----------
     if let [a, z] = sheet.verbs[..] {
         let held = hand.is_some();
-        b.text(a, if held { "Encaixar" } else { "Pegar" });
-        b.text(z, if held { "Largar" } else { "Sair" });
+        b.text(a, t!(if held { "mesa.encaixar" } else { "mesa.pegar" }));
+        b.text(z, t!(if held { "mesa.largar" } else { "mesa.sair" }));
         b.show(sheet.exit, !held);
     }
     b.wide(sheet.wipe, desk.wipe);
@@ -1585,9 +1591,21 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
     let shop = tab == Tab::Shop;
     let swap = press(gear, "Tab", Knob::Select);
     let tabs = [
-        ("Oficina", "r_rudeus", Tab::Shop, g.kit.bench, &swap),
-        ("Grimório", "r_mine", Tab::Book, g.kit.book, &swap),
-        ("Voltar", "", tab, true, &press(gear, "Esc", Knob::B)),
+        (
+            t!("mesa.oficina"),
+            "r_rudeus",
+            Tab::Shop,
+            g.kit.bench,
+            &swap,
+        ),
+        (t!("mesa.grimorio"), "r_mine", Tab::Book, g.kit.book, &swap),
+        (
+            t!("mesa.voltar"),
+            "",
+            tab,
+            true,
+            &press(gear, "Esc", Knob::B),
+        ),
     ];
     let mut exit = Entity::PLACEHOLDER;
     for (i, (name, face, to, known, keys)) in tabs.into_iter().enumerate() {
@@ -1618,7 +1636,7 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
         }
         // A aba aberta não precisa da tecla que leva até ela.
         let (y, c) = if on { (14., CREAM) } else { (4., MUTED) };
-        let text = ui.label(e, 46., y, name, 15.5, c);
+        let text = ui.label(e, 46., y, name, tab_size(73., 15.5), c);
         ui.cmd.entity(text).insert(Pickable::IGNORE);
         if !on {
             // Fica com a última, que é a de voltar.
@@ -1655,7 +1673,7 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
                 ..default()
             };
             let line = caps(ui, e, (54., 3.), &keys(Deed::Cast(i), &seat), 17.);
-            word(ui, line, "para lançar", 11.5, GOLD, false);
+            word(ui, line, t!("mesa.para_lancar"), 11.5, GOLD, false);
             book::name(&g.kit.circles[i])
         };
         let y = if shop { 20. } else { 24. };
@@ -1690,18 +1708,28 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
     let mut wipe = Entity::PLACEHOLDER;
     let pad = gear.pad();
     let buttons = [
-        (press(gear, "U", Knob::Lt), "Desfazer", Do::Undo, sign.undo),
+        (
+            press(gear, "U", Knob::Lt),
+            t!("mesa.desfazer"),
+            Do::Undo,
+            sign.undo,
+        ),
         (
             if pad {
                 press(gear, "", Knob::X)
             } else {
                 vec![]
             },
-            "Limpar",
+            t!("mesa.limpar"),
             Do::Clear,
             true,
         ),
-        (press(gear, "T", Knob::Start), "Pronto", Do::Close, true),
+        (
+            press(gear, "T", Knob::Start),
+            t!("mesa.pronto"),
+            Do::Close,
+            true,
+        ),
     ];
     for (keys, what, act, on) in buttons {
         let main = act == Do::Close;
@@ -1728,7 +1756,7 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
             cap(ui, e, key, 23.);
         }
         if act == Do::Clear && pad {
-            word(ui, e, "Segure:", 13., MUTED, false);
+            word(ui, e, t!("mesa.segure"), 13., MUTED, false);
         }
         word(ui, e, what, 15.5, c, false);
     }
@@ -1771,57 +1799,57 @@ fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Ent
     let rows = match (pad, shop) {
         (true, true) => [
             vec![
-                (vec![], "Peça"),
-                (on(&[Knob::LeftStick]), "Mover"),
-                (on(&[Knob::A]), "Encaixar"),
-                (on(&[Knob::X]), "Tirar"),
-                (on(&[Knob::B]), "Largar"),
+                (vec![], "mesa.peca"),
+                (on(&[Knob::LeftStick]), "mesa.mover"),
+                (on(&[Knob::A]), "mesa.encaixar"),
+                (on(&[Knob::X]), "mesa.tirar"),
+                (on(&[Knob::B]), "mesa.largar"),
             ],
             vec![
-                (on(&[Knob::Y]), "Virar"),
-                (on(&[Knob::Rt]), "Espelho"),
-                (on(&[Knob::RightStick]), "Girar a câmera"),
-                (on(&[Knob::Lb, Knob::Rb]), "Projeto"),
+                (on(&[Knob::Y]), "mesa.virar"),
+                (on(&[Knob::Rt]), "mesa.espelho"),
+                (on(&[Knob::RightStick]), "mesa.girar_camera"),
+                (on(&[Knob::Lb, Knob::Rb]), "mesa.projeto"),
             ],
         ],
         (true, false) => [
             vec![
-                (vec![], "Peça"),
-                (on(&[Knob::LeftStick]), "Mover"),
-                (on(&[Knob::A]), "Encaixar"),
+                (vec![], "mesa.peca"),
+                (on(&[Knob::LeftStick]), "mesa.mover"),
+                (on(&[Knob::A]), "mesa.encaixar"),
             ],
             vec![
-                (on(&[Knob::X]), "Tirar"),
-                (on(&[Knob::B]), "Largar"),
-                (on(&[Knob::Lb, Knob::Rb]), "Magia"),
+                (on(&[Knob::X]), "mesa.tirar"),
+                (on(&[Knob::B]), "mesa.largar"),
+                (on(&[Knob::Lb, Knob::Rb]), "mesa.magia"),
             ],
         ],
         (false, true) => [
             vec![
-                (vec![Left], "Encaixar na face"),
-                (vec![Right], "Tirar"),
-                (vec![Cap("Arraste")], "Girar a câmera"),
+                (vec![Left], "mesa.encaixar_na_face"),
+                (vec![Right], "mesa.tirar"),
+                (vec![Cap(t!("tecla.arraste"))], "mesa.girar_camera"),
             ],
             vec![
-                (vec![Cap("R")], "Virar"),
-                (vec![Cap("X")], "Espelho"),
-                (vec![Cap("Q"), Cap("E")], "Peça"),
-                (vec![Cap("1 a 4")], "Projeto"),
-                (vec![Cap("Setas")], "Mover"),
-                (vec![Cap("Espaço")], "Encaixar"),
+                (vec![Cap("R")], "mesa.virar"),
+                (vec![Cap("X")], "mesa.espelho"),
+                (vec![Cap("Q"), Cap("E")], "mesa.peca"),
+                (vec![Cap(t!("tecla.1a4"))], "mesa.projeto"),
+                (vec![Cap(t!("tecla.setas"))], "mesa.mover"),
+                (vec![Cap(t!("tecla.espaco"))], "mesa.encaixar"),
             ],
         ],
         (false, false) => [
             vec![
-                (vec![Cap("Arraste")], "ou clique para encaixar"),
-                (vec![Right], "Tirar"),
-                (vec![Cap("1 a 4")], "Magia"),
+                (vec![Cap(t!("tecla.arraste"))], "mesa.ou_clique"),
+                (vec![Right], "mesa.tirar"),
+                (vec![Cap(t!("tecla.1a4"))], "mesa.magia"),
             ],
             vec![
-                (vec![Cap("WASD")], "Mover"),
-                (vec![Cap("Q"), Cap("E")], "Peça"),
-                (vec![Cap("Espaço")], "Encaixar"),
-                (vec![Cap("X")], "Tirar"),
+                (vec![Cap("WASD")], "mesa.mover"),
+                (vec![Cap("Q"), Cap("E")], "mesa.peca"),
+                (vec![Cap(t!("tecla.espaco"))], "mesa.encaixar"),
+                (vec![Cap("X")], "mesa.tirar"),
             ],
         ],
     };
@@ -1844,12 +1872,12 @@ fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Ent
             for key in keys {
                 cap(ui, hold, key, 24.);
             }
-            let e = word(ui, line, what, 14.5, MUTED, false);
+            let e = word(ui, line, t!(what), 14.5, MUTED, false);
             ui.cmd.entity(e).insert(Node {
                 margin: UiRect::right(px(10)),
                 ..default()
             });
-            if pad && matches!(what, "Encaixar" | "Largar") {
+            if pad && matches!(what, "mesa.encaixar" | "mesa.largar") {
                 verbs.push(e);
             }
         }

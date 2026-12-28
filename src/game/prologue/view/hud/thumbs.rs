@@ -34,16 +34,17 @@ pub struct Thumbs {
     out: f32,
 }
 
+/// O desenho de um botão, a cor e o nome na tabela de textos.
 fn icon(spot: Spot) -> Option<(Pic, u32, &'static str)> {
     Some(match spot {
-        Spot::Main => (Pic::Icon(Icon::Hammer), GOLD, "Martelo"),
-        Spot::Shield => (Pic::Icon(Icon::Shield), 0x7fb6ff, "Escudo"),
-        Spot::Dodge => (Pic::File("i_esquiva"), 0x78eddb, "Esquiva"),
-        Spot::Heal => (Pic::Icon(Icon::Potion), 0x7ddc6a, "Cura"),
-        Spot::Book => (Pic::Icon(Icon::Book), GOLD, "Mochila"),
-        Spot::Pause => (Pic::Icon(Icon::Pause), CREAM, "Pausa"),
-        Spot::Spin => (Pic::File("i_gira"), GOLD, "Girar"),
-        Spot::Cancel => (Pic::File("i_cancela"), 0xff5a45, "Desistir"),
+        Spot::Main => (Pic::Icon(Icon::Hammer), GOLD, "botao.martelo"),
+        Spot::Shield => (Pic::Icon(Icon::Shield), 0x7fb6ff, "botao.escudo"),
+        Spot::Dodge => (Pic::File("i_esquiva"), 0x78eddb, "botao.esquiva"),
+        Spot::Heal => (Pic::Icon(Icon::Potion), 0x7ddc6a, "botao.cura"),
+        Spot::Book => (Pic::Icon(Icon::Book), GOLD, "botao.mochila"),
+        Spot::Pause => (Pic::Icon(Icon::Pause), CREAM, "botao.pausa"),
+        Spot::Spin => (Pic::File("i_gira"), GOLD, "botao.girar"),
+        Spot::Cancel => (Pic::File("i_cancela"), 0xff5a45, "botao.desistir"),
         _ => return None,
     })
 }
@@ -119,7 +120,7 @@ impl Thumbs {
 }
 
 fn button(ui: &mut Ui, studio: &Studio, parent: Entity, spot: Spot) -> Button {
-    let (pic, tone, name) = icon(spot).expect("botão sem desenho");
+    let (pic, tone, _) = icon(spot).expect("botão sem desenho");
     let root = loose(ui, parent, 0., 0.);
     let big = spot == Spot::Main;
     let mut node = inner(if big { 0.85 } else { 1. });
@@ -152,7 +153,7 @@ fn button(ui: &mut Ui, studio: &Studio, parent: Entity, spot: Spot) -> Button {
         ..default()
     };
     let name_line = ui.cmd.spawn((ChildOf(root), line, Pickable::IGNORE)).id();
-    let label = word(ui, name_line, name, 19., CREAM, false);
+    let label = word(ui, name_line, "", 19., CREAM, false);
     Button {
         spot,
         root,
@@ -221,15 +222,13 @@ pub fn draw(hud: &mut Hud, ui: &Ui, b: &mut Brush, now: &Now) {
         b.node(q.root, round(at, r));
         let held = f.held(q.spot);
         let over = q.spot == Spot::Cancel && f.gone_over();
-        let rides = q.spot == Spot::Dodge && me.ride.is_some();
+        let mut name = icon(q.spot).map_or("", |i| i.2);
         if q.spot == Spot::Dodge {
-            let (file, name) = if rides {
-                ("i_sair", "Descer")
-            } else {
-                ("i_esquiva", "Esquiva")
-            };
+            let mut file = "i_esquiva";
+            if me.ride.is_some() {
+                (file, name) = ("i_sair", "botao.descer");
+            }
             b.image(q.pic, now.studio.image(&ui.assets, Pic::File(file)));
-            b.text(q.name, name);
         }
         let mut alpha = match q.spot {
             Spot::Cancel | Spot::Spin => 1.,
@@ -270,7 +269,11 @@ pub fn draw(hud: &mut Hud, ui: &Ui, b: &mut Brush, now: &Now) {
             b.pie(q.pie, &[(wait / HEAL_WAIT, ink), (1., Color::NONE)]);
             b.text(q.secs, &format!("{}", wait.ceil()));
         }
-        b.show(q.name, now.see[who] || q.spot == Spot::Spin);
+        let named = now.see[who] || q.spot == Spot::Spin;
+        b.show(q.name, named);
+        if named {
+            b.text(q.name, t!(name));
+        }
     }
 
     b.show(t.swap, live(Spot::Mate));

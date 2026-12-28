@@ -5,6 +5,7 @@ use super::{
     touch::Spot,
 };
 use crate::game::{
+    lang::t,
     prologue::game::Game,
     rules::{MINE, RUDEUS},
     ui::{CREAM, INK, NAVY, Screen, Ui, rect},
@@ -310,7 +311,7 @@ fn typed(deed: Deed, s: &Seat) -> Vec<Key> {
         Deed::Aim | Deed::Pick | Deed::Next => vec![],
         Deed::Hammer => vec![Left],
         Deed::Guard | Deed::Cancel => vec![Right],
-        Deed::Dodge => all(&["Espaço"]),
+        Deed::Dodge => all(&[t!("tecla.espaco")]),
         Deed::Ask(i) if s.rides => casts(i),
         Deed::Ask(i) => all(&[LETTERS[i]]),
         Deed::Cast(i) => casts(i),

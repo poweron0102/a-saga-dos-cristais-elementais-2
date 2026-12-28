@@ -8,8 +8,8 @@ pub mod options;
 mod panels;
 mod story;
 use super::{
-    GameState, PlayState, heroes::HeroId, intent::ControlMode, persistence::Loadout, tutorial::Run,
-    visuals::art::color,
+    GameState, PlayState, heroes::HeroId, intent::ControlMode, lang::t, persistence::Loadout,
+    tutorial::Run, visuals::art::color,
 };
 use bevy::{
     ecs::system::SystemParam, input::InputSystems, platform::collections::HashMap, prelude::*,
@@ -728,11 +728,24 @@ pub fn write(text: &mut Mut<Text>, value: String) {
 }
 
 pub fn clock(seconds: u32) -> String {
-    if seconds >= 3600 {
-        format!("{} h {:02} min", seconds / 3600, seconds / 60 % 60)
+    let m = seconds / 60;
+    if m >= 60 {
+        t!("tempo.horas", h = m / 60, m = format!("{:02}", m % 60))
     } else {
-        format!("{} min", seconds / 60)
+        t!("tempo.minutos", m = m)
     }
+}
+
+/// O mesmo com os segundos, para o que dura pouco.
+pub fn stopwatch(seconds: u32) -> String {
+    let s = format!("{:02}", seconds % 60);
+    t!("tempo.segundos", m = seconds / 60, s = s)
+}
+
+/// `Fim do prólogo` vira `F I M   D O   P R Ó L O G O`, para as linhas de cima dos títulos.
+pub fn spaced(text: &str) -> String {
+    let all: Vec<String> = text.to_uppercase().chars().map(String::from).collect();
+    all.join(" ")
 }
 
 #[cfg(test)]

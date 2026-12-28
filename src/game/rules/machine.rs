@@ -66,7 +66,6 @@ pub struct Block {
 pub struct Machine {
     pub id: u32,
     pub slot: Option<usize>,
-    pub name: String,
     pub at: Vec2,
     pub vel: Vec2,
     pub ground: f32,
@@ -329,16 +328,15 @@ impl World {
         feet: f32,
     ) -> Result<u32, &'static str> {
         if !plan.ready() {
-            return Err("Projeto vazio");
+            return Err("aviso.vazio");
         }
         let (at, ground) = self
             .find_room(plan, at, angle, feet)
-            .ok_or("Sem espaço aqui")?;
+            .ok_or("aviso.sem_espaco")?;
         let id = self.id();
         let mut m = Machine {
             id,
             slot,
-            name: plan.name(),
             at,
             vel: Vec2::ZERO,
             ground,
@@ -626,11 +624,7 @@ impl World {
             } else {
                 Cue::Abyss(m.pos())
             });
-            self.cue(Cue::MachineLost {
-                slot: m.slot,
-                name: m.name,
-                fell: true,
-            });
+            self.cue(Cue::MachineLost { slot: m.slot });
             return false;
         }
         true
@@ -1562,11 +1556,7 @@ impl World {
             let out = b.vel + (b.at - m.at) * 5.;
             self.scrap(b.part, Vec3::new(b.at.x, b.h, b.at.y), out, m.angle, 1.);
         }
-        self.cue(Cue::MachineLost {
-            slot: m.slot,
-            name: m.name.clone(),
-            fell: false,
-        });
+        self.cue(Cue::MachineLost { slot: m.slot });
         let at = m.pos() + Vec3::Y * 0.6;
         self.explode_with(at, 2.2, 35., 9., false, m.effect, None);
     }

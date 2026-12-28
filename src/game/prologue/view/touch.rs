@@ -497,7 +497,7 @@ pub mod tests {
     #[test]
     fn a_scene_only_leaves_the_talk_and_the_pause() {
         let mut g = game(false);
-        g.say("teste", &["R neutra: Oi."]);
+        g.say("chegada");
         g.tick();
         g.scene = true;
         let all = live(&g, RUDEUS);

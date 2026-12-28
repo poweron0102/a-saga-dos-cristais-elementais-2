@@ -61,15 +61,6 @@ impl Kind {
             Self::Part => row(1., 60., 0., 0.6, 1.2, 0., 0., 9., 9., None),
         }
     }
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Automaton => "Autômato",
-            Self::Rat => "Rato de corda",
-            Self::Thrower => "Lançador",
-            Self::Barrel => "Barril",
-            Self::Part => "Caldeira",
-        }
-    }
 }
 
 /// O que não pode acertar duas vezes seguidas.

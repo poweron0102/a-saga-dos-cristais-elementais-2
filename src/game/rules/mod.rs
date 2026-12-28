@@ -261,8 +261,6 @@ pub enum Cue {
     },
     MachineLost {
         slot: Option<usize>,
-        name: String,
-        fell: bool,
     },
     Mounted(usize),
     Temper(u32, Effect),

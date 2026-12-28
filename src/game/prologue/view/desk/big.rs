@@ -34,7 +34,7 @@ pub fn around(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign
     let after = slots(ui, studio, frame, g, sign, after + 16.);
     let done = f.size.x - f.edge - 132.;
     let e = button(ui, frame, rect(done, 15., 132., 74.), Do::Close, Some(MINT));
-    center(ui, e, "Pronto", 24.);
+    center(ui, e, t!("mesa.pronto"), 24.);
     // ---------- nome ----------
     let name = if sign.tab == Tab::Shop {
         g.kit.plans[sign.slot].name()
@@ -78,8 +78,8 @@ fn center(ui: &mut Ui, parent: Entity, text: &str, size: f32) {
 fn tabs(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign) -> f32 {
     let mut x = sign.floor.edge;
     for (name, face, to, known, tone) in [
-        ("Oficina", "r_rudeus", Tab::Shop, g.kit.bench, GOLD),
-        ("Grimório", "r_mine", Tab::Book, g.kit.book, PINK),
+        (t!("mesa.oficina"), "r_rudeus", Tab::Shop, g.kit.bench, GOLD),
+        (t!("mesa.grimorio"), "r_mine", Tab::Book, g.kit.book, PINK),
     ] {
         if !known {
             continue;
@@ -91,7 +91,8 @@ fn tabs(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign) -> f
         node.border_radius = BorderRadius::MAX;
         studio.pic(ui, e, node, Pic::File(face));
         let y = if on || !sign.gear.pad() { 22. } else { 10. };
-        let text = ui.label(e, 70., y, name, 22., if on { CREAM } else { MUTED });
+        let c = if on { CREAM } else { MUTED };
+        let text = ui.label(e, 70., y, name, tab_size(106., 22.), c);
         ui.cmd.entity(text).insert(Pickable::IGNORE);
         if !on && sign.gear.pad() {
             caps(ui, e, (70., 40.), &press(sign.gear, "", Knob::Select), 20.);
@@ -132,21 +133,33 @@ fn feet(ui: &mut Ui, studio: &Studio, frame: Entity, sign: &Sign) -> Vec<Pick> {
     let side = (step - 10.).min(86.);
     let mirror = if sign.mirror { MINT } else { LINE };
     let mut all = vec![
-        (Pic::File("i_cancela"), RED, "Tirar", Do::Remove, Knob::X),
+        (
+            Pic::File("i_cancela"),
+            RED,
+            t!("mesa.tirar"),
+            Do::Remove,
+            Knob::X,
+        ),
         (
             Pic::Icon(Icon::Undo),
             if sign.undo { CREAM } else { LINE },
-            "Desfazer",
+            t!("mesa.desfazer"),
             Do::Undo,
             Knob::Lt,
         ),
     ];
     if sign.tab == Tab::Shop {
-        let turn = (Pic::File("i_gira"), GOLD, "Virar", Do::Turn, Knob::Y);
+        let turn = (
+            Pic::File("i_gira"),
+            GOLD,
+            t!("mesa.virar"),
+            Do::Turn,
+            Knob::Y,
+        );
         let pair = (
             Pic::File("i_trocar"),
             mirror,
-            "Espelho",
+            t!("mesa.espelho"),
             Do::Mirror,
             Knob::Rt,
         );
@@ -281,7 +294,7 @@ pub fn card(
     };
     match about {
         Some(Good::Part(part)) => {
-            title(ui, part.sheet().name);
+            title(ui, part.name());
             let line = row(ui, all, 18.);
             let side = Node {
                 width: px(124),
@@ -299,18 +312,18 @@ pub fn card(
             for (file, words) in shop::facts(g, part) {
                 self::line(ui, studio, list, &[(Pic::File(file), 30.)], &words, 20.);
             }
-            text(ui, all, part.sheet().about, 19., 0xb9c7da);
+            text(ui, all, part.about(), 19., 0xb9c7da);
         }
         Some(Good::Rune(r)) => {
             title(ui, r.name());
-            let mana = format!("{} de mana", r.mana());
+            let mana = t!("grimorio.mana", n = r.mana());
             let icons = [(pics::rune(r), 72.), (Pic::File("s_mana"), 30.)];
             line(ui, studio, all, &icons, &mana, 20.);
             let Rune::Gem(gem) = r else {
                 text(ui, all, r.about(), 19., 0xb9c7da);
                 return;
             };
-            let deed = format!("Em inimigos, {}.", gem.effect().deed());
+            let deed = t!("grimorio.em_inimigos", feito = gem.effect().deed());
             text(ui, all, &deed, 19., 0xb9c7da);
             for (x, e) in book::mixes(g, gem) {
                 let icons = [r, x].map(|r| (pics::rune(r), 34.));
@@ -329,7 +342,7 @@ pub fn card(
             }
             let crew = shop::crew(&g.kit.plans[sign.slot]);
             if crew.is_empty() {
-                text(ui, all, shop::BARE, 19., 0xb9c7da);
+                text(ui, all, t!(shop::BARE), 19., 0xb9c7da);
             }
             for (part, name) in crew.into_iter().take((room / 74.) as usize) {
                 let line = row(ui, all, 14.);

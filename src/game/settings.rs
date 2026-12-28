@@ -1,4 +1,5 @@
 //! Opções do jogador, separadas do progresso, e a leitura e gravação de tudo que se guarda.
+use super::lang::{Lang, t};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,12 +27,12 @@ impl Preset {
     ];
     pub fn name(self) -> &'static str {
         match self {
-            Self::Minimo => "Mínimo",
-            Self::Baixo => "Baixo",
-            Self::Medio => "Médio",
-            Self::Alto => "Alto",
-            Self::Ultra => "Ultra",
-            Self::Personalizado => "Personalizado",
+            Self::Minimo => t!("qualidade.minimo"),
+            Self::Baixo => t!("qualidade.baixo"),
+            Self::Medio => t!("qualidade.medio"),
+            Self::Alto => t!("qualidade.alto"),
+            Self::Ultra => t!("qualidade.ultra"),
+            Self::Personalizado => t!("qualidade.personalizado"),
         }
     }
 }
@@ -39,6 +40,7 @@ impl Preset {
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub language: Lang,
     pub preset: Preset,
     /// Falso até a primeira medição automática.
     pub measured: bool,
@@ -73,6 +75,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let mut s = Self {
+            language: Lang::default(),
             preset: Preset::Medio,
             measured: false,
             scale: 100,
@@ -145,9 +148,15 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        read::<Self>(FILE)
-            .map(Self::sane)
-            .unwrap_or_else(|| Self::first(handheld()))
+        if let Some(saved) = read::<Self>(FILE) {
+            return saved.sane();
+        }
+        let mut s = Self::first(handheld());
+        // O laboratório sempre começa na mesma, para as capturas não mudarem de máquina.
+        if !sandboxed() {
+            s.language = Lang::of_device();
+        }
+        s
     }
 
     /// A primeira vez neste aparelho. O celular começa leve, e a medição cuida do resto.
@@ -267,6 +276,10 @@ mod tests {
         let weird: Settings = ron::from_str("(scale: 3, shadows: 900, msaa: 9)").unwrap();
         let weird = weird.sane();
         assert_eq!((weird.scale, weird.shadows, weird.msaa), (40, 1024, 4));
+        // Quem já jogava antes de haver outras línguas continua na mesma.
+        assert_eq!(weird.language, Lang::default());
+        let other: Settings = ron::from_str("(language: \"en\", volume: 30)").unwrap();
+        assert_eq!((other.language.name(), other.volume), ("English", 30));
         // O celular começa leve, sem que isso conte como escolha de quem joga.
         let first = Settings::first(true);
         assert_eq!((first.preset, first.measured), (Preset::Baixo, false));

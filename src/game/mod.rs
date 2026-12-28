@@ -10,6 +10,7 @@ mod heroes;
 mod intent;
 #[cfg(feature = "lab")]
 pub mod lab;
+mod lang;
 mod magic;
 mod maps;
 mod persistence;
@@ -83,6 +84,7 @@ impl Plugin for GamePlugin {
             .get_resource_or_init::<Time<Virtual>>()
             .set_max_delta(std::time::Duration::from_millis(60));
         app.add_plugins((
+            lang::plugin,
             SimulationPlugin,
             intent::ControlsPlugin,
             camera::CameraPlugin,

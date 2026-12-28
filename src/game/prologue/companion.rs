@@ -1,6 +1,6 @@
 //! Quem o jogador não controla: segue, luta, conserta, sobe no carro, sai da marca
 //! vermelha e atende aos pedidos de magia.
-use super::game::Game;
+use super::game::{Game, Notice};
 use crate::game::rules::{
     MINE, Phase, RUDEUS, Who, facing,
     land::{EYE, STEP},
@@ -64,7 +64,7 @@ impl Game {
             }
         };
         if own && target.is_none() {
-            return self.tell("Nenhuma máquina em campo");
+            return self.tell(Notice::Says("aviso.sem_maquina"));
         }
         let car = target.and_then(|id| self.world.machine(id));
         let far = match car {

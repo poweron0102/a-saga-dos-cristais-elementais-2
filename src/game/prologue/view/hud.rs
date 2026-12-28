@@ -21,8 +21,9 @@ use super::{
 };
 use crate::game::{
     camera::MainCamera,
+    lang::{Lang, Spoken, t},
     prologue::{
-        game::{Game, Hint, Voice},
+        game::{Game, Hint, Notice, Voice},
         kit::Good,
     },
     rules::{MINE, Phase, RUDEUS, boiler::Act, land::SCALE},
@@ -33,8 +34,8 @@ use bevy::{asset::LoadedFolder, prelude::*};
 use std::f32::consts::PI;
 
 const TITLE: f32 = 2.75;
-/// Na ordem dos heróis: o nome, o retrato e a cor de cada um.
-const NAMES: [&str; 2] = ["Rudeus", "Mine"];
+/// Na ordem dos heróis: o nome na tabela de textos, o retrato e a cor de cada um.
+pub const NAMES: [&str; 2] = ["heroi.rudeus", "heroi.mine"];
 const FACES: [&str; 2] = ["r_rudeus", "r_mine"];
 const TONES: [u32; 2] = [GOLD, PINK];
 
@@ -181,6 +182,8 @@ pub struct Hud {
     tips: [Option<Tip>; 2],
     lesson: Option<Lesson>,
     found: Vec<(Good, Entity, Entity, Entity)>,
+    /// Em que língua o que se achou está escrito.
+    spoken: Lang,
     parts: Entity,
     /// Os quatro quartos da vida da Caldeira: moldura, vida e o rastro do que saiu.
     limbs: Vec<(Entity, Entity, Entity)>,
@@ -195,7 +198,7 @@ pub struct Hud {
     numbers: Vec<Entity>,
     signal: Entity,
     signal_left: f32,
-    told: Option<String>,
+    told: Option<Notice>,
     aim: Entity,
     aim_sign: Option<Load>,
     last: f32,
@@ -299,6 +302,7 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         tips: [None, None],
         lesson: None,
         found: vec![],
+        spoken: default(),
         parts,
         limbs: vec![],
         layers: vec![],
@@ -410,8 +414,8 @@ pub fn refresh(
     studio: Res<Studio>,
     air: Res<Air>,
     hands: Res<Hands>,
-    screen: Res<Screen>,
-    zoom: Res<UiScale>,
+    (screen, zoom): (Res<Screen>, Res<UiScale>),
+    spoken: Res<Spoken>,
     mut fingers: ResMut<Fingers>,
     camera: Eye,
     mut hud: ResMut<Hud>,
@@ -443,7 +447,7 @@ pub fn refresh(
     screens(hud, &mut b, &now);
     talk(hud, &mut ui, &mut b, &now, &now.seats[hands.actor(g)]);
     tips::draw(hud, &mut ui, &mut b, &now);
-    found(hud, &mut ui, &mut b, &studio, g);
+    found(hud, &mut ui, &mut b, &studio, g, spoken.0);
     limbs(hud, &mut ui, &mut b, &now);
     list::draw(hud, &mut ui, &mut b, &now);
     around(hud, &ui, &mut b, &stage, &now, &sight);
@@ -498,10 +502,10 @@ fn screens(hud: &mut Hud, b: &mut Brush, now: &Now) {
     let on = alpha > 0.002 && g.title.is_some();
     b.show(shade, on);
     b.show(hold, on);
-    if let Some((above, what, bad)) = g.title.as_ref().filter(|_| on) {
-        b.text(over, above);
-        b.text(name, what);
-        let c = color(if *bad { 0xff8a7a } else { CREAM });
+    if let Some((above, what, bad)) = g.title.filter(|_| on) {
+        b.text(over, above.map_or("", |k| t!(k)));
+        b.text(name, t!(what));
+        let c = color(if bad { 0xff8a7a } else { CREAM });
         b.ink(name, c.with_alpha(alpha));
         b.ink(over, color(GOLD).with_alpha(alpha));
         b.tint(shade, color(INK).with_alpha(alpha * 0.82));
@@ -605,7 +609,7 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
             height: px(20),
             ..default()
         });
-        word(ui, head, NAMES[who], 14., tone, false);
+        word(ui, head, t!(NAMES[who]), 14., tone, false);
         let skip = row(ui, head, 3.);
         let text = ui.label(side, 0., 0., "", 17., CREAM);
         let font = ui.font(15.).with_font_size(17.);
@@ -629,7 +633,7 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
             .cmd
             .spawn((
                 ChildOf(text),
-                TextSpan::new(l.text),
+                TextSpan::new(l.text()),
                 font,
                 TextColor(Color::NONE),
             ))
@@ -650,13 +654,13 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
     let Some(t) = &mut hud.talk else { return };
     match &g.line {
         Some(l) if l.serial == t.serial => {
-            let n = l
-                .text
+            let text = l.text();
+            let n = text
                 .char_indices()
                 .nth(l.shown as usize)
-                .map_or(l.text.len(), |c| c.0);
-            b.span(t.said, &l.text[..n]);
-            b.span(t.rest, &l.text[n..]);
+                .map_or(text.len(), |c| c.0);
+            b.span(t.said, &text[..n]);
+            b.span(t.rest, &text[n..]);
             t.left = (t.left + dt / 0.2).min(1.);
         }
         _ => t.left -= dt / 0.2,
@@ -693,10 +697,11 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
     b.place(t.face, Vec2::ZERO, 1. + pop, -pop * 0.4);
 }
 
-fn found(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game) {
+fn found(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, lang: Lang) {
     let same =
         hud.found.len() == g.found.len() && hud.found.iter().zip(&g.found).all(|(a, f)| a.0 == f.0);
-    if !same {
+    if !same || hud.spoken != lang {
+        hud.spoken = lang;
         if let Some(first) = hud.found.first() {
             ui.cmd.entity(first.3).despawn();
         }
@@ -999,15 +1004,14 @@ fn around(hud: &mut Hud, ui: &Ui, b: &mut Brush, stage: &Stage, now: &Now, sight
 /// vazio salta da Mine, o timão aparece riscado.
 fn signal(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, stage: &Stage, now: &Now, sight: &Sight) {
     let (g, studio) = (now.g, now.studio);
-    let text = g.notice.as_ref().map(|n| n.0.clone());
-    let fresh = g.notice.as_ref().is_some_and(|n| n.1 > 2.17);
-    if (text != hud.told || fresh && hud.signal_left < 1.)
-        && let Some(text) = &text
+    let notice = g.notice.map(|n| n.0);
+    let fresh = g.notice.is_some_and(|n| n.1 > 2.17);
+    if (notice != hud.told || fresh && hud.signal_left < 1.)
+        && let Some(notice) = notice
     {
         hud.wake();
         ui.cmd.entity(hud.signal).despawn_related::<Children>();
         hud.signal_left = 1.5;
-        let plan = |name: &str| (0..4).find(|&i| g.kit.plans[i].name() == name);
         let mut shaken = None;
         let line = row(ui, hud.signal, 5.);
         let icon = |ui: &mut Ui, pic: Pic, crossed: bool| {
@@ -1021,33 +1025,28 @@ fn signal(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, stage: &Stage, now: &Now, s
                 studio.pic(ui, e, rect(12., 12., 28., 28.), Pic::File("i_cancela"));
             }
         };
-        if let Some((name, _)) = text.split_once(" volta") {
-            shaken = plan(name);
-        } else if text.contains("sem mana") {
-            let e = seal(ui, studio, line, "s_mana", 46.);
-            let n = Text::new((g.world.mana as u32).to_string());
-            ui.cmd.entity(e).insert(n);
-            if let Some(k) = &mut hud.kits[MINE] {
-                k.run_dry();
+        match notice {
+            Notice::Waits(slot, _) => shaken = Some(slot),
+            Notice::Lost(slot) => shaken = slot,
+            Notice::NoMana => {
+                let e = seal(ui, studio, line, "s_mana", 46.);
+                let n = Text::new((g.world.mana as u32).to_string());
+                ui.cmd.entity(e).insert(n);
+                if let Some(k) = &mut hud.kits[MINE] {
+                    k.run_dry();
+                }
             }
-        } else if let Some(name) = text
-            .strip_prefix("Você perdeu ")
-            .or_else(|| text.strip_prefix("O buraco levou "))
-            .and_then(|t| t.split_once(". Refazer"))
-            .map(|t| t.0)
-        {
-            shaken = plan(name);
-        } else if text.contains("banco") || text.contains("por perto") {
-            icon(ui, Pic::File("i_volante"), true);
-        } else {
-            icon(ui, Pic::File("i_oficina"), true);
-            word(ui, line, text, 15., CREAM, false);
+            Notice::NoSeat => icon(ui, Pic::File("i_volante"), true),
+            Notice::Says(key) => {
+                icon(ui, Pic::File("i_oficina"), true);
+                word(ui, line, t!(key), 15., CREAM, false);
+            }
         }
         if let (Some(i), Some(k)) = (shaken, &mut hud.kits[RUDEUS]) {
             k.refuse(i);
         }
     }
-    hud.told = text;
+    hud.told = notice;
     hud.signal_left = (hud.signal_left - now.dt).max(0.);
     b.show(hud.signal, hud.signal_left > 0. && !g.scene);
     // Em cima de quem errou, e não de quem se controla.
@@ -1189,8 +1188,8 @@ fn handling(g: &Game, slot: usize, s: &Seat) -> Vec<(Tag, Vec<Key>)> {
     ];
     if s.gear.pad() {
         let put = usable(g, Deed::Summon(slot), s);
-        all.push((Tag::Word("outra"), usable(g, change(RUDEUS, s), s)));
-        all.push((Tag::Word("soltar para pôr"), put));
+        all.push((Tag::Word(t!("dica.outra")), usable(g, change(RUDEUS, s), s)));
+        all.push((Tag::Word(t!("dica.soltar")), put));
     }
     all.retain(|a| !a.1.is_empty());
     all

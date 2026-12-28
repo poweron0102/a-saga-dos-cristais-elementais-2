@@ -4,82 +4,77 @@ use super::*;
 
 pub type Line = (Vec<Key>, String);
 
-/// Tudo o que se pode fazer, na ordem da lista. O que não serve agora sai em `lines`.
+/// Tudo o que se pode fazer, na ordem da lista, com o nome na tabela de textos. O que
+/// não serve agora sai em `lines`.
 fn deeds(g: &Game, s: &Seat) -> Vec<(Vec<Deed>, &'static str)> {
     let rudeus = s.who == RUDEUS;
     let all = |deed: fn(usize) -> Deed| (0..4).map(deed).collect::<Vec<_>>();
     // Um jogador só com os dois no carro: ele dirige e ela lança.
     let hers = !rudeus && !s.crew;
-    let recall = if Deed::Recall.holds(s.gear) {
-        "recolher a máquina"
-    } else {
-        "Recolher a máquina"
-    };
+    let pick = |on: bool, yes: &'static str, no: &'static str| if on { yes } else { no };
     vec![
-        (vec![Deed::Walk], if s.rides { "Dirigir" } else { "Andar" }),
-        (vec![Deed::Sway], "Desviar"),
-        (vec![Deed::Aim], "Mirar"),
-        (vec![Deed::Hammer], "Martelo"),
-        (vec![Deed::Guard], "Escudo"),
+        (
+            vec![Deed::Walk],
+            pick(s.rides, "comando.dirigir", "comando.andar"),
+        ),
+        (vec![Deed::Sway], "comando.desviar"),
+        (vec![Deed::Aim], "comando.mirar"),
+        (vec![Deed::Hammer], "comando.martelo"),
+        (vec![Deed::Guard], "comando.escudo"),
         (
             vec![Deed::Dodge],
-            if rudeus {
-                "Esquivar. Na hora do golpe, contra-ataca"
-            } else {
-                "Esquivar"
-            },
+            pick(rudeus, "comando.contra_atacar", "comando.esquivar"),
         ),
         (
             all(Deed::Cast),
-            if hers { "Lançar magia" } else { "Mine lança" },
+            pick(hers, "comando.lancar", "comando.mine_lanca"),
         ),
         (
             vec![Deed::Pick],
-            if rudeus {
-                "Escolher a magia da Mine"
-            } else {
-                "Escolher a máquina"
-            },
+            pick(rudeus, "comando.escolher_magia", "comando.escolher_maquina"),
         ),
-        (all(Deed::Ask), "Pedir magia à Mine"),
-        (all(Deed::Summon), "mirar. Soltar: chamar máquina"),
-        (vec![Deed::Next], "Passar para outra máquina"),
+        (all(Deed::Ask), "comando.pedir"),
+        (all(Deed::Summon), "comando.segurar.chamar"),
+        (vec![Deed::Next], "comando.outra_maquina"),
         (
             vec![Deed::Mount],
             match (s.rides, rudeus) {
-                (true, _) => "Descer",
-                (_, true) => "Subir na máquina",
-                _ => "Subir de carona",
+                (true, _) => "comando.descer",
+                (_, true) => "comando.subir",
+                _ => "comando.carona",
             },
         ),
-        (vec![Deed::Recall], recall),
-        (vec![Deed::Heal], "Curar"),
+        (
+            vec![Deed::Recall],
+            pick(
+                Deed::Recall.holds(s.gear),
+                "comando.segurar.recolher",
+                "comando.recolher",
+            ),
+        ),
+        (vec![Deed::Heal], "comando.curar"),
         (
             vec![Deed::HealAlly],
-            if rudeus {
-                "curar a Mine"
-            } else {
-                "curar o Rudeus"
-            },
+            pick(
+                rudeus,
+                "comando.segurar.curar_mine",
+                "comando.segurar.curar_rudeus",
+            ),
         ),
         (
             vec![Deed::Swap],
-            if rudeus {
-                "Jogar com a Mine"
-            } else {
-                "Jogar com o Rudeus"
-            },
+            pick(rudeus, "comando.jogar_mine", "comando.jogar_rudeus"),
         ),
         (
             vec![Deed::Bench],
             match (g.kit.bench, g.kit.book) {
-                (true, true) => "Oficina e Grimório",
-                (true, false) => "Oficina",
-                _ => "Grimório",
+                (true, true) => "comando.menus",
+                (true, false) => "mesa.oficina",
+                _ => "mesa.grimorio",
             },
         ),
-        (vec![Deed::Skip], "Na conversa: passar a fala"),
-        (vec![Deed::Pause], "Pausar"),
+        (vec![Deed::Skip], "comando.passar"),
+        (vec![Deed::Pause], "comando.pausar"),
     ]
 }
 
@@ -87,7 +82,8 @@ fn deeds(g: &Game, s: &Seat) -> Vec<(Vec<Deed>, &'static str)> {
 /// toque quando o botão é o mesmo.
 pub fn lines(g: &Game, s: &Seat) -> Vec<Line> {
     let mut out: Vec<Line> = vec![];
-    for (deeds, text) in deeds(g, s) {
+    for (deeds, name) in deeds(g, s) {
+        let text = t!(name);
         let keys: Vec<Key> = deeds.iter().flat_map(|d| usable(g, *d, s)).collect();
         if keys.is_empty() {
             continue;
@@ -95,10 +91,9 @@ pub fn lines(g: &Game, s: &Seat) -> Vec<Line> {
         let holds = deeds[0].holds(s.gear);
         match out.last_mut() {
             Some((same, before)) if holds && *same == keys => {
-                before.push_str(". Segurar: ");
-                before.push_str(text);
+                *before = t!("comando.tocar_ou_segurar", toque = before, acao = text);
             }
-            _ if holds => out.push((keys, format!("Segurar: {text}"))),
+            _ if holds => out.push((keys, t!("comando.segurar", acao = text))),
             _ => out.push((keys, text.into())),
         }
     }
@@ -145,7 +140,7 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
             continue;
         }
         ui.cmd.entity(panel).despawn_related::<Children>();
-        word(ui, panel, NAMES[who], 19., TONES[who], true);
+        word(ui, panel, t!(NAMES[who]), 19., TONES[who], true);
         // A coluna das teclas tem a largura da fileira mais larga.
         let grid = ui
             .cmd

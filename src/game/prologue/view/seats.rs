@@ -3,17 +3,19 @@
 use super::{
     Opening,
     hands::{Gear, Grip, Hands},
+    hud::NAMES,
     menus::{Act, Launch, tip, tips},
     widgets::{Brush, Key, Knob, knob, sheet, word},
 };
 use crate::game::{
     GameState,
+    lang::t,
     prologue::kit::Kit,
     rules::{MINE, RUDEUS},
     sound::Speaker,
     ui::{
         CREAM, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, PINK, RED, Repeat, SELECTED, Tap, Ui,
-        cross, rect,
+        cross, rect, spaced,
     },
     visuals::art::color,
 };
@@ -27,13 +29,9 @@ use bevy::{
 };
 
 const DEPTH: usize = 2;
-const NAMES: [&str; 2] = ["Rudeus", "Mine"];
 const INKS: [u32; 2] = [GOLD, PINK];
-/// O que cada um faz, em duas linhas curtas.
-const CRAFT: [&str; 2] = [
-    "Briga de perto com martelo e escudo.\nMonta e dirige as máquinas.",
-    "Luta de longe com quatro magias.\nNo carro, atira enquanto ele dirige.",
-];
+/// O que cada um faz, em duas linhas curtas, na tabela de textos.
+const CRAFT: [&str; 2] = ["quem.rudeus", "quem.mine"];
 /// Tamanho de um aparelho, e onde fica o lugar dele em cada herói.
 const CARD: Vec2 = Vec2::new(320., 80.);
 const PLACES: [Vec2; 2] = [Vec2::new(82., 482.), Vec2::new(878., 482.)];
@@ -56,11 +54,11 @@ pub enum Then {
 
 impl Then {
     fn word(&self) -> &'static str {
-        match self {
-            Self::Levels => "Seguir",
-            Self::Enter(_) => "Começar",
-            Self::Pause => "Pronto",
-        }
+        t!(match self {
+            Self::Levels => "quem.seguir",
+            Self::Enter(_) => "quem.comecar",
+            Self::Pause => "quem.pronto",
+        })
     }
 }
 
@@ -182,11 +180,11 @@ struct Board {
 impl Board {
     fn name(&self, grip: Grip) -> String {
         match grip {
-            Grip::Keys => "Teclado e mouse".into(),
-            Grip::Touch => "Toque na tela".into(),
+            Grip::Keys => t!("quem.teclado").into(),
+            Grip::Touch => t!("quem.toque").into(),
             Grip::Pad(e) => {
                 let i = self.known.iter().position(|k| *k == e).unwrap_or(0);
-                format!("Controle {}", i + 1)
+                t!("quem.controle", n = i + 1)
             }
         }
     }
@@ -203,20 +201,18 @@ impl Board {
             return (self.nag.0.clone(), RED);
         }
         if self.cards.len() < 2 {
-            return ("Ligue um controle para jogar a dois.".into(), RED);
+            return (t!("quem.ligue").into(), RED);
         }
         match self.seats.missing() {
-            None => ("Tudo pronto. Qualquer um dos dois confirma.".into(), GOLD),
-            Some(_) if self.seats == Seats::default() => {
-                ("Cada um escolhe com o próprio aparelho.".into(), MINT)
-            }
+            None => (t!("quem.tudo_pronto").into(), GOLD),
+            Some(_) if self.seats == Seats::default() => (t!("quem.cada_um").into(), MINT),
             Some(i) => (lacks(i), MINT),
         }
     }
 }
 
 fn lacks(who: usize) -> String {
-    format!("Falta alguém com {}.", ["o Rudeus", "a Mine"][who])
+    t!(["quem.falta.rudeus", "quem.falta.mine"][who]).into()
 }
 
 /// Onde fica quem ainda não escolheu, e o tamanho da carta: com muitos aparelhos elas
@@ -333,12 +329,13 @@ pub fn work(
                 }
                 Sit::Same => {}
                 Sit::Taken(by) => {
-                    let name = match by {
-                        Grip::Keys => "teclado".into(),
-                        Grip::Touch => "toque".into(),
+                    let name: String = match by {
+                        Grip::Keys => t!("quem.ocupado.teclado").into(),
+                        Grip::Touch => t!("quem.ocupado.toque").into(),
                         by => board.name(by),
                     };
-                    let why = format!("{} já é do {name}.", ["O Rudeus", "A Mine"][who]);
+                    let taken = ["quem.ocupado.rudeus", "quem.ocupado.mine"][who];
+                    let why = t!(taken, aparelho = name);
                     board.flash[who] = SHAKE;
                     board.refuse(grip, why, &mut speaker);
                 }
@@ -360,7 +357,7 @@ pub fn work(
             }
             return;
         } else if ok && !go && board.seats.at(grip).is_none() {
-            board.refuse(grip, "Escolha um herói primeiro.".into(), &mut speaker);
+            board.refuse(grip, t!("quem.escolha").into(), &mut speaker);
         } else if ok && let Some(i) = board.seats.missing() {
             board.flash[i] = SHAKE;
             board.refuse(grip, lacks(i), &mut speaker);
@@ -427,8 +424,8 @@ fn padded(pad: &Gamepad, stick: &mut Repeat) -> Wish {
 fn build(ui: &mut Ui, then: Then, seats: Seats, known: Vec<Entity>) -> Board {
     let (top, root) = sheet(ui, 16);
     ui.veil(root, 1.);
-    ui.center(root, 40., "P R Ó L O G O", 17., MINT);
-    ui.center(root, 68., "Quem é quem", 44., CREAM);
+    ui.center(root, 40., spaced(t!("prologo.nome")), 17., MINT);
+    ui.center(root, 68., t!("quem.titulo"), 44., CREAM);
     let line = ui.center(root, 132., "", 19., MINT);
     let heroes = [RUDEUS, MINE].map(|i| hero(ui, root, i));
     let go = ui.item(root, rect(480., 594., 320., 52.), DEPTH, 0);
@@ -437,7 +434,7 @@ fn build(ui: &mut Ui, then: Then, seats: Seats, known: Vec<Entity>) -> Board {
         justify_content: JustifyContent::Center,
         ..rect(0., 674., 1280., 26.)
     };
-    let list = [(Act::Back, "Largar o herói ou voltar")];
+    let list = [(Act::Back, t!("quem.largar_ou_voltar"))];
     tips(ui, root, node, &list);
     Board {
         then,
@@ -489,10 +486,10 @@ fn hero(ui: &mut Ui, root: Entity, who: usize) -> [Entity; 2] {
         let image = ImageNode::new(ui.assets.load(file));
         ui.cmd.spawn((ChildOf(plate), node, image));
     }
-    ui.center(plate, 172., NAMES[who], 34., INKS[who]);
-    ui.center(plate, 224., CRAFT[who], 15.5, MUTED);
+    ui.center(plate, 172., t!(NAMES[who]), 34., INKS[who]);
+    ui.center(plate, 224., t!(CRAFT[who]), 15.5, MUTED);
     let slot = ui.plate(plate, rect(13., 305., CARD.x, CARD.y), INK, LINE);
-    ui.center(slot, 28., "Ninguém ainda", 16., 0x6b7a90);
+    ui.center(slot, 28., t!("quem.ninguem"), 16., 0x6b7a90);
     [plate, slot]
 }
 
@@ -621,9 +618,9 @@ fn draw(ui: &mut Ui, brush: &mut Brush, board: &mut Board, over: Option<usize>, 
         ui.cmd.entity(c.tips).despawn_related::<Children>();
         if c.gear.touch() {
             let text = match seat {
-                None => "Toque no herói que você quer".into(),
-                Some(_) if ready => format!("Toque em {go} para jogar"),
-                Some(_) => "Falta o outro escolher".into(),
+                None => t!("quem.toque_no_heroi").into(),
+                Some(_) if ready => t!("quem.toque_no_botao", botao = go),
+                Some(_) => t!("quem.falta_o_outro").into(),
             };
             let e = word(ui, c.tips, &text, 15., MUTED, false);
             ui.cmd.entity(e).insert(Pickable::IGNORE);
@@ -631,14 +628,14 @@ fn draw(ui: &mut Ui, brush: &mut Brush, board: &mut Board, over: Option<usize>, 
         }
         if seat.is_none() {
             let [a, b] = sides(c.gear);
-            tip(ui, c.tips, vec![a], NAMES[RUDEUS]);
-            tip(ui, c.tips, vec![b], NAMES[MINE]);
+            tip(ui, c.tips, vec![a], t!(NAMES[RUDEUS]));
+            tip(ui, c.tips, vec![b], t!(NAMES[MINE]));
             continue;
         }
         if ready {
             tip(ui, c.tips, Act::Ok.keys(c.gear), go);
         }
-        tip(ui, c.tips, Act::Back.keys(c.gear), "Largar");
+        tip(ui, c.tips, Act::Back.keys(c.gear), t!("quem.largar"));
     }
 }
 
