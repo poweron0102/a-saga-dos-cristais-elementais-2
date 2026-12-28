@@ -7,7 +7,7 @@ use super::{
     touch::{Fingers, Spot, parked},
 };
 use crate::game::{
-    camera::MainCamera,
+    camera::{MainCamera, cursor_ray},
     prologue::game::{Game, Orders},
     rules::{MINE, RUDEUS, Who},
 };
@@ -177,8 +177,7 @@ pub fn read(
             Grip::Keys => {
                 let ray = window
                     .as_ref()
-                    .and_then(|w| w.cursor_position())
-                    .and_then(|c| camera.0.viewport_to_world(camera.1, c).ok());
+                    .and_then(|w| cursor_ray(w, camera.0, camera.1));
                 keyboard(&keys, &mouse, ray, i, &mut g, palm, &mut o, &ground, dt);
             }
             Grip::Pad(e) => match pads.get(e) {
@@ -258,10 +257,16 @@ fn keyboard(
     let held = |a: KeyCode, b: KeyCode| f32::from(keys.pressed(a)) - f32::from(keys.pressed(b));
     let axis = Vec2::new(held(KeyD, KeyA), held(KeyW, KeyS)).clamp_length_max(1.);
     o.walk[i] = ground(axis);
+    let casts = i == MINE || post.crew;
     if let Some(ray) = ray {
         let on = aim::body_at(g, ray, i);
         o.on[i] = on.map(|b| b.0);
-        o.aim[i] = on.map(|b| b.1).or_else(|| aim::ground_at(g, ray, i));
+        o.aim[i] = on.map(|b| b.1).or_else(|| {
+            let at = aim::ground_at(g, ray, i)?;
+            // O fantasma da máquina se apoia no chão; a magia voa acima dele.
+            let flies = casts && !post.ghost;
+            Some(if flies { aim::level(g, ray, i, at) } else { at })
+        });
     }
 
     // ---------- comum ----------
@@ -304,7 +309,6 @@ fn keyboard(
     // ---------- golpes e magias ----------
     let click = |b| (mouse.just_pressed(b), mouse.pressed(b));
     let key = |k| (tap(k), keys.pressed(k));
-    let casts = i == MINE || post.crew;
     let either = |a: (bool, bool), b: (bool, bool)| (a.0 || b.0, a.1 || b.1);
     // A pé, o Rudeus pede com as letras. Quem lança tem nelas outro jeito de lançar.
     let all = [
@@ -728,7 +732,12 @@ mod tests {
             kit::{Kit, Level},
             rooms,
         },
-        rules::{Kind, Phase, World, machine::Command, parts::duo_cart},
+        rules::{
+            Kind, Phase, World,
+            land::{EYE, SCALE},
+            machine::Command,
+            parts::duo_cart,
+        },
     };
     use GamepadButton as B;
 
@@ -747,6 +756,35 @@ mod tests {
         g.world.immortal = true;
         g.hush();
         g
+    }
+
+    /// O raio da câmera de sempre que passa por um ponto, em passos.
+    fn through(p: Vec3) -> Ray3d {
+        let way = Vec3::new(-0.4, -0.66, -0.63).normalize();
+        Ray3d::new(p * SCALE - way * 40., Dir3::new(way).unwrap())
+    }
+
+    #[test]
+    fn the_mouse_points_where_the_spell_flies() {
+        let mut g = game(false);
+        let aim = |g: &mut Game, who: usize, p: Vec3| {
+            let (keys, mouse) = (ButtonInput::default(), ButtonInput::default());
+            let (mut palm, mut o) = (Palm::default(), Orders::default());
+            let ray = Some(through(p));
+            keyboard(&keys, &mouse, ray, who, g, &mut palm, &mut o, &|v| v, DT);
+            o.aim[who].unwrap()
+        };
+        let hand = g.world.heroes[MINE].pos() + Vec3::Y * EYE;
+        for a in 0..8 {
+            // O cursor em cima de um ponto na altura da mão: é para lá que ela vai.
+            let p = hand + (Vec2::from_angle(a as f32 * 0.8) * 3.).extend(0.).xzy();
+            let at = aim(&mut g, MINE, p);
+            assert!(at.xz().distance(p.xz()) < 0.01, "{at} em vez de {p}");
+        }
+        // O Rudeus aponta lugares no chão.
+        let p = Vec3::new(22., 0., 21.);
+        let at = aim(&mut g, RUDEUS, p);
+        assert!(at.distance(p) < 0.1, "{at} em vez de {p}");
     }
 
     struct Hand {

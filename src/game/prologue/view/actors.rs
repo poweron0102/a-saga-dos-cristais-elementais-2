@@ -210,11 +210,13 @@ struct Gesture {
 
 #[derive(Component)]
 pub struct Lead {
-    who: usize,
+    pub who: usize,
     player: Option<Entity>,
     face: Option<Entity>,
     reels: [Reel; 2],
     gesture: Option<Gesture>,
+    /// O osso do cajado da Mine.
+    pub wand: Option<Entity>,
     /// Velocidade na tela, em blocos por segundo.
     pace: Vec2,
     last: Vec3,
@@ -227,6 +229,10 @@ pub struct Lead {
     /// Onde a mão e a cabeça do martelo estavam, para o rastro do golpe.
     trail: Option<[Vec3; 2]>,
 }
+
+/// Quanto o gesto de lançar leva até o fim do bote, em segundos, e a pressa dele.
+pub const LAUNCH: f32 = 0.09;
+const THRUST: f32 = 1.1;
 
 /// Os três golpes do martelo.
 const STRIKES: [&str; 3] = ["golpe_1", "golpe_2", "golpe_3"];
@@ -276,6 +282,7 @@ fn raise(
                 face: None,
                 reels: default(),
                 gesture: None,
+                wand: None,
                 pace: Vec2::ZERO,
                 last: Vec3::ZERO,
                 fall: 0.,
@@ -327,6 +334,9 @@ fn dress_hero(
         };
         if let Some(target) = target {
             graph.add_target_to_mask_group(*target, u32::from(!low(name)));
+        }
+        if lead.who == MINE && name.as_str() == "Cajado" {
+            lead.wand.get_or_insert(e);
         }
         if lead.who == RUDEUS {
             match name.as_str() {
@@ -415,7 +425,7 @@ impl Lead {
                     };
                     // As regras soltam a magia na hora: o gesto entra já no fim do bote.
                     let hit = mine::clips()[mine::clip(name)].hit;
-                    self.act(name, (hit - 0.1).max(0.), 1.1, false);
+                    self.act(name, (hit - LAUNCH * THRUST).max(0.), THRUST, false);
                 }
             }
         }

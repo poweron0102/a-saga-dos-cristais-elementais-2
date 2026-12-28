@@ -438,13 +438,16 @@ fn pick(
     mut view: ResMut<View>,
     mut last: Local<Option<Vec2>>,
 ) {
-    let Some(cursor) = window.single().ok().and_then(Window::cursor_position) else {
+    let Ok(window) = window.single() else {
+        return;
+    };
+    let Some(cursor) = window.cursor_position() else {
         return;
     };
     if last.replace(cursor) == Some(cursor) {
         return;
     }
-    let Ok(ray) = camera.0.viewport_to_world(camera.1, cursor) else {
+    let Some(ray) = camera::cursor_ray(window, camera.0, camera.1) else {
         return;
     };
     let found = foes

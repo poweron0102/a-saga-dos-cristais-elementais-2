@@ -17,6 +17,7 @@ mod pics;
 mod rings;
 pub mod seats;
 pub mod touch;
+mod wand;
 mod widgets;
 
 use super::{
@@ -55,6 +56,7 @@ impl Plugin for PrologueView {
         app.add_plugins((outline::plugin, mine::skins))
             .init_resource::<Opening>()
             .init_resource::<cues::Air>()
+            .init_resource::<wand::Wand>()
             .add_systems(Startup, straight_to_bench)
             .add_systems(
                 OnEnter(GameState::Prologue),
@@ -81,12 +83,9 @@ impl Plugin for PrologueView {
                     )
                         .chain(),
                     boss::stand,
-                    cues::hear,
-                    cues::linger,
                     camera::follow,
                     climate,
                     scenery_plots,
-                    cues::paint,
                     pics::shoot,
                     hud::refresh,
                     (
@@ -106,6 +105,17 @@ impl Plugin for PrologueView {
                 boss::reach
                     .after(bevy::app::AnimationSystems)
                     .before(TransformSystems::Propagate)
+                    .run_if(resource_exists::<Stage>),
+            )
+            // Os efeitos saem da ponta do cajado, que só tem o lugar deste quadro
+            // depois da animação.
+            .add_systems(
+                PostUpdate,
+                (wand::track, cues::hear, cues::linger, cues::paint)
+                    .chain()
+                    .after(bevy::app::AnimationSystems)
+                    .before(TransformSystems::Propagate)
+                    .before(bevy::asset::AssetEventSystems)
                     .run_if(resource_exists::<Stage>),
             );
         hands::plugin(app);

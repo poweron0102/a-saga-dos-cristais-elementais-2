@@ -85,6 +85,14 @@ impl Cast {
     fn effect(&self) -> Effect {
         self.node.effect
     }
+    /// Saiu direto da mão da Mine, e não de outra forma nem de uma máquina?
+    pub fn by_hand(&self) -> bool {
+        self.origin.owner == Who::Hero(MINE) && self.origin.depth == 0
+    }
+    /// A que distância da saída fica o ponto mirado.
+    pub fn aimed(&self) -> f32 {
+        self.origin.aim.xz().distance(self.origin.at)
+    }
     /// A forma encosta em quem a lançou?
     fn spares(&self, who: Who) -> bool {
         who == self.origin.owner && self.origin.depth == 0

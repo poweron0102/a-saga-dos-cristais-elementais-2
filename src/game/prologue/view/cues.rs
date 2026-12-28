@@ -6,6 +6,7 @@ use super::{
     canvas::{Canvas, Ink},
     fx::{Bit, Look, Swarm, glow_of, hues},
     ground,
+    wand::{self, Wand},
 };
 use crate::game::{
     prologue::{
@@ -62,6 +63,7 @@ pub fn hear(
     settings: Res<Settings>,
     mut swarm: ResMut<Swarm>,
     mut air: ResMut<Air>,
+    mut wand: ResMut<Wand>,
     mut speaker: Speaker,
     mut room: Local<u32>,
 ) {
@@ -76,6 +78,9 @@ pub fn hear(
         speaker.play(name, volume);
     }
     for cue in std::mem::take(&mut g.cues) {
+        if let Cue::Conjure(p, e) = cue {
+            wand.spark(p, e);
+        }
         one(&g, &mut swarm, &mut air, &mut speaker, cue);
     }
 }
@@ -118,10 +123,8 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
     let water = Ink::lit(0xbfe9ff, 0.8);
     match cue {
         // ---------- magia ----------
-        Cue::Conjure(p, e) => {
-            let p = p * SCALE;
-            s.burst(p, e, 0.5);
-            s.ripple(p, 0.9, 0.25, 0.3, Ink::lit(glow_of(e), 1.4), 0.6);
+        // O clarão sai da ponta do cajado, em `wand`.
+        Cue::Conjure(_, e) => {
             sound.play("runa", 0.22);
             let (name, volume) = voice(e);
             sound.play(name, volume);
@@ -666,7 +669,13 @@ fn breeze(s: &mut Swarm, g: &Game, eye: Vec3, dt: f32) {
     }
 }
 
-pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut air: ResMut<Air>) {
+pub fn linger(
+    time: Res<Time>,
+    stage: Res<Stage>,
+    wand: Res<Wand>,
+    mut swarm: ResMut<Swarm>,
+    mut air: ResMut<Air>,
+) {
     let g = stage.game();
     let dt = time.delta_secs();
     let s = &mut *swarm;
@@ -785,6 +794,9 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
         let [core, body, end] = hues(e);
         match &c.shape {
             Shape::Dart { r, .. } => {
+                let Some(wand::Flight { at, .. }) = wand.dart(&stage, c) else {
+                    continue;
+                };
                 for _ in 0..s.count(46. * dt) {
                     let off = Vec3::new(s.rng.swing(), s.rng.swing(), s.rng.swing()) * r * 0.8;
                     let look = if e == Effect::Steam {
@@ -803,7 +815,9 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
                 s.blaze(at, glow_of(e), 0.9 + r, 0.05);
             }
             Shape::Breath { reach, half, .. } => {
-                s.breath(at, dir, reach * SCALE, *half, e, dt);
+                if let Some((from, way)) = wand.breath(&stage, c, reach * SCALE) {
+                    s.breath(from, way.normalize_or(dir), way.length(), *half, e, dt);
+                }
             }
             Shape::Wave { lasts, reach } => {
                 let k = (c.t / lasts).clamp(0., 1.);
@@ -984,6 +998,7 @@ pub fn paint(
     stage: Res<Stage>,
     settings: Res<Settings>,
     swarm: Res<Swarm>,
+    wand: Res<Wand>,
     air: Res<Air>,
     mut canvas: ResMut<Canvas>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -1283,23 +1298,17 @@ pub fn paint(
 
     // ---------- magia no ar ----------
     for x in &w.casts {
-        let at = stage
-            .seen(
-                Body::Cast(x.id),
-                Pose {
-                    at: x.pos(),
-                    angle: 0.,
-                },
-            )
-            .0;
         if let Shape::Dart { r, .. } = x.shape {
             let [core, body, _] = hues(x.node.effect);
             let d = 0.42 + r * 0.9;
-            let dir = v(x.dir.x, 0., x.dir.y);
-            let turn = Quat::from_rotation_arc(Vec3::Y, dir.normalize_or(Vec3::Y));
+            let Some(wand::Flight { at, way, tail }) = wand.dart(&stage, x) else {
+                continue;
+            };
+            let dir = way.normalize_or(Vec3::Y);
+            let turn = Quat::from_rotation_arc(Vec3::Y, dir);
             c.gem(at, v(d, d * 1.9, d), turn, core, 0.);
             c.puff(at, d * 4., body, 0.4);
-            c.streak(at - dir * 1.7, at, d * 0.9, body, [0., 0.55]);
+            c.streak(at - dir * tail, at, d * 0.9, body, [0., 0.55]);
         }
     }
     swarm.draw(c);

@@ -85,6 +85,19 @@ pub fn ground_at(g: &Game, ray: Ray3d, me: usize) -> Option<Vec3> {
     (k > 0.).then(|| ray.get_point(k) / SCALE)
 }
 
+/// A magia voa na altura da mão. Num chão da altura de quem lança, vale onde o raio
+/// cruza essa altura: mirando o próprio chão, ela passaria acima do cursor. Num ponto bem
+/// mais alto ou mais baixo ela sobe ou desce até lá, e vale ele mesmo.
+pub fn level(g: &Game, ray: Ray3d, me: usize, at: Vec3) -> Vec3 {
+    let feet = g.world.heroes[me].feet();
+    let k = ((feet + EYE) * SCALE - ray.origin.y) / ray.direction.y;
+    if (at.y - feet).abs() > STEP * 0.6 || !k.is_finite() || k <= 0. {
+        return at;
+    }
+    let p = ray.get_point(k) / SCALE;
+    Vec3::new(p.x, at.y, p.z)
+}
+
 // ---------- controle ----------
 /// O que a mira do controle pegou.
 #[derive(Clone, Copy, Debug, PartialEq)]
