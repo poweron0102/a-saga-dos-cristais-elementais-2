@@ -1,5 +1,5 @@
 // Gerado por prototipos/tripo/mine/gerar.sh a partir dos clipes do modelo.
-// Os quatro últimos são só do Rudeus.
+// Os 4 últimos são só de outro personagem.
 const CLIPS: [Clip; 46] = [
     Clip {
         name: "andar",

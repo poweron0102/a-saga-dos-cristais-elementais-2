@@ -7,6 +7,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
 
 
@@ -31,7 +32,7 @@ class Boca:
         frente = pele & (P[:, 1] < y_max)
         nor = np.array([v.normal[:] for v in me.vertices])
         volta = frente & (raio > 1) & (raio < 2.4) & (nor[:, 1] < -.35) & (P[:, 2] < nariz_z) & (P[:, 2] > z0 - desce - .022)
-        b = lambda q: np.stack([np.ones(len(q)), q[:, 0] ** 2, q[:, 2] - z0, (q[:, 2] - z0) ** 2, q[:, 0] ** 2 * (q[:, 2] - z0)], 1)
+        b = lambda q: np.stack([np.ones(len(q)), q[:, 0] ** 2, q[:, 2] - z0, (q[:, 2] - z0) ** 2, q[:, 0] ** 2 * (q[:, 2] - z0), q[:, 0] ** 4], 1)
         K = np.linalg.lstsq(b(P[volta]), P[volta][:, 1], rcond=None)[0]
         self.pele_y = lambda q: b(np.atleast_2d(q)) @ K
         print(f'boca: superfície ajustada em {volta.sum()} pontos, erro máximo {np.abs(self.pele_y(P[volta]) - P[volta][:, 1]).max():.4f}')
@@ -120,7 +121,7 @@ class Boca:
         print('boca: borda do recorte com', len(borda), 'pontos')
         centro_olho = (0, -1, z0)
         aneis = []
-        for fora, fundo in ((.0034, 0), (0, .0002), (-.0010, .0032), (-.0036, .0105)):
+        for fora, fundo in ((.0034, 0), (0, .0002), (-.0009, .0010), (.0022, .0085)):
             q = elipse(fora, fundo)
             aneis.append(([self._novo(p) for p in q], [tuple(u) for u in self.uv_de(q)], q))
         self.S, self.E, self.R1, self.B = [a[0] for a in aneis]
@@ -150,11 +151,13 @@ class Boca:
             m = np.mean([pts[i] for i in o], 0)
             if em(m, fora) and not em(m, dentro):
                 self._face([vs[i] for i in o], [uvs[i] for i in o], centro_olho)
-        for (a, ua, _), (b, ub, _) in zip(aneis, aneis[1:]):
-            for i in range(N):
-                j = (i + 1) % N
-                self._face([a[i], a[j], b[j], b[i]], [ua[i], ua[j], ub[j], ub[i]], centro_olho)
         self.pq = aneis[1][2]
+        # A parede usa a cor da cavidade: a troca de cor cai na aresta da malha, e não no meio de um pixel.
+        self._parede = [(a[0], b[0]) for a, b in zip(aneis[1:], aneis[2:])]
+        (a, ua, _), (b, ub, _) = aneis[:2]
+        for i in range(N):
+            j = (i + 1) % N
+            self._face([a[i], a[j], b[j], b[i]], [ua[i], ua[j], ub[j], ub[i]], centro_olho)
         self._interior(aneis[3][2])
 
     def _interior(self, B):
@@ -167,14 +170,22 @@ class Boca:
         ez = (self.uv_de(meio + (0, 0, (self.sobe + self.desce) / 2 - .0036))[0] - cx) * .66
         self.ret = (cx, ex, ez)
         # Três colunas: dentes (as duas fileiras usam a mesma), cavidade e língua.
-        self.tira = lambda i, k, t: tuple(cx + ex * (-1 + 2 * ((0, 0, 1, 2)[i] + .12 + .76 * k) / 3) + ez * (-1 + 2 * (.10 + .80 * t)))
+        self.tira = lambda i, k, t: tuple(cx + ex * (-1 + 2 * ((0, 0, 1, 2, 3)[i] + .12 + .76 * k) / 4) + ez * (-1 + 2 * (.10 + .80 * t)))
         alto = np.clip((B[:, 2] - z0) / (.0055 * EA), -1, 1)
         y0 = B[:, 1].max()
+        for k, (a, b) in enumerate(self._parede):
+            for i in range(N):
+                j = (i + 1) % N
+                if k == 0:
+                    uvs = [self.tira(4, .5, .5)] * 4
+                else:
+                    uvs = [self.tira(2, i / N, .02), self.tira(2, (i + 1) / N, .02), self.tira(2, (i + 1) / N, .04), self.tira(2, i / N, .04)]
+                self._face([a[i], a[j], b[j], b[i]], uvs, (0, y0 - 1 if k == 0 else y0 + .02, z0))
         aneis = [self.B]
         for y, dz, sx in ((.004, .0080, 1.), (.020, .0110, .96), (.042, .0080, .74)):
             aneis.append([self._novo((p[0] * sx, (y0 if y > .01 else p[1]) + y, p[2] + dz * EA * h), 1, y / .055) for p, h in zip(B, alto)])
         fim = self._novo((0, y0 + .050, z0), 1, 1)
-        pr = [0, .15, .5, .8]
+        pr = [.04, .18, .5, .8]
         for k in range(3):
             for i in range(N):
                 j = (i + 1) % N
@@ -182,9 +193,9 @@ class Boca:
                 self._face([aneis[k][i], aneis[k][j], aneis[k + 1][j], aneis[k + 1][i]],
                            [self.tira(2, ui, pr[k]), self.tira(2, uj, pr[k]), self.tira(2, uj, pr[k + 1]), self.tira(2, ui, pr[k + 1])], (0, y0 + (.002 if k == 0 else .02), z0))
         for i in range(N):
-            self._face([aneis[-1][i], aneis[-1][(i + 1) % N], fim], [self.tira(2, i / N, .8), self.tira(2, (i + 1) / N, .8), self.tira(2, (i + .5) / N, .93)], (0, y0 - .05, z0))
+            self._face([aneis[-1][i], aneis[-1][(i + 1) % N], fim], [self.tira(2, i / N, .8), self.tira(2, (i + 1) / N, .8), self.tira(2, (i + .5) / N, .86)], (0, y0 - .05, z0))
         # Dentes: arco que acompanha o rosto, atrás dos lábios.
-        larg = self.larg * .92
+        larg = self.larg * 1.22
         q = np.array([(0, 0, z0), (larg, 0, z0)])
         y = self.pele_y(q)
         self.enc = z0 - .0004
@@ -192,7 +203,7 @@ class Boca:
         for parte, zb, zr, t in ((2, self.enc, z0 + self.sobe + .0060, 0), (3, self.enc, self.raiz, 1)):
             xs, linhas = np.linspace(-1, 1, 13), []
             for dy, z, s in ((0., zr, 0), (0., zb + (zr - zb) * .12, .85), (.0008, zb, 1), (.0032, zb, 1), (.0036, zr, .9)):
-                linhas.append([(self._novo((k * larg, y[0] + .0150 + (y[1] - y[0]) * .85 * k * k + dy, z), parte), self.tira(t, (k + 1) / 2, s)) for k in xs])
+                linhas.append([(self._novo((k * larg, y[0] + (.0050 if parte == 2 else .0150) + (y[1] - y[0]) * .85 * k * k + dy, z), parte), self.tira(t, (k + 1) / 2, s)) for k in xs])
             sg = np.sign(zb - zr)
             for k, (la, lb) in enumerate(zip(linhas, linhas[1:])):
                 for i in range(12):
@@ -200,17 +211,18 @@ class Boca:
                     m = sum((p.co for p, _ in qd), Vector()) / 4
                     self._face([p for p, _ in qd], [a for _, a in qd], m + Vector(((0, -1, 0), (0, -1, .6 * sg), (0, 0, sg), (0, 1, 0))[k]))
         # Língua.
+        self.lingua_alt = .0150 * EA
         self.topo = z0 - self.desce + .0020
         grade = []
         for s in np.linspace(0, 1, 6):
             l = []
-            for k in np.linspace(-1, 1, 7):
-                w = .017 * EL * math.sqrt(max(1 - (1 - min(s / .45, 1)) ** 2 * .75, 0))
-                z = self.topo - .0065 * abs(k) ** 2.6 - .006 * (1 - min(s / .3, 1)) ** 2 - .001 * (1 - abs(k)) ** 2
-                l.append((self._novo((k * w, y[0] + .0205 + .032 * s, z), 4, s), self.tira(3, (k + 1) / 2, s)))
+            for k in np.linspace(-1, 1, 9):
+                w = self.larg * (.86 + .14 * min(s / .4, 1))
+                z = self.topo - self.lingua_alt * (1 - s) ** 1.6 - .0035 * abs(k) ** 2.6
+                l.append((self._novo((k * w, y[0] + (y[1] - y[0]) * .85 * k * k + .0135 + .029 * s, z), 4, s), self.tira(3, (k + 1) / 2, s)))
             grade.append(l)
         for la, lb in zip(grade, grade[1:]):
-            for i in range(6):
+            for i in range(8):
                 qd = [la[i], la[i + 1], lb[i + 1], lb[i]]
                 self._face([p for p, _ in qd], [a for _, a in qd], (0, y[0], z0 + .06))
         bmesh.ops.triangulate(self.bm, faces=[f for f in self.bm.faces if len(f.verts) > 3])
@@ -243,15 +255,21 @@ class Boca:
         self.peso = np.where(mexe | (self.papel == 1), 1 - suave(np.sqrt((dx / Rlado) ** 2 + (dz / np.where(dz > 0, Rcima, Rbaixo)) ** 2)), 0)
         self.peso[(self.papel == 2) | self.interno] = 1
         self.pele = (mexe | (self.papel == 1)) & ~self.interno & (self.papel != 2)
+        # Pele em volta, para saber o que está na frente do que.
+        me = self.ob.data
+        me.calc_loop_triangles()
+        tv = np.array([t.vertices[:] for t in me.loop_triangles])
+        perto = (np.abs(Q[tv][:, :, 0]).max(1) < .09) & (np.abs(Q[tv][:, :, 2] - self.z0).max(1) < .07) & (Q[tv][:, :, 1].max(1) < -.05)
+        self.tri_pele = tv[perto & (self.parte[tv].max(1) == 0) & ~(self.papel[tv] == 3).any(1)].tolist()
         self.queixo = np.where(self.pele, queixo, 0) if queixo is not None else np.zeros(len(Q))
 
-    def forma(self, larg, canto, cima, baixo, queda=0., bico=0., dc=None, db=None, lingua=None, redonda=.5, torto=0.):
+    def forma(self, larg, canto, cima, baixo, queda=0., bico=0., dc=None, db=None, lingua=.50, redonda=.5, torto=0., cheia=None, dente=0.):
         """Alturas em relação a z0. Devolve as posições."""
         Q, pq, z0 = self.Q, self.pq, self.z0
         canto, cima, baixo = canto + z0, cima + z0, baixo + z0
         t = np.clip(np.abs(pq[:, 0]) / self.larg, 0, 1)
         em_cima = pq[:, 2] > z0
-        arco = np.clip(1 - t ** 2, 0, 1) ** redonda
+        arco = np.clip(1 - t ** 2, 0, 1) ** np.where(em_cima, redonda, redonda if cheia is None else cheia)
         alvo = pq.copy()
         alvo[:, 0] = pq[:, 0] / self.larg * larg
         alvo[:, 2] = canto + np.where(em_cima, cima - canto, baixo - canto) * arco + torto * np.clip(pq[:, 0] / self.larg * .6 + .4, 0, 1) ** 1.8
@@ -260,20 +278,45 @@ class Boca:
         baixa = self.queixo * (1 - self.peso)
         d += np.array((0, 0, -queda)) * baixa[:, None]
         s = self.pele & (self.peso > 0)
-        d[s, 1] = (self.pele_y(Q + d) - self.pele_y(Q))[s] - (bico * self.peso)[s]
+        # A superfície foi ajustada em volta da boca: longe dela, embaixo do queixo, não vale e fazia um degrau.
+        d[s, 1] = ((self.pele_y(Q + d) - self.pele_y(Q)) * suave(self.peso / .4) - bico * self.peso)[s]
         d[:, 1] += baixa * queda * .35
         s = self.parte == 1
         d[s] *= (1 - .75 * self.prof[s])[:, None]
-        dc = max(0, cima - .0078 * self.EA - self.enc) if dc is None else dc
-        db = min(0, baixo + .0032 - self.enc) if db is None else db
+        # A arcada acaba na linha dos cantos; a de baixo só aparece se a forma pedir.
+        dc = canto + dente - self.enc if dc is None else dc
+        # Escondidos, descem e recuam: a câmera do jogo olha de cima e via a ponta deles por cima do lábio.
+        some = db is None
+        db = min(0, baixo - .0095 - self.enc) if some else db
         d[self.parte == 2] = (0, 0, dc)
         s = self.parte == 3
-        raiz = self.raiz - queda * .5
-        d[s] = np.stack([Q[s, 0] * 0, Q[s, 0] * 0, raiz + (Q[s, 2] - self.raiz) * max(self.enc + db - raiz, .001) / (self.enc - self.raiz) - Q[s, 2]], 1)
-        d[self.parte == 4] = (0, 0, min(0, baixo + .0085 - self.topo) if lingua is None else lingua)
-        return Q + d
+        raiz = min(self.raiz - queda * .5, baixo - .0105) if some else self.raiz - queda * .5
+        d[s] = np.stack([-Q[s, 0] * .45 * some, Q[s, 0] * 0 + .010 * some, raiz + (Q[s, 2] - self.raiz) * max(self.enc + db - raiz, .001) / (self.enc - self.raiz) - Q[s, 2]], 1)
+        p = Q + d
+        # Língua: em cima, uma fração da abertura; montinho que cai para os lados; a base segue a curva do lábio de baixo e some atrás dele.
+        g = np.flatnonzero(self.parte == 4).reshape(6, 9)      # seis fileiras, da ponta para o fundo
+        curva = canto + (baixo - canto) * np.clip(1 - (Q[g, 0] / larg) ** 2, 0, 1) ** (redonda if cheia is None else cheia)
+        alto = baixo + lingua * (canto - baixo) * (1 - .6 * np.abs(np.linspace(-1, 1, 9)) ** 2.4)
+        fundo = curva - .009
+        s = np.linspace(0, 1, 6)[:, None]
+        p[g, 2] = alto - np.maximum(alto - fundo, .002) * (1 - s) ** 1.6
+        return self._recolher(p)
 
-    def pintar(self, telas, linha=hexa(0x5a2a1c), aspero=(1., .85, 0.)):
+    def _recolher(self, p, folga=.0035):
+        """Dentes, língua e cavidade nunca passam na frente da pele: quem passaria recua."""
+        mapa = BVHTree.FromPolygons(p.tolist(), self.tri_pele)
+        falta = np.zeros(len(p))
+        for i in np.flatnonzero(self.parte > 0):
+            y = mapa.ray_cast(Vector((p[i, 0], p[i, 1] - .2, p[i, 2])), Vector((0, 1, 0)))[0]
+            if y is not None:
+                falta[i] = max(0, y.y + folga - p[i, 1])
+        # Cada fileira da língua recua inteira, e as de trás junto: ponto por ponto ela amassava.
+        g = np.flatnonzero(self.parte == 4).reshape(6, 9)
+        falta[g] = np.maximum.accumulate(falta[g].max(1))[:, None]
+        p[:, 1] += falta
+        return p
+
+    def pintar(self, telas, linha=hexa(0x5a2a1c), aspero=(1., .85, 0.), oco=(1., 1., 1.), fundo=(hexa(0x420a18), hexa(0x26050d)), lingua=(hexa(0xb23f54), hexa(0x560f22)), dente=hexa(0xf7f1ec), corado=(hexa(0xe07f82), .55, .0105), brilho=.75, fio=hexa(0x5e1522)):
         """`telas`: matrizes de cor, normal e rm (linha 0 embaixo), alteradas no lugar."""
         me, Q, pq = self.ob.data, self.Q, self.pq
         cor = telas['basecolor']
@@ -295,71 +338,123 @@ class Boca:
         borda = np.unique(tv[novas][~novo_v[tv[novas]]])
         cv = np.zeros((len(Q), 3))
         cv[tv[~novas].ravel()] = cor[np.clip((uv[tl[~novas].ravel(), 1] * N).astype(int), 0, N - 1), np.clip((uv[tl[~novas].ravel(), 0] * N).astype(int), 0, N - 1)]
-        # Pele boa: a moda da borda. O traço velho, que passava do canto, fica de fora.
         med = np.median(cv[borda], 0)
-        bons = borda[np.abs(cv[borda] - med).max(1) < .06]
-        w = 1 / (((Q[:, None] - Q[bons][None]) ** 2).sum(2) + 1e-8) ** 1.5
-        pc = (w @ cv[bons]) / w.sum(1, keepdims=True)
-        print(f'boca: pele copiada de {len(bons)} dos {len(borda)} pontos da borda')
-        # Vizinhas do recorte também: ali podem ter sobrado restos do traço velho.
         viz = np.zeros(len(Q), bool)
         viz[borda] = True
         restos = viz[tv].any(1) & ~novas
-        cx, ex, ez = self.ret
-        px, py = np.meshgrid((np.arange(N) + .5) / N, (np.arange(N) + .5) / N) if N <= 1024 else (None, None)
         feito = np.zeros((N, N), bool)
-        c0 = np.floor((cx - np.abs(ex) - np.abs(ez)) * N - 6).astype(int)
-        c1 = np.ceil((cx + np.abs(ex) + np.abs(ez)) * N + 6).astype(int)
-        cor[c0[1]:c1[1], c0[0]:c1[0]] = hexa(0x3a1019)
-        for t in np.concatenate([np.flatnonzero(restos), np.flatnonzero(novas)]):
-            vs, q = tv[t], uv[tl[t]] * N - .5
-            nova = novas[t]
-            fg = 2.5 if nova else 0.
-            a, b = np.floor(q.min(0) - fg).astype(int), np.ceil(q.max(0) + fg).astype(int)
-            gx, gy = np.meshgrid(np.arange(a[0], b[0] + 1), np.arange(a[1], b[1] + 1))
+
+        def pixels(t, fg, livre):
+            q = uv[tl[t]] * N - .5
+            a, b_ = np.floor(q.min(0) - fg).astype(int), np.ceil(q.max(0) + fg).astype(int)
+            gx, gy = np.meshgrid(np.arange(a[0], b_[0] + 1), np.arange(a[1], b_[1] + 1))
             (xa, ya), (xb, yb), (xc, yc) = q
             det = (yb - yc) * (xa - xc) + (xc - xb) * (ya - yc)
             if abs(det) < 1e-9:
-                continue
+                return None
             u = ((yb - yc) * (gx - xc) + (xc - xb) * (gy - yc)) / det
             v = ((yc - ya) * (gx - xc) + (xa - xc) * (gy - yc)) / det
             r = 1 - u - v
             al = abs(det) / np.maximum([np.hypot(xb - xc, yb - yc), np.hypot(xc - xa, yc - ya), np.hypot(xa - xb, ya - yb)], 1e-9)
             den = (u >= -1e-6) & (v >= -1e-6) & (r >= -1e-6)
-            ok = (u * al[0] >= -fg) & (v * al[1] >= -fg) & (r * al[2] >= -fg) & (den | ~feito[gy, gx])
+            ok = (u * al[0] >= -fg) & (v * al[1] >= -fg) & (r * al[2] >= -fg) & (den | livre[gy, gx])
             if not ok.any():
-                continue
+                return None
             k = np.clip(np.stack([u, v, r], -1)[ok], 0, 1)
-            k /= k.sum(1, keepdims=True)
-            iy, ix = gy[ok], gx[ok]
-            if not nova:
-                at = cor[iy, ix]
-                p = k @ pc[vs]
-                m = suave((np.abs(at - p).max(1) - .03) / .05)[:, None]
-                cor[iy, ix] = at * (1 - m) + p * m
+            return gy[ok], gx[ok], k / k.sum(1, keepdims=True), den[ok]
+        # Pele boa em volta: muitas amostras nos triângulos vizinhos do remendo, para a cor continuar sem degrau.
+        em_volta = np.zeros(len(Q), bool)
+        em_volta[tv[restos].ravel()] = True
+        fora = em_volta[tv].any(1) & ~novas & ~restos & (Q[tv].mean(1)[:, 1] < -.10)
+        rng = np.random.default_rng(1)
+        outras = [n for n in ('normal', 'rm') if n in telas]
+        pos, cores, resto = [], [], {n: [] for n in outras}
+        for t in np.flatnonzero(fora):
+            k = rng.dirichlet((1, 1, 1), 12)
+            p = np.clip((k @ uv[tl[t]] * N).astype(int), 0, N - 1)
+            pos.append(k @ Q[tv[t]])
+            cores.append(cor[p[:, 1], p[:, 0]])
+            for n in outras:
+                e = N // telas[n].shape[0]
+                resto[n].append(telas[n][p[:, 1] // e, p[:, 0] // e])
+        pos, cores = np.concatenate(pos), np.concatenate(cores)
+        bom = np.abs(cores - med).max(1) < .10
+        pos, cores, resto = pos[bom], cores[bom], {n: np.concatenate(v)[bom] for n, v in resto.items()}
+        print(f'boca: pele copiada de {len(pos)} amostras em {fora.sum()} triângulos')
+
+        def pele_em(p, cores=cores):
+            w = 1 / (((p[:, None] - pos[None]) ** 2).sum(2) + 2e-6) ** 2
+            return (w @ cores) / w.sum(1, keepdims=True)
+        cx, ex, ez = self.ret
+        c0 = np.floor((cx - np.abs(ex) - np.abs(ez)) * N - 6).astype(int)
+        c1 = np.ceil((cx + np.abs(ex) + np.abs(ez)) * N + 6).astype(int)
+        cor[c0[1]:c1[1], c0[0]:c1[0]] = fundo[1]
+        for n, val in (('normal', (.5, .5, 1.)), ('rm', aspero)):
+            if n in telas:
+                e = N // telas[n].shape[0]
+                telas[n][c0[1] // e:c1[1] // e, c0[0] // e:c1[0] // e] = val
+        cantos = np.array([self.tira(4, k, t) for k in (-.12, 1.12) for t in (0, 1)]) * N
+        l0, l1 = np.floor(cantos.min(0)).astype(int), np.ceil(cantos.max(0)).astype(int)
+        cor[l0[1]:l1[1], l0[0]:l1[0]] = fio
+        for t in np.concatenate([np.flatnonzero(restos), np.flatnonzero(novas)]):
+            nova = novas[t]
+            r = pixels(t, 2.5 if nova else 0., ~feito)
+            if r is None:
                 continue
+            iy, ix, k, den = r
+            vs = tv[t]
             pt = self.parte[vs]
-            if (pt == 0).any():
-                hh, cc = k @ h[vs], k @ cima[vs]
-                c = k @ pc[vs]
-                onde = -.0050 + .0057 * cc
-                l = np.clip((onde - hh) / .0004 + .5, 0, 1)[:, None]
-                c = c * (1 - l) + linha * l
-                f = suave((onde - .0014 - hh) / .002)[:, None]
-                c = c * (1 - f) + hexa(0x7a3036) * f
+            if (pt == 0).any() and not self.interno[vs].any():
+                c = pele_em(k @ Q[vs])
+                if not nova:
+                    # Quanto mais perto do remendo, mais cor nova; na outra ponta fica a pintura que já estava.
+                    m = suave((k @ viz[vs].astype(float)))[:, None]
+                    c = cor[iy, ix] * (1 - m) + c * m
+            elif pt.max() <= 1:
+                f = suave((k @ self.prof[vs]) * 1.6)[:, None]
+                c = fundo[0] * (1 - f) + fundo[1] * f
+            elif pt.max() < 4:
+                # Sombra leve do lábio na raiz do dente; o resto é liso.
+                c = np.repeat(dente[None], len(k), 0)
             else:
-                f = (k @ self.prof[vs])[:, None]
-                if pt.max() == 1:
-                    c = hexa(0x6a2a30) * (1 - suave(f * 9)) + hexa(0x3a1019) * suave(f * 9)
-                elif pt.max() < 4:
-                    s = suave(1 - np.abs(k @ Q[vs][:, 2] - self.enc) / .0011)[:, None] * .06
-                    c = hexa(0xf6efe8) * (1 - s)
-                else:
-                    c = hexa(0xdd7b80) * (1 - .35 * f)
+                f = suave(((k @ self.prof[vs]) - .12) / .50)[:, None]
+                lado = suave((np.abs((k @ Q[vs])[:, 0]) / self.larg - .55) / .5)[:, None] * .45
+                c = lingua[0] * (1 - f) + lingua[1] * f
+                c = c * (1 - lado) + lingua[1] * lado
             cor[iy, ix] = c
-            for n, val in (('normal', (.5, .5, 1.)), ('rm', aspero)):
-                if n in telas:
-                    M = telas[n].shape[0]
-                    e = N // M
-                    telas[n][iy // e, ix // e] = val
-            feito[gy[den & ok], gx[den & ok]] = True
+            if nova:
+                # Na cavidade e no fio, metal: o `skin.wesl` soma um brilho branco de sol no que não é, e o fundo escuro ficava bege.
+                for n, val in (('normal', (.5, .5, 1.)), ('rm', oco if pt.max() <= 1 else aspero)):
+                    if n in telas:
+                        e = N // telas[n].shape[0]
+                        eh_pele = (pt == 0).any() and not self.interno[vs].any()
+                        telas[n][iy // e, ix // e] = pele_em(k @ Q[vs], resto[n]) if eh_pele else val
+                feito[iy[den], ix[den]] = True
+        # Corado, linha de cima e brilho do lábio, por distância até a borda. Vale para a pele nova e a antiga.
+        A, B_ = pq, np.roll(pq, -1, 0)
+        feito[:] = False
+        perto = (h[tv].min(1) < corado[2] + .004) & (self.parte[tv].max(1) == 0) & ~self.interno[tv].any(1) & (Q[tv].mean(1)[:, 1] < -.10)
+        onde = np.full((N, N, 3), np.nan, np.float32)
+        for t in np.flatnonzero(perto):
+            r = pixels(t, 2.5 if novas[t] else 0., ~feito)
+            if r is None:
+                continue
+            iy, ix, k, den = r
+            onde[iy, ix] = k @ Q[tv[t]]
+            feito[iy[den], ix[den]] = True
+        iy, ix = np.nonzero(~np.isnan(onde[:, :, 0]))      # cada pixel uma vez só
+        p = onde[iy, ix].astype(float)
+        s = np.clip(((p[:, None] - A) * (B_ - A)).sum(2) / ((B_ - A) ** 2).sum(1), 0, 1)
+        d = np.sqrt(((A + s[..., None] * (B_ - A) - p[:, None]) ** 2).sum(2)).min(1)
+        c = cor[iy, ix]
+        a = (corado[1] * (1 - suave(d / corado[2])) ** 1.6)[:, None]
+        c = c * (1 - a) + corado[0] * a
+        sobe = suave((p[:, 2] - self.z0 + .001) / .002)
+        a = (np.clip(1 - d / .0012, 0, 1) * (.25 + .5 * sobe))[:, None]
+        c = c * (1 - a) + linha * a
+        # Brilho do lábio de baixo: um traço no meio e um ponto de cada lado.
+        zb, b_ = self.z0 - self.desce, np.zeros(len(p))
+        for x0, dz, rx, rz in ((0, -.0030, .0050, .0012), (-.0085, -.0020, .0016, .0012), (.0085, -.0020, .0016, .0012)):
+            b_ = np.maximum(b_, 1 - suave(np.hypot((p[:, 0] - x0 * self.EL) / (rx * self.EL), (p[:, 2] - zb - dz) / rz) - .3))
+        c = c * (1 - (b_ * brilho)[:, None]) + np.array((1, .96, .93)) * (b_ * brilho)[:, None]
+        cor[iy, ix] = c

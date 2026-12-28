@@ -1,10 +1,10 @@
-"""Etapa 2b: troca a boca que veio do Tripo pela aprovada, a mesma do Rudeus. Uso: -- 2-rosto.blend saida.blend"""
+"""Etapa 2b: troca a boca que veio do Tripo pela aprovada em 28/12/2026. Uso: -- 2-rosto.blend saida.blend"""
 import os, sys
 import bpy
 import numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+aqui = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [aqui, os.path.join(aqui, '../../../../.claude/skills/animar-personagem/scripts')]
 import malha as M
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../.claude/skills/animar-personagem/scripts"))
 from boca import Boca, suave, hexa
 entrada, saida = sys.argv[sys.argv.index('--') + 1:][:2]
 bpy.ops.wm.open_mainfile(filepath=entrada)
@@ -34,21 +34,21 @@ queixo = suave((.060 - np.abs(Q[:, 0])) / .05) * suave((-.095 - Q[:, 1]) / .04) 
 b.preparar(ve, queixo=queixo)
 # As mesmas formas do Rudeus, com a boca um pouco menor.
 F = lambda larg, canto, cima, baixo, queda=0., bico=0., **k: b.forma(larg, canto, cima, baixo, queda, bico, **k)
-fechada = F(.0165, .0030, .0000, .0000, redonda=1, dc=0, db=0, lingua=0)
+fechada = F(.0165, .0030, .0000, .0000, redonda=1, dc=0)
 novas = {
-    'fala_A': F(.0180, .0010, .0078, -.0125, .0045),
-    'fala_E': F(.0215, .0020, .0070, -.0070, .002),
-    'fala_I': F(.0240, .0030, .0056, -.0040, .001, dc=0, db=0),
-    'fala_O': F(.0115, -.0010, .0074, -.0095, .0035, .0022, dc=.010),
-    'fala_U': F(.0068, -.0010, .0032, -.0045, .0015, .0035, dc=.010),
-    'boca_sorriso': F(.0235, .0066, -.0010, -.0010, redonda=1),
-    'boca_sorrisao': F(.0300, .0078, .0066, -.0105, .001, dc=0, db=0, redonda=.62),
-    'boca_riso': F(.0275, .0078, .0080, -.0150, .005, redonda=.62),
-    'boca_triste': F(.0170, -.0045, .0020, .0020, redonda=1),
-    'boca_grito': F(.0220, -.0010, .0085, -.0175, .0075),
-    'boca_dentes': F(.0265, .0015, .0080, -.0070, .001, dc=0, db=0, redonda=.4),
-    'boca_bico': F(.0095, -.0004, .0014, .0014, bico=.0028, redonda=1),
-    'boca_torta': F(.0215, -.0010, -.0036, -.0036, redonda=1, torto=.0088),
+    'fala_A': F(.0190, .0022, .0066, -.0140, .0045, redonda=.8, cheia=.62, dente=-.0018),
+    'fala_E': F(.0215, .0026, .0062, -.0080, .002, redonda=.8, cheia=.7, dente=-.0016),
+    'fala_I': F(.0240, .0034, .0058, -.0046, .001, redonda=.8, cheia=.7, lingua=.3),
+    'fala_O': F(.0118, -.0010, .0066, -.0112, .0035, .0018, dente=.0045, lingua=.2),
+    'fala_U': F(.0070, -.0010, .0030, -.0052, .0015, .0030, dente=.005, lingua=.2),
+    'boca_sorriso': F(.0235, .0066, -.0010, -.0010, redonda=1, dc=0),
+    'boca_sorrisao': F(.0300, .0070, .0082, -.0105, .001, redonda=.8, cheia=.75, dente=-.0045),
+    'boca_riso': F(.0285, .0058, .0088, -.0165, .005, redonda=.9, cheia=.8, dente=-.0034),
+    'boca_triste': F(.0170, -.0045, .0020, .0020, redonda=1, dc=0),
+    'boca_grito': F(.0220, .0010, .0080, -.0180, .0060, redonda=.7, cheia=.6, dente=-.0010),
+    'boca_dentes': F(.0265, .0015, .0075, -.0066, .001, dc=0, db=0, redonda=.5, lingua=0),
+    'boca_bico': F(.0095, -.0004, .0014, .0014, bico=.0028, redonda=1, dc=0),
+    'boca_torta': F(.0215, -.0010, -.0036, -.0036, redonda=1, torto=.0088, dc=0),
 }
 nos = {n.image.name.split('.')[0]: n for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE'}
 nome = {'basecolor': 'mine_cor', 'normal': 'mine_relevo', 'rm': 'mine_metal'}
@@ -59,7 +59,7 @@ for k, n in nome.items():
     a = np.empty(im.size[0] * im.size[1] * 4, np.float32)
     im.pixels.foreach_get(a)
     telas[k] = a.reshape(im.size[1], im.size[0], 4)[:, :, :3].copy()
-b.pintar(telas, linha=hexa(0x7a3440), aspero=(0, .85, 0))
+b.pintar(telas, linha=hexa(0x7a2a38), aspero=(0, .85, 0))
 for k, n in nome.items():
     im = nos[n].image
     a = np.ones((im.size[1], im.size[0], 4), np.float32)
