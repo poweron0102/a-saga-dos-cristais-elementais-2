@@ -14,9 +14,11 @@ mod hud;
 mod input;
 pub mod menus;
 mod pics;
+mod relics;
 mod rings;
 pub mod seats;
 pub mod touch;
+mod vista;
 mod wand;
 mod widgets;
 
@@ -85,6 +87,7 @@ impl Plugin for PrologueView {
                     boss::stand,
                     camera::follow,
                     climate,
+                    vista::unroll,
                     scenery_plots,
                     pics::shoot,
                     hud::refresh,
@@ -124,6 +127,7 @@ impl Plugin for PrologueView {
         menus::plugin(app);
         actors::plugin(app);
         boss::plugin(app);
+        vista::plugin(app);
     }
 }
 
@@ -290,6 +294,27 @@ impl Stage {
             }
             // fim: a tela do fim do prólogo.
             ["fim"] => self.game().ended = true,
+            // fala <nome>: corta a conversa que estiver no ar e começa esta.
+            ["fala", id] => {
+                let mut g = self.game();
+                g.kit.said.remove(*id);
+                g.shout(id);
+            }
+            // mirante <1|2>: a dupla aparece no do passo ou no do fim, e a câmera vira.
+            // Sem número, ela volta.
+            ["mirante", n @ ..] => {
+                let mut g = self.game();
+                let Some(n) = n.first() else {
+                    return g.look_away();
+                };
+                let vista = super::script::vista(&g, *n == "2");
+                for (i, at) in vista.posts.into_iter().enumerate() {
+                    let y = g.world.land.floor(at, 99.);
+                    g.world.heroes[i].place(at, y);
+                }
+                g.vista = Some(vista);
+                g.overlook();
+            }
             // projetos: mais duas máquinas na mochila, e a segunda tem os dois bancos.
             ["projetos"] => {
                 use crate::game::rules::parts::{cart, duo_cart};
@@ -771,9 +796,15 @@ fn scenery_plots(
     };
     let (place, lens) = *camera;
     let view = lens.compute_frustum(&GlobalTransform::from(*place));
+    let sight = g.vista.map(|v| ground::Sight {
+        at: (v.posts[0] + v.posts[1]) / 2. * SCALE,
+        // Do mirante do fim se vê também o lago de lava, até a arena.
+        reach: if v.last { 72. } else { 40. },
+        tight: stage.swing > 0.,
+    });
     #[cfg(feature = "lab")]
     let began = std::time::Instant::now();
-    terra.follow(&mut p, &g.world.land, &view, place.translation);
+    terra.follow(&mut p, &g.world.land, &view, place.translation, sight);
     #[cfg(feature = "lab")]
     stage
         .meter

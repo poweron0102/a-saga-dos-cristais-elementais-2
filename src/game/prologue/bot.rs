@@ -216,7 +216,7 @@ impl Bot {
     fn leave(&mut self, g: &mut Game) {
         // O caminho da saída leva à entrada da próxima área.
         let next = g.spots(g.room + 1, 'r').first().copied();
-        self.go(g, next.unwrap_or(g.door() - Vec2::Y * CELL * 0.4), 0.1);
+        self.go(g, next.unwrap_or(g.door()), 0.1);
     }
 
     // ---------- as salas ----------
@@ -710,8 +710,8 @@ impl Bot {
             return;
         };
         if b.over {
-            if !self.loot(g) && g.last_room {
-                self.leave(g);
+            if !self.loot(g) && left(g, Tile::Gate) == 0 {
+                self.go(g, g.door(), 0.1);
             }
             return;
         }
@@ -1159,6 +1159,110 @@ mod tests {
             bot.play(&mut g);
         }
         panic!("ela não entrou");
+    }
+
+    /// A história precisa chegar inteira a quem joga: cada conversa do caminho acontece, e
+    /// nenhuma outra a corta no meio.
+    #[test]
+    fn a_historia_do_caminho_e_contada_inteira() {
+        const TALE: [&str; 26] = [
+            "chegada",
+            "guardas",
+            "portao1",
+            "pedreira",
+            "inteiros",
+            "acordou",
+            "invocados",
+            "nome",
+            "monte",
+            "ar",
+            "mirante",
+            "girou",
+            "quatro",
+            "onda",
+            "margem",
+            "bancos",
+            "machucou",
+            "sulcos",
+            "trovao",
+            "lenda",
+            "avo",
+            "dentro",
+            "relicario",
+            "luz",
+            "moldes",
+            "fim",
+        ];
+        let mut s = Session::new(Kit::arriving(GATE, Level::Normal), false);
+        let mut bot = Bot::default();
+        let (mut heard, mut last) = (vec![], 0);
+        loop {
+            s.tick();
+            let mut g = s.game.lock().unwrap();
+            g.cues.clear();
+            g.sounds.clear();
+            if let Some(l) = g.line.as_ref().filter(|l| l.shown > 0.) {
+                let whole = l.shown >= l.text().chars().count() as f32;
+                if l.serial != last {
+                    last = l.serial;
+                    let (area, secs) = (g.room + 1, g.kit.seconds);
+                    println!("{secs:6.1} s, área {area}, {:?}: {}", l.who, l.text());
+                }
+                if whole && heard.last() != Some(&l.text()) {
+                    heard.push(l.text());
+                }
+            }
+            if g.ended {
+                break;
+            }
+            assert!(g.kit.seconds < 2400., "parou na área {}", g.room + 1);
+            bot.play(&mut g);
+        }
+        for id in TALE {
+            for line in crate::game::lang::talk(id) {
+                let text = crate::game::prologue::game::cue(line).3;
+                assert!(heard.contains(&text), "{id}: ninguém ouviu \"{text}\"");
+            }
+        }
+    }
+
+    /// No mirante os dois param na beirada, mesmo quem estava caído ou longe, e depois tudo
+    /// volta a ser como era.
+    #[test]
+    fn o_mirante_junta_os_dois_e_devolve_os_comandos() {
+        for astray in [false, true] {
+            let mut s = Session::new(Kit::arriving(GALE, Level::Normal), false);
+            let mut bot = Bot::default();
+            let (mut together, mut t) = (false, 0.);
+            loop {
+                s.tick();
+                t += TICK;
+                assert!(t < 240., "o mirante não acabou");
+                let mut g = s.game.lock().unwrap();
+                g.cues.clear();
+                g.sounds.clear();
+                match g.vista.filter(|v| v.open) {
+                    Some(v) if v.t <= TICK && astray => {
+                        // Longe dali, e no chão.
+                        let start = g.spot('m');
+                        let floor = g.world.land.floor(start, 99.);
+                        g.world.heroes[MINE].place(start, floor);
+                        (g.world.heroes[MINE].down, g.world.heroes[MINE].hp) = (6., 0.);
+                    }
+                    Some(v) if v.t > 6. => {
+                        let there = |i: usize| g.world.heroes[i].at.distance(v.posts[i]) < 0.35;
+                        together |= there(RUDEUS) && there(MINE);
+                        assert!(g.scene && g.world.immortal);
+                    }
+                    None if together && g.vista.is_none() => {
+                        assert!(!g.scene && !g.world.immortal);
+                        break;
+                    }
+                    _ => {}
+                }
+                bot.play(&mut g);
+            }
+        }
     }
 
     fn whole(level: Level) {

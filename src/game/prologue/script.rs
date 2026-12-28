@@ -2,7 +2,7 @@
 //! são os dois. Aqui está só quando cada conversa acontece. O que se diz está na tabela
 //! de textos, em `assets/idiomas/`, pelo nome da conversa.
 use super::{
-    game::{Cx, Game, Hint, Task},
+    game::{Cx, Game, Hint, Task, Turn, Vista},
     kit::Good,
     rooms::{self, CANAL, CHASE, GALE, GARAGE, GATE, HEART, QUARRY, SCRAPYARD, spot},
 };
@@ -109,7 +109,31 @@ fn secret(cx: Cx, goods: &[(Good, u32)], name: &'static str, id: &'static str) {
     });
 }
 
-// ---------- 1. Portão da Forja ----------
+/// O mirante do passo, no pico do cristal, e o do fim, do outro lado da montanha.
+pub fn vista(g: &Game, last: bool) -> Vista {
+    let posts = if last {
+        let edge = g.spots(HEART, 'F').first().copied().unwrap_or_default();
+        [edge + Vec2::X * 0.5, edge - Vec2::X * 0.5]
+    } else {
+        [spot(GALE, 45.2, 21.4), spot(GALE, 43.7, 21.6)]
+    };
+    Vista::new(posts, last)
+}
+/// A dupla para no mirante e a câmera dá a volta até o vale.
+async fn look_out(cx: &Cx) {
+    cx.with(Game::overlook);
+    cx.secs(2.2).await;
+}
+/// Acabou a conversa: a câmera volta e os comandos também.
+async fn look_back(cx: &Cx) {
+    cx.until(|g| g.quiet()).await;
+    cx.secs(1.2).await;
+    cx.with(Game::look_away);
+    cx.secs(1.6).await;
+    cx.with(Game::leave_vista);
+}
+
+// ---------- 1. Portão da Forja Velha ----------
 async fn gate(cx: Cx) {
     let at = |x: f32, z: f32| spot(GATE, x, z);
     let passed = |g: &Game, z: f32| past(g, GATE, z);
@@ -137,6 +161,7 @@ async fn gate(cx: Cx) {
     cx.secs(2.2).await;
     cx.with(|g| g.hint(Hint::Walk));
     cx.until(|g| g.squad('a') == 0).await;
+    cx.say("guardas");
     let whole = cx.with(|g| {
         g.won();
         g.world.keep_roots = false;
@@ -291,6 +316,10 @@ async fn quarry(cx: Cx) {
     cx.secs(0.9).await;
     cx.say("devolvida");
     cx.with(|g| g.mark = Some((g.door(), 0.4)));
+    // Do outro lado da estrada, já sem ninguém para bater.
+    cx.until(|g| past(g, QUARRY, 5.) && g.quiet() && !g.world.fighting())
+        .await;
+    cx.say("inteiros");
 }
 
 // ---------- 3. O ferro-velho ----------
@@ -328,6 +357,8 @@ async fn scrapyard(cx: Cx) {
         .await;
     cx.secs(0.8).await;
     cx.say("faltacorte");
+    // Foi a primeira vez que alguém surgiu do nada, e ela não deixa passar.
+    cx.say("invocados");
     let p = cx.mark('i');
     cx.with(|g| g.mark = Some((p, 1.4)));
     let saw = cx.place(p, false, &[part(Part::Saw, 1)]);
@@ -345,6 +376,11 @@ async fn scrapyard(cx: Cx) {
         g.mark = Some((at(17., 24.), 0.4));
     });
     cx.say("ceu");
+    cx.along(|cx| async move {
+        cx.until(|g| passed(g, 29.) && g.quiet() && !g.world.fighting())
+            .await;
+        cx.say("nome");
+    });
     cx.until(|g| passed(g, 21.5)).await;
     cx.with(|g| {
         g.mark = None;
@@ -358,6 +394,8 @@ async fn scrapyard(cx: Cx) {
         "4",
     )
     .await;
+    cx.secs(0.8).await;
+    cx.say("monte");
     let north = |g: &mut Game| g.world.land.count(rooms::alley(), Tile::Cracked) == 0;
     cx.with(|g| {
         g.teach_summon = false;
@@ -403,10 +441,24 @@ async fn gale(cx: Cx) {
     cx.with(|g| {
         g.mark = None;
         g.back = Some(i - Vec2::X * 1.4);
+        g.vista = Some(vista(g, false));
     });
     cx.say("ar");
+    // O vale se vê dali mesmo. Quem saiu do pico antes da hora volta para olhar.
+    let there = move |g: &Game| g.world.near(i, 3.6);
+    cx.until(move |g| (g.quiet() || !there(g)) && !g.world.fighting())
+        .await;
+    cx.with(|g| {
+        if !there(g) {
+            g.mark = Some((i, 1.4));
+        }
+    });
+    cx.until(move |g| there(g) && !g.world.fighting()).await;
+    cx.with(|g| g.mark = None);
+    look_out(&cx).await;
+    cx.say("mirante");
+    look_back(&cx).await;
     cx.along(leaning_rock);
-    cx.secs(4.).await;
     cx.with(|g| g.hint(Hint::Book));
     cx.secs(2.5).await;
     cx.say("beirada");
@@ -566,6 +618,19 @@ async fn canal(cx: Cx) {
     cx.taken(page).await;
     cx.say("onda");
     cx.with(|g| g.mark = Some((g.door(), 0.4)));
+    // O cano fica no alto da praça, perto do portão. Quem já está lá fala dele primeiro, e
+    // dentro da montanha já não se fala mais.
+    let by_pipe = |g: &mut Game| passed(g, 13.) && g.room == CANAL;
+    cx.until(|g| g.quiet() || g.room != CANAL).await;
+    if cx.with(by_pipe) {
+        cx.say("morna");
+    }
+    cx.say("margem");
+    cx.until(move |g| by_pipe(g) && g.quiet() || g.room != CANAL)
+        .await;
+    if cx.with(by_pipe) {
+        cx.say("morna");
+    }
 }
 
 // ---------- 6. A garagem ----------
@@ -652,6 +717,24 @@ async fn garage(cx: Cx) {
         g.mind.errand = None;
         g.mark = Some((dock, 1.6));
     });
+    cx.along(|cx| async move {
+        // Ela atravessa a ponte e o alcança do outro lado.
+        let far = at(0., 12.).y;
+        cx.until(move |g| {
+            let [r, m] = &g.world.heroes;
+            let met = r.at.y < far && m.at.y < far && r.at.distance(m.at) < 2.4;
+            met && g.quiet() && !g.world.fighting() || g.room != GARAGE
+        })
+        .await;
+        if cx.with(|g| g.room == GARAGE) {
+            cx.say("machucou");
+        }
+        cx.until(|g| passed(g, 4.5) && g.quiet() || g.room != GARAGE)
+            .await;
+        if cx.with(|g| g.room == GARAGE) {
+            cx.say("sulcos");
+        }
+    });
     cx.along(move |cx| async move {
         cx.until(move |g| g.world.near(dock, 2.2)).await;
         if cx.with(|g| g.rider_casts()) {
@@ -733,10 +816,11 @@ fn board(g: &mut Game, from: Vec2) -> u32 {
 /// arrebenta a boca dele assim que eles saem do outro lado.
 async fn break_out(cx: &Cx) {
     cx.with(|g| {
+        g.scene = true;
+        g.clear_hints();
         g.who = RUDEUS;
         g.ghost = None;
         g.music = None;
-        g.hush();
         let w = &mut g.world;
         w.foes.retain(|f| f.kind == Kind::Barrel);
         w.arrivals.clear();
@@ -749,11 +833,28 @@ async fn break_out(cx: &Cx) {
         }
         patch_up(g);
     });
+    // Quem veio depressa ainda não ouviu estas. Os sulcos seguem túnel adentro.
+    cx.say("machucou");
+    cx.say("sulcos");
     cx.say("trovao");
     let mouth = spot(CHASE, 10., rooms::LONG as f32 + 1.);
-    cx.until(move |g| g.world.heroes[RUDEUS].at.y < mouth.y - 10.5)
-        .await;
+    // Vão devagar enquanto conversam, e não saem do túnel antes de acabar.
+    cx.until(move |g| {
+        let car = g.world.heroes[RUDEUS].at;
+        let pace = g.world.heroes[RUDEUS]
+            .ride
+            .and_then(|id| g.world.machine(id))
+            .map_or(0., |m| m.vel.length());
+        let calm = !g.quiet();
+        let hold = calm && (pace > 2. || car.y < mouth.y - 8.);
+        let to = Vec2::new(((mouth.x - car.x) * 1.2).clamp(-0.8, 0.8), -1.);
+        g.haul = (!hold).then_some(to);
+        car.y < mouth.y - 10.5
+    })
+    .await;
     cx.with(|g| {
+        g.scene = false;
+        g.haul = None;
         let car = g.world.heroes[RUDEUS].ride.unwrap();
         for k in 0..7 {
             let side = Vec2::new((k as f32 - 3.) * 0.8, 0.);
@@ -813,11 +914,11 @@ async fn chase(cx: Cx) {
     cx.along({
         let stops = stops.clone();
         move |cx| async move {
-            cx.until(behind(stops[0].y - 30.)).await;
-            cx.say("olhos");
             // Na terra fofa, a Mine é quem abre o caminho.
             cx.until(behind(soft + 9.)).await;
             cx.shout("afundou");
+            cx.until(behind(soft - 12.)).await;
+            cx.say("olhos");
             cx.until(behind(wall + 9.)).await;
             cx.shout("parede");
             cx.until(behind(wall - 12.)).await;
@@ -826,36 +927,41 @@ async fn chase(cx: Cx) {
             cx.say("atalho");
         }
     });
+    // O que é só comentário espera a vez: gritado, cortaria a lenda ou o aviso da pista.
     cx.along(|cx| async move {
-        cx.until(|g| g.world.boiler.as_ref().is_some_and(|b| b.open))
-            .await;
-        cx.shout("bocaFuga");
+        cx.until(|g| g.quiet() && acts(g, |b| b.open)).await;
+        // Quem já acertou a boca não precisa da dica.
+        if !cx.with(|g| g.kit.said.contains("engoliu")) {
+            cx.say("bocaFuga");
+        }
     });
     cx.along(|cx| async move {
         cx.until(|g| {
             let c = g.world.boiler.as_ref().and_then(|b| b.chase);
-            c.is_some_and(|c| c.choked > 0)
+            c.is_some_and(|c| c.choked > 0) && g.quiet()
         })
         .await;
-        cx.shout("engoliu");
+        cx.say("engoliu");
     });
     cx.along(|cx| async move {
         cx.until(|g| {
             let hurt = |b: &Boiler| b.chase.is_some() && b.dents(&g.world) > 0.45;
-            g.world.boiler.as_ref().is_some_and(hurt)
+            g.world.boiler.as_ref().is_some_and(hurt) && g.quiet()
         })
         .await;
-        cx.shout("rachou");
+        cx.say("rachou");
         cx.until(|g| {
             g.world
                 .boiler
                 .as_ref()
                 .is_some_and(|b| b.dents(&g.world) >= 1.)
+                && g.quiet()
         })
         .await;
-        cx.shout("semPlaca");
+        cx.say("semPlaca");
     });
     cx.shout("segura");
+    cx.say("lenda");
     cx.with(|g| {
         g.hint(Hint::Flee);
         g.sound("rugido", 0.8);
@@ -1037,6 +1143,7 @@ async fn heart(cx: Cx) {
         g.mark = None;
         g.hint_for(Hint::Bench, Hint::Book);
     });
+    cx.say("avo");
     cx.secs(15.).await;
     cx.with(|g| knock(g, 0.6));
     cx.say("vem");
@@ -1129,8 +1236,28 @@ async fn heart(cx: Cx) {
     cx.with(|g| {
         unlock(g, HEART);
         g.mark = Some((g.door(), 0.4));
-        g.last_room = true;
     });
+    cx.say("luz");
+    // O salão dos moldes fica no caminho da saída. É ali que se entende o que aconteceu,
+    // então os dois param, e quem veio correndo ainda ouve o fim da conversa de antes.
+    let molds = cx.mark('M');
+    cx.until(move |g| g.world.near(molds, 3.6)).await;
+    cx.with(|g| {
+        g.scene = true;
+        g.vista = Some(vista(g, true));
+    });
+    cx.say("moldes");
+    cx.until(|g| g.quiet()).await;
+    cx.secs(0.6).await;
+    cx.with(|g| g.scene = false);
+    let edge = cx.mark('F');
+    cx.until(move |g| g.world.near(edge, 2.6)).await;
+    cx.with(|g| g.mark = None);
+    look_out(&cx).await;
+    cx.say("fim");
+    cx.until(|g| g.quiet()).await;
+    cx.secs(1.8).await;
+    cx.with(|g| g.draw(Turn::End, 1.4));
 }
 
 /// Os comentários da luta. É por eles que se aprende a vencer a Caldeira.

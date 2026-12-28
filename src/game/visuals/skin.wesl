@@ -25,8 +25,15 @@ struct Mood {
 // g: aspereza. b: metal.
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var finish: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var glow: texture_2d<f32>;
-// rgb: luz das lâmpadas por perto. a: luz que vem da câmera, para o rosto na conversa.
-@group(constants::MATERIAL_BIND_GROUP) @binding(5) var<uniform> lit: vec4<f32>;
+
+struct Lit {
+    // rgb: luz das lâmpadas por perto. a: luz que vem da câmera, para o rosto na conversa.
+    lamps: vec4<f32>,
+    // As bochechas na textura. xy: meio do rosto. z: quanto cada uma se afasta dele. w: raio,
+    // e zero para quem não cora.
+    cheeks: vec4<f32>,
+}
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var<uniform> lit: Lit;
 // rgb: cor lisa, para modelo sem textura. a: metal.
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var<uniform> base: vec4<f32>;
 // rgb: luz própria. a: aspereza.
@@ -43,10 +50,29 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     var albedo = base.rgb;
     var surface = vec4<f32>(0.0, ember.a, base.a, 1.0);
     var shine = ember.rgb;
+    var state = 0u;
+@if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    state = mesh_functions::get_tag(in.instance_index);
 @if(VERTEX_UVS_A) {
     albedo *= textureSample(paint, paint_sampler, in.uv).rgb;
     surface *= textureSample(finish, paint_sampler, in.uv);
     shine *= textureSample(glow, paint_sampler, in.uv).rgb;
+    // O corado: duas manchas mais largas que altas e um véu por cima do nariz, que é o que a
+    // câmera do alto mais vê. Nestes 4 bits o `gloss.wesl` guarda o pontilhado.
+    let blush = f32(state & 15u) / 15.0;
+    if blush > 0.0 && lit.cheeks.w > 0.0 {
+        let wide = lit.cheeks.w;
+        let off = in.uv - lit.cheeks.xy;
+        let down = off.x / (wide * 0.58);
+        let cheek = 1.0 - smoothstep(0.3, 1.3, length(vec2<f32>(down, (abs(off.y) - lit.cheeks.z) / wide)));
+        let bridge = 1.0 - smoothstep(0.0, 1.0, length(vec2<f32>(down + 1.0, off.y / lit.cheeks.z)));
+        // Só a pele, que puxa para o quente. O branco do olho fica limpo.
+        let skin = saturate((albedo.r - albedo.b) * 8.0);
+        let red = max(cheek, bridge * 0.75) * skin * blush;
+        albedo = mix(albedo, vec3<f32>(1.0, 0.14, 0.25), red * 0.88);
+        // Um pouco de luz própria, mais fria: é ela que separa o corado do laranja da Forja.
+        shine += vec3<f32>(0.09, 0.011, 0.037) * red;
+    }
 }
     let normal = normalize(select(-in.world_normal, in.world_normal, front));
     let turn = vec2<f32>(cos(mood.sun.a), sin(mood.sun.a));
@@ -57,10 +83,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     );
     let to_eye = normalize(view_bindings::view.world_position.xyz - in.world_position.xyz);
     let up = normal.y * 0.5 + 0.5;
-    var state = 0u;
-@if(VERTEX_OUTPUT_INSTANCE_INDEX)
-    state = mesh_functions::get_tag(in.instance_index);
-    var light = mix(mood.earth.rgb, mood.sky.rgb, up) + lit.rgb + rgb565(state) * 1.6;
+    var light = mix(mood.earth.rgb, mood.sky.rgb, up) + lit.lamps.rgb + rgb565(state) * 1.6;
     // Passagem curta entre luz e sombra: lê como desenho, e o nariz não marca o rosto.
     let facing = smoothstep(-0.12, 0.62, dot(normal, to_sun));
     var shade = 1.0;
@@ -77,7 +100,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
 }
     light += mood.sun.rgb * facing * shade * 0.80;
     let toward = saturate(dot(normal, to_eye));
-    light += vec3<f32>(1.0, 0.93, 0.88) * (0.10 + lit.a) * smoothstep(0.0, 0.8, toward);
+    light += vec3<f32>(1.0, 0.93, 0.88) * (0.10 + lit.lamps.a) * smoothstep(0.0, 0.8, toward);
     var rgb = albedo * light;
     // Brilho: reflexo do sol no cabelo e no metal, e um fio de céu na silhueta.
     let half_way = normalize(to_sun + to_eye);

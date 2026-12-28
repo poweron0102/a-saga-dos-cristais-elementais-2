@@ -31,11 +31,16 @@ use bevy::{picking::events::PointerClick, prelude::*, ui::UiSystems};
 pub struct Launch(pub Option<bool>);
 
 /// Os quadros da abertura: a imagem e o que se lê embaixo dela, na tabela de textos.
-const SCENES: [(&str, &str); 3] = [
+const SCENES: [(&str, &str); 4] = [
     ("ui/cena-cidade.png", "abertura.1"),
-    ("ui/cena-colapso.png", "abertura.2"),
-    ("ui/cena-dupla.png", "abertura.3"),
+    ("ui/cena-brilho.png", "abertura.2"),
+    ("ui/cena-catastrofe.png", "abertura.3"),
+    ("ui/cena-portao.png", "abertura.4"),
 ];
+/// Quanto cada quadro fica, para quem lê devagar. Quem já leu segue antes.
+fn reading(text: &str) -> f32 {
+    3. + text.chars().count() as f32 * 0.062
+}
 
 #[derive(Resource, Default)]
 struct Intro {
@@ -336,7 +341,8 @@ fn open(ui: &mut Ui, i: usize) -> (usize, f32, Entity, Entity, Entity) {
     ui.cmd.entity(text).insert((
         font,
         Node {
-            width: px(900),
+            width: px(1040),
+            max_width: percent(94),
             ..default()
         },
         TextLayout::default().with_justify(Justify::Center),
@@ -386,7 +392,8 @@ fn scenes(
         ink.0 = color(CREAM).with_alpha(((*t - 0.4) / 0.5).clamp(0., 1.));
     }
     let click = mouse.just_pressed(MouseButton::Left);
-    if fresh || !(nav.ok || nav.back || click || *t > 6.5) {
+    let read = *t > reading(t!(SCENES[*i].1));
+    if fresh || !(nav.ok || nav.back || click || read) {
         return;
     }
     let (n, old) = (*i + 1, *top);
@@ -684,18 +691,9 @@ fn end(
     progress.save();
     Kit::erase();
     let (top, root) = sheet(&mut ui, 40);
-    ui.cmd.entity(top).insert(BackgroundColor(color(INK)));
-    let picture = ui.assets.load("ui/cena-dupla.png");
-    ui.cmd.spawn((
-        ChildOf(top),
-        Cover,
-        ZIndex(-1),
-        rect(0., 0., 1280., 720.),
-        ImageNode {
-            color: Color::WHITE.with_alpha(0.2),
-            ..ImageNode::new(picture)
-        },
-    ));
+    // Atrás do papel continuam os dois, no mirante, com a cidade ao longe.
+    let veil = color(INK).with_alpha(0.62);
+    ui.cmd.entity(top).insert(BackgroundColor(veil));
     ui.center(root, 96., spaced(t!("fim.selo")), 17., MINT);
     ui.center(root, 130., t!("fim.titulo"), 54., GOLD);
     let panel = ui.plate(root, rect(400., 228., 480., 214.), NAVY, LINE);

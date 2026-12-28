@@ -416,7 +416,7 @@ pub fn stand(
         },
         kind: if hot { 2 } else { 0 },
         force: if hot { 0.55 } else { 0. },
-        fade: 0.,
+        ..default()
     });
 
     // ---------- efeitos ----------

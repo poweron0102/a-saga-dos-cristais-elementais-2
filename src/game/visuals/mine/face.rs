@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 /// Nome do humor e quanto de cada forma do rosto ele usa.
-pub const MOODS: [(&str, &[(&str, f32)]); 18] = [
+pub const MOODS: [(&str, &[(&str, f32)]); 21] = [
     ("neutra", &[]),
     ("sorrisao", &[("boca_sorrisao", 1.), ("sobr_brava", 0.35)]),
     (
@@ -130,6 +130,37 @@ pub const MOODS: [(&str, &[(&str, f32)]); 18] = [
             ("fala_O", 0.25),
         ],
     ),
+    // Daqui para baixo ela cora. Ver `shy`.
+    (
+        "corada",
+        &[
+            ("sobr_triste", 0.75),
+            ("sobr_alta", 0.35),
+            ("olhos_susto", 0.2),
+            ("boca_bico", 0.5),
+            ("olhar_baixo", 0.4),
+        ],
+    ),
+    (
+        "emburrada",
+        &[
+            ("sobr_brava", 0.9),
+            ("olhos_brava", 0.55),
+            ("olhos_tedio", 0.2),
+            ("boca_bico", 1.),
+            ("olhar_baixo", 0.1),
+        ],
+    ),
+    (
+        "terna",
+        &[
+            ("boca_sorriso", 0.6),
+            ("sobr_triste", 0.4),
+            ("olhos_tedio", 0.3),
+            ("olhos_riso", 0.12),
+            ("olhar_baixo", 0.35),
+        ],
+    ),
 ];
 
 pub fn mood(name: &str) -> usize {
@@ -137,6 +168,16 @@ pub fn mood(name: &str) -> usize {
         .iter()
         .position(|m| m.0 == name)
         .unwrap_or_else(|| panic!("rosto {name} não existe"))
+}
+
+/// Quanto um humor cora e quanto vira o rosto para longe de quem ouve, de 0 a 1.
+pub fn shy(mood: usize) -> (f32, f32) {
+    match MOODS[mood].0 {
+        "corada" => (1., 0.7),
+        "emburrada" => (0.8, 1.),
+        "terna" => (0.55, 0.15),
+        _ => (0., 0.),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -284,6 +325,10 @@ pub struct Face {
     blink: (f32, f32),
     glance: (f32, Vec2, Vec2),
     seed: u32,
+    /// Para que lado o rosto foge: 1 é a esquerda do personagem, e -1 a direita.
+    pub side: f32,
+    blush: f32,
+    turn: f32,
 }
 
 impl Face {
@@ -306,7 +351,20 @@ impl Face {
             blink: (1.4, 1.),
             glance: (1., Vec2::ZERO, Vec2::ZERO),
             seed: 7,
+            side: 1.,
+            blush: 0.,
+            turn: 0.,
         }
+    }
+
+    /// Quanto o rosto está corado agora, de 0 a 1.
+    pub fn blush(&self) -> f32 {
+        self.blush
+    }
+
+    /// Quanto a cabeça está virada agora: de -1, toda para a direita, a 1.
+    pub fn turned(&self) -> f32 {
+        self.turn
     }
 
     pub fn speak(&mut self, text: &str) {
@@ -379,6 +437,10 @@ impl Face {
         {
             add(shape, open);
         }
+        // O sangue sobe depressa e demora a descer. A cabeça vai e volta no mesmo passo.
+        let (red, away) = shy(mood);
+        self.blush += (red - self.blush).clamp(-dt / 1.2, dt / 0.35);
+        self.turn += (away * self.side - self.turn) * (1. - (-12. * dt).exp());
         // Piscar: fecha rápido, abre mais devagar, às vezes em dobro.
         self.blink.0 -= dt;
         if self.blink.0 <= 0. {
@@ -405,6 +467,9 @@ impl Face {
             }
             self.glance.2
         };
+        // Quem vira o rosto leva o olhar junto, para longe de quem ouve.
+        let flee = (self.turn.abs() * 2.).min(1.);
+        let to = to.lerp(Vec2::new(self.turn.signum() * 0.8, -0.15), flee);
         let rate = if self.gaze.is_some() { 20. } else { 28. };
         self.glance.1 = self.glance.1.lerp(to, 1. - (-rate * dt).exp());
         let look = self.glance.1;
@@ -448,6 +513,67 @@ mod tests {
 
     fn shapes(text: &str) -> Vec<Mouth> {
         read(text).iter().map(|b| b.mouth).collect()
+    }
+
+    /// Um rosto com todas as formas que os humores usam, e o olhar para os dois lados.
+    fn face(mask: &str) -> Face {
+        let used = MOODS.iter().flat_map(|m| m.1).map(|s| s.0);
+        let names: Vec<String> = used
+            .chain(["olhar_E", "olhar_D"])
+            .map(String::from)
+            .collect();
+        let mut face = Face::new(&names);
+        face.mask = Mask::Mood(mood(mask));
+        face
+    }
+
+    /// Passa o tempo e devolve quanto o rosto usa de uma forma.
+    fn wait(face: &mut Face, seconds: f32, shape: &str) -> f32 {
+        let mut out = vec![0.; face.names.len()];
+        for _ in 0..(seconds * 60.).round() as usize {
+            face.step(1. / 60., &mut out);
+        }
+        out[face.names.iter().position(|n| n == shape).unwrap()]
+    }
+
+    #[test]
+    fn so_os_humores_com_vergonha_coram() {
+        for (i, (name, _)) in MOODS.iter().enumerate() {
+            let shame = ["corada", "emburrada", "terna"].contains(name);
+            assert_eq!(shy(i).0 > 0., shame, "{name}");
+            assert_eq!(shy(i).1 > 0., shame, "{name}");
+        }
+        let [red, sulky, tender] = ["corada", "emburrada", "terna"].map(|n| shy(mood(n)));
+        assert!(red.0 > sulky.0 && sulky.0 > tender.0, "a corada cora mais");
+        assert!(sulky.1 > red.1 && red.1 > tender.1, "a emburrada vira mais");
+    }
+
+    #[test]
+    fn o_corado_sobe_depressa_e_some_devagar() {
+        let mut f = face("corada");
+        wait(&mut f, 0.1, "boca_bico");
+        assert!((0.2..0.4).contains(&f.blush()), "{}", f.blush());
+        wait(&mut f, 0.3, "boca_bico");
+        assert_eq!(f.blush(), 1.);
+        f.mask = Mask::Mood(0);
+        wait(&mut f, 0.6, "boca_bico");
+        assert!((0.4..0.6).contains(&f.blush()), "{}", f.blush());
+        wait(&mut f, 0.7, "boca_bico");
+        assert_eq!(f.blush(), 0.);
+    }
+
+    #[test]
+    fn a_cabeca_e_o_olhar_fogem_para_o_mesmo_lado() {
+        for (side, there, back) in [(1., "olhar_E", "olhar_D"), (-1., "olhar_D", "olhar_E")] {
+            let mut f = face("emburrada");
+            f.side = side;
+            assert!(wait(&mut f, 0.25, there) > 0.5, "{side}");
+            assert!(f.turned() * side > 0.9, "{side}: {}", f.turned());
+            assert_eq!(wait(&mut f, 0.25, back), 0., "{side}");
+            f.mask = Mask::Mood(0);
+            wait(&mut f, 0.6, there);
+            assert!(f.turned().abs() < 0.01, "{side}: {}", f.turned());
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::game::{
         kit::Good,
     },
     rules::{
-        BLOCK, Cue, Foe, Hero, Kind, MINE, Machine, Phase, RUDEUS, Who, angle_of, facing,
+        BLOCK, Cue, Foe, Hero, Kind, MINE, Machine, Phase, RUDEUS, Who, angle_of, facing, gap,
         hammer::{BLOWS, SLAM},
         land::{SCALE, TUMBLE},
         parts::{FRONT, Key, Part, Piece, SIDES},
@@ -44,7 +44,7 @@ use bevy::{
     prelude::*,
     world_serialization::WorldInstanceReady,
 };
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 /// Altura dos heróis em blocos.
 pub const TALL: f32 = mine::SIZE * 0.86;
@@ -82,6 +82,13 @@ pub fn plugin(app: &mut App) {
             |mut t: ResMut<Troupe>| {
                 *t = default();
             },
+        )
+        .add_systems(
+            PostUpdate,
+            look_away
+                .after(bevy::app::AnimationSystems)
+                .before(TransformSystems::Propagate)
+                .run_if(resource_exists::<Stage>),
         );
 }
 
@@ -208,11 +215,22 @@ struct Gesture {
     whole: bool,
 }
 
+/// Osso que gira por cima do movimento.
+struct Swivel {
+    bone: Entity,
+    /// O giro do osso antes e depois do nosso, no quadro passado.
+    last: Option<(Quat, Quat)>,
+}
+
 #[derive(Component)]
 pub struct Lead {
     pub who: usize,
     player: Option<Entity>,
     face: Option<Entity>,
+    /// O pescoço e a cabeça.
+    neck: [Option<Swivel>; 2],
+    /// Quanto o corpo está virado para o rosto corado aparecer. As regras não sabem disso.
+    show: f32,
     reels: [Reel; 2],
     gesture: Option<Gesture>,
     /// O osso do cajado da Mine.
@@ -280,6 +298,8 @@ fn raise(
                 who: i,
                 player: None,
                 face: None,
+                neck: default(),
+                show: 0.,
                 reels: default(),
                 gesture: None,
                 wand: None,
@@ -335,6 +355,15 @@ fn dress_hero(
         if let Some(target) = target {
             graph.add_target_to_mask_group(*target, u32::from(!low(name)));
         }
+        if let Some(i) = ["pescoco", "cabeca"]
+            .iter()
+            .position(|n| *n == name.as_str())
+        {
+            lead.neck[i] = Some(Swivel {
+                bone: e,
+                last: None,
+            });
+        }
         if lead.who == MINE && name.as_str() == "Cajado" {
             lead.wand.get_or_insert(e);
         }
@@ -369,6 +398,82 @@ fn gait(pace: Vec2, dir: Vec2) -> &'static str {
     } else {
         "correr_E"
     }
+}
+
+/// Quem cora fica no máximo este tanto de lado para a câmera, em radianos.
+const SHOWN: f32 = 0.2;
+
+/// Quanto o corpo vira para o rosto aparecer. `off` é o ângulo dele até a câmera, e `now`,
+/// quanto já virou.
+fn show(off: f32, now: f32) -> f32 {
+    // Quase de costas, os dois lados servem: continua pelo que já começou.
+    let off = if off.abs() > 2.6 && off * now < 0. {
+        off + TAU * now.signum()
+    } else {
+        off
+    };
+    off - off.clamp(-SHOWN, SHOWN)
+}
+
+/// Para que lado o rosto foge: 1 é a esquerda do boneco. `across` diz de que lado dele está
+/// quem ouve, `camera`, o ângulo dele até a câmera, e `now`, quanto a cabeça já virou.
+fn aside(across: f32, camera: f32, now: f32) -> f32 {
+    let away = if across.abs() > 0.35 {
+        -across
+    } else if now.abs() > 0.02 {
+        // No meio do gesto não troca de lado por pouco.
+        now
+    } else {
+        // Com quem ouve bem na frente ou atrás, escolhe o lado em que o rosto aparece.
+        camera
+    };
+    away.signum()
+}
+
+/// Radianos que o pescoço e a cabeça giram, somando uns 32 graus, e quanto o queixo baixa.
+const AWAY: [(f32, f32); 2] = [(0.2, 0.03), (0.36, 0.06)];
+
+/// Vira o rosto por cima do movimento.
+fn look_away(
+    mut leads: Query<&mut Lead>,
+    faces: Query<&Face>,
+    mut parts: ParamSet<(TransformHelper, Query<&mut Transform>)>,
+) {
+    for mut lead in &mut leads {
+        let Some(turned) = lead.face.and_then(|f| faces.get(f).ok()).map(Face::turned) else {
+            continue;
+        };
+        for (joint, (spin, nod)) in lead.neck.iter_mut().zip(AWAY) {
+            let Some(joint) = joint else {
+                continue;
+            };
+            let Ok(now) = parts.p1().get(joint.bone).map(|t| t.rotation) else {
+                continue;
+            };
+            // O movimento reescreve o osso a cada quadro. Se desta vez não reescreveu, o que
+            // está nele ainda é o nosso giro, que não pode somar com o deste quadro.
+            let pose = joint.last.filter(|l| l.1 == now).map_or(now, |l| l.0);
+            let mut goal = pose;
+            if turned.abs() > 0.001
+                && let Ok(world) = parts.p0().compute_global_transform(joint.bone)
+            {
+                let above = world.rotation() * now.inverse();
+                goal = swivel(above, pose, turned * spin, turned.abs() * nod);
+            }
+            joint.last = (goal != pose).then_some((pose, goal));
+            if goal != now
+                && let Ok(mut t) = parts.p1().get_mut(joint.bone)
+            {
+                t.rotation = goal;
+            }
+        }
+    }
+}
+
+/// Soma à pose do osso um giro em volta da vertical do mundo, e não do eixo dele, e um tanto
+/// de queixo para baixo. `above` é o giro, no mundo, de quem segura o osso.
+fn swivel(above: Quat, pose: Quat, spin: f32, nod: f32) -> Quat {
+    (above.inverse() * yaw(spin) * above * pose * pitch(nod)).normalize()
 }
 
 impl Lead {
@@ -541,7 +646,6 @@ pub fn heroes(
         lead.react(&g, h);
         let dir = facing(angle);
         place.translation = at;
-        place.rotation = yaw(angle + PI);
         // Quem afunda na água ou no buraco some para baixo.
         let gone = h.sinking > 0.35;
         place.scale = Vec3::splat(if gone { 0.001 } else { 1. });
@@ -582,6 +686,24 @@ pub fn heroes(
             }
         }
         let gesture = lead.gesture;
+        // Quase sempre os dois param de costas para a câmera, e ninguém veria o corado: quem
+        // cora se vira para ela. Só a imagem, e só enquanto está parado dizendo a fala.
+        let line = g.line.as_ref().filter(|l| l.serial == lead.line);
+        let shy = line.is_some_and(|l| {
+            let own = gesture.is_none_or(|x| x.clip == mine::clip(l.act));
+            own && face::shy(face::mood(l.mood)).0 > 0.
+        });
+        let front = angle + PI;
+        let shown = if shy && !busy && !h.airborne && h.down <= 0. {
+            show(gap(stage.turn, front), lead.show)
+        } else {
+            0.
+        };
+        // Para um golpe ou para andar ele volta na hora.
+        let rush = busy || gesture.is_some_and(|x| mine::clips()[x.clip].hit > 0.);
+        let rate = if rush { 24. } else { 8. };
+        lead.show += (shown - lead.show) * (1. - (-rate * dt).exp());
+        place.rotation = yaw(front + lead.show);
         let above = gesture.map_or(base, |x| x.clip);
         // Correndo ou sentado, só o tronco faz o gesto.
         let fixed = (running || riding.is_some()) && !gesture.is_some_and(|x| x.whole);
@@ -607,8 +729,8 @@ pub fn heroes(
             x.fresh = false;
         }
         // Rosto e boca.
+        let mut blush = 0.;
         if let Some((mut weights, mut face)) = lead.face.and_then(|f| faces.get_mut(f).ok()) {
-            let line = g.line.as_ref().filter(|l| l.serial == lead.line);
             let mood = match (line, gesture) {
                 _ if h.down > 0. => "dor",
                 (Some(l), _) => l.mood,
@@ -626,12 +748,22 @@ pub fn heroes(
                     None => face.hush(),
                 }
             }
+            // De que lado está o outro, no espaço do boneco.
+            let other = Pose {
+                at: g.world.heroes[1 - i].pos(),
+                angle: 0.,
+            };
+            let to = yaw(-front - shown) * (stage.seen(Body::Hero(1 - i), other).0 - at);
+            let across = to.x / to.xz().length().max(0.01);
+            face.side = aside(across, gap(stage.turn, front + shown), face.turned());
             face.step(dt, weights.weights_mut());
+            blush = face.blush();
         }
         let flash = (h.pain / 0.45).powi(2) * 0.55;
         let next = Look {
             lit: p.lamps.sample(at + Vec3::Y * 0.9),
             flash: if p.settings.flashes { flash } else { 0. },
+            blush,
             ..default()
         };
         if *look != next {
@@ -858,7 +990,7 @@ pub fn foes(
             },
             kind,
             force,
-            fade: 0.,
+            ..default()
         };
         if *look != next {
             *look = next.clone();
@@ -1322,7 +1454,7 @@ pub fn machines(
             },
             kind,
             force,
-            fade: 0.,
+            ..default()
         };
         if *look != next {
             *look = next;
@@ -1425,4 +1557,42 @@ pub fn things(
         tr.rotation = yaw(t * 1.1);
     }
     p.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn o_rosto_foge_para_longe_de_quem_ouve() {
+        assert_eq!(aside(0.9, 1., 0.), -1., "o outro está à esquerda");
+        assert_eq!(aside(-0.9, -1., 0.), 1., "e à direita");
+        // De frente um para o outro, foge para o lado da câmera, e não muda no meio.
+        assert_eq!(aside(0.1, -0.5, 0.), -1.);
+        assert_eq!(aside(-0.1, 0.5, -0.6), -1.);
+    }
+
+    #[test]
+    fn quem_cora_de_costas_se_vira_para_a_camera() {
+        assert_eq!(show(-0.1, 0.), 0., "já dá para ver");
+        for off in [-3., -1.2, 0.8, 2.9] {
+            assert!((off - show(off, 0.)).abs() < SHOWN + 0.001, "{off}");
+        }
+        // De costas o ângulo pula de um lado para o outro, e o giro não.
+        assert!((show(-3.1, 1.) - show(3.1, 1.)).abs() < 0.2);
+        assert!((show(3.1, -1.) - show(-3.1, -1.)).abs() < 0.2);
+    }
+
+    #[test]
+    fn a_cabeca_gira_em_volta_da_vertical_mesmo_com_o_corpo_torto() {
+        let above = yaw(0.8) * pitch(0.4) * roll(-0.3);
+        let pose = pitch(-0.2) * yaw(0.1);
+        let before = above * pose * Vec3::Z;
+        let after = above * swivel(above, pose, 0.5, 0.) * Vec3::Z;
+        assert!((after.y - before.y).abs() < 1e-4, "não sobe nem desce");
+        assert!(after.distance(yaw(0.5) * before) < 1e-4);
+        // E o queixo baixa.
+        let nod = swivel(Quat::IDENTITY, Quat::IDENTITY, 0., 0.1) * Vec3::Z;
+        assert!(nod.y < 0.);
+    }
 }

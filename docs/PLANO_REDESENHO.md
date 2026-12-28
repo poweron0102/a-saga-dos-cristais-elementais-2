@@ -2,7 +2,7 @@
 
 Junta o que foi decidido nas conversas de magia, construções, HUD, fases e relevo com os protótipos de cada uma, e diz em que ordem isso entra no código em Rust. Escrito em 23/12/2026. **Atualizado em 24/12/2026** com o relevo dos mapas, a mira em 3D e as travessias de magia no rio. **Em 25/12/2026 o prólogo inteiro (etapas 0 a 5) entrou no jogo**, no ramo `redesenho-prologo`, e espera você jogar e aprovar.
 
-Quando este plano e um documento antigo discordarem, vale este plano. [GDD.md](GDD.md), [CAMPANHA.md](CAMPANHA.md) e [MVP_ARCHITECTURE.md](MVP_ARCHITECTURE.md) descrevem o jogo de hoje.
+Quando este plano e outro documento discordarem, vale este plano. [REGRAS.md](REGRAS.md) tem as regras da vila e dos setores de hoje e as decididas para as fases que vêm. [MVP_ARCHITECTURE.md](MVP_ARCHITECTURE.md) descreve a base técnica. A história e as falas foram refeitas em 28/12/2026 e estão em [HISTORIA.md](HISTORIA.md).
 
 Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 
@@ -83,7 +83,7 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 | HUD | [hud.html](../prototipos/hud/hud.html) | [hud](../prototipos/hud/PROPOSTA.md) | Redesign da HUD | Aprovada |
 | Prólogo, bancos, estoque, fuga, chefe em partes | [prologo.html](../prototipos/prologo/prologo.html) | [prologo](../prototipos/prologo/PROPOSTA.md) | Ajuste de fases para Mine e Rudeus | **Aprovado em 23/12/2026** |
 | Relevo dos mapas, mira em 3D e contorno | na engine: `CRISTAIS_MAPA=1 cargo run --features lab` | [relevo](../prototipos/relevo/PROPOSTA.md) | 24/12/2026 | **Aprovado em 24/12/2026** |
-| Setores, Reator e Aurélia | não tem | [fases](../prototipos/fases/PROPOSTA.md) | Ajuste de fases para Mine e Rudeus | Regras decididas, fases em texto |
+| Setores, Reator e Aurélia | não tem | [regras](REGRAS.md#3-decididas-para-as-fases-que-vêm) | Ajuste de fases para Mine e Rudeus | Regras decididas, fases em texto |
 
 `prototipos/oficina` foi rejeitado e fica só como histórico.
 
@@ -106,7 +106,7 @@ O protótipo não será mais alterado. Os dois pontos entram direto no jogo.
 2. Para não virar truque, o que foi mexido durante a luta volta em espera: 3 s para magia, a espera normal para máquina.
 3. Teste automático: chegar à Caldeira sem a magia de gelo, montá-la durante a luta e prender o braço.
 
-Isso muda a regra antiga do GDD, de configurar só fora de combate.
+Isso muda a regra antiga, de configurar só fora de combate, que ainda vale na vila e nos setores.
 
 ### Fácil demais, falta seletor de dificuldade
 
@@ -214,10 +214,12 @@ Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
 - **[sugestão]** As regras de montagem e a mira no controle estão na [proposta](../prototipos/relevo/PROPOSTA.md), seções 3 e 4. As principais: o mapa sobe para longe da câmera, a arena é quase plana e nada alto fica do lado de cá da luta.
 
 ### O que sai do jogo atual
-Fila de runas, os três tipos fixos de lançamento, Prisma, trancas prismáticas, totens, grade 3×3×3, Mini-balista, Vaporizador, Sentinela, janela com runa certa nos chefes e frase de instrução por etapa. A grade 5×5×5 prevista no GDD também sai.
+Fila de runas, os três tipos fixos de lançamento, Prisma, trancas prismáticas, totens, grade 3×3×3, Mini-balista, Vaporizador, Sentinela, janela com runa certa nos chefes e frase de instrução por etapa. A grade 5×5×5, que estava prevista, também sai.
 
 ### O que fica
-História, nomes, vila, 13 memórias, setores em qualquer ordem, músicas e sons, modelos e texturas, opções gráficas, ajuste automático de resolução e jogo a dois no mesmo computador.
+Vila, 13 memórias, setores em qualquer ordem, músicas e sons, modelos e texturas, opções gráficas, ajuste automático de resolução e jogo a dois no mesmo computador.
+
+**A história não fica.** Do começo ao fim do prólogo vale [HISTORIA.md](HISTORIA.md). As cenas, as falas e o texto das memórias da vila em diante ainda contam a antiga e serão refeitos.
 
 ## 4. Onde o jogo e os protótipos batem de frente
 
@@ -327,7 +329,7 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 **Pronto quando:** você monta, testa e luta sem ler nenhum texto na tela.
 
 ### Etapa 5: o prólogo inteiro
-- As seis salas do protótipo, com as mesmas falas, segredos e dois caminhos fechados, agora com planta de alturas. Em 25/12/2026 viraram um mapa só, com duas áreas novas (ver a situação, no começo). "O canal" parte do protótipo de relevo.
+- As seis salas do protótipo, com as mesmas falas, segredos e dois caminhos fechados, agora com planta de alturas. Em 25/12/2026 viraram um mapa só, com duas áreas novas (ver a situação, no começo). Em 28/12/2026 as falas passaram a ser as de [HISTORIA.md](HISTORIA.md). "O canal" parte do protótipo de relevo.
 - Da garagem até o fim da fuga, rota de lajes o tempo todo, para o carro passar.
 - A fuga e a Caldeira em partes.
 - Seletor de dificuldade e as correções da seção 2.
@@ -338,7 +340,7 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 ### Etapa 6: a vila
 - Loja de cristais, blocos e peças fortes, paga em Fragmentos.
 - Pátio de treino com hordas para testar projetos.
-- Falas da vila que citam prisma, runa ou sucata são reescritas.
+- As falas da vila são reescritas: as de hoje contam a história antiga e citam prisma, runa e sucata.
 
 **Pronto quando:** dá para sair do prólogo, comprar algo e testar no pátio.
 
@@ -366,7 +368,7 @@ Como o jogador escolhe a ordem, cada setor é testado como primeiro e como últi
 - Equilíbrio nas três dificuldades, com gente jogando.
 - Jogo a dois e controle físico, que nunca foram testados com gente.
 - Desempenho de todas as fases e versão para Windows, com teste num Windows de verdade.
-- Atualizar GDD e CAMPANHA.
+- Atualizar REGRAS e HISTORIA.
 
 ## 7. Riscos
 

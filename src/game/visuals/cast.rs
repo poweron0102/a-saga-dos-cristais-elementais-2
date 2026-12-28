@@ -372,11 +372,10 @@ fn ready(
     bones: Query<&Name>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
-    let Some(mut performer) = parents
-        .get(scene.entity)
-        .ok()
-        .and_then(|p| performers.get_mut(p.0).ok())
-    else {
+    let Ok(outer) = parents.get(scene.entity).map(|p| p.0) else {
+        return;
+    };
+    let Ok(mut performer) = performers.get_mut(outer) else {
         return;
     };
     let Some(gltf) = cast.files[performer.who]
@@ -386,7 +385,8 @@ fn ready(
         return;
     };
     // Luz da câmera no rosto, como na conversa do protótipo da Mine.
-    let (player, face) = wardrobe.dress(scene.entity, None, mood(), Vec4::new(0., 0., 0., 0.4));
+    let lit = Vec4::new(0., 0., 0., 0.4);
+    let (player, face) = wardrobe.dress(scene.entity, Some(outer), mood(), lit);
     let Some(player) = player else {
         error!("{} veio sem movimentos", cast.entry().name);
         return;
@@ -578,10 +578,10 @@ fn express(
     time: Res<Time>,
     real: Res<Time<Real>>,
     cast: Res<Cast>,
-    mut performer: Query<&mut Performer>,
+    mut performer: Query<(&mut Performer, &mut Look)>,
     mut faces: Query<(&mut MorphWeights, &mut Face)>,
 ) {
-    let Ok(mut who) = performer.single_mut() else {
+    let Ok((mut who, mut look)) = performer.single_mut() else {
         return;
     };
     let Rig::Bones { face: Some(at), .. } = who.rig else {
@@ -617,6 +617,7 @@ fn express(
         time.delta_secs()
     };
     face.step(dt, weights.weights_mut());
+    look.blush = face.blush();
 }
 
 /// Mede o boneco de peças pelas malhas, uma vez, para a câmera caber nele.

@@ -58,6 +58,18 @@ Em `prototipos/tripo/rudeus/ferramentas/preparar.py`. As curvas `CIL` e `PAL` s�
 
 Use os mesmos em todos, e `src/game/visuals/mine/face.rs` funciona sem mudança: `piscar_E/D`, `olhos_riso/susto/tedio/brava/triste`, `olhar_E/D/cima/baixo`, `iris_pequena`, `sobr_brava/triste/alta/torta`, `fala_A/E/I/O/U`, `boca_sorriso/sorrisao/riso/triste/grito/dentes/bico/torta`.
 
+## Corar
+
+Não precisa de textura nova: o `skin.wesl` pinta as bochechas por cima da pele. Só a Mine cora hoje. Para outro personagem:
+
+1. **Meça as bochechas na textura.** Desenhe o rosto de frente guardando a UV de cada ponto e leia três coisas: o meio do rosto em `u` e `v`, quanto cada bochecha se afasta dele em `v` e o raio dela. A bochecha fica logo abaixo do canto de fora do olho. O shader conta com o rosto deitado na UV, com a testa para o lado do `u` menor; se vier em pé, troque os eixos lá.
+2. **Ponha uma linha em `CHEEKS`** (`src/game/visuals/mine.rs`) com o nome da malha do rosto e essas medidas. Quem não está lá não cora.
+3. **Confira a 60 px, de cima e na luz da Forja**, e não de frente no Blender. Dali o que mais aparece é o véu sobre o nariz, e um rosa claro some no laranja: por isso a cor é forte e tem um pouco de luz própria.
+
+Os humores que coram são `corada`, `emburrada` e `terna`. Quanto cada um cora e vira o rosto está em `shy`, em `face.rs`. A força vai por personagem em `Look::blush`, nos 4 bits que no cenário são o pontilhado. Quem vira a cabeça é `look_away`, em `view/actors.rs`, com os ossos `pescoco` e `cabeca`.
+
+**Não crie outro bloco `uniform` no material:** o WebGL só garante 12 por desenho e o dos personagens já usa os 12. Junte o número novo num que já existe, como `cheeks` fez com `lit`.
+
 ## Conferir
 
 - **O jogo não lê JPEG:** exporte as texturas em PNG, 2048 para cor e relevo, 1024 para metal.

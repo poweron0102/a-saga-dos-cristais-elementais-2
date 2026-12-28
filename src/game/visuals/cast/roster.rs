@@ -333,7 +333,7 @@ pub fn feats(figure: Figure) -> Vec<Act> {
 }
 
 /// Expressões de `mine::face`, na mesma ordem.
-pub const FACES: [(&str, &str); 18] = [
+pub const FACES: [(&str, &str); 21] = [
     ("neutra", "Neutro"),
     ("sorrisao", "Sorrisão"),
     ("alegre", "Alegria"),
@@ -352,6 +352,9 @@ pub const FACES: [(&str, &str); 18] = [
     ("serena", "Serenidade"),
     ("piscadela", "Piscadela"),
     ("sono", "Sono"),
+    ("corada", "Corada"),
+    ("emburrada", "Emburrada"),
+    ("terna", "Ternura"),
 ];
 
 /// Falas do Rudeus no prólogo, com o rosto e o gesto de cada uma.

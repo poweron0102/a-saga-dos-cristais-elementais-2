@@ -1,10 +1,10 @@
 # A Saga dos Cristais Elementais 2
 
-Jogo de ação e construção para uma ou duas pessoas. Rudeus, o artífice loiro, monta estruturas em blocos e protege a dupla. Mine, a tecelã de cabelo rosa, combina runas e energiza o que ele constrói. O jogo usa Rust, Bevy 0.20, Avian 3D e Leafwing Input Manager.
+Jogo de ação e construção para uma ou duas pessoas. Rudeus, o artífice loiro, monta estruturas em blocos e protege a dupla. Mine, a tecelã de cabelo rosa, combina runas e energiza o que ele constrói. Numa única noite os cristais da cidade racharam, e os dois sobem até a Forja Velha, no alto da montanha, para descobrir por quê. O jogo usa Rust, Bevy 0.20, Avian 3D e Leafwing Input Manager.
 
 A campanha vai do prólogo ao epílogo: um mapa contínuo de oito áreas com fuga e chefe, uma vila com oito moradores, quatro setores elementais com três fases e um chefe cada, e o Reator com a chefe final.
 
-**O jogo está no meio de um redesenho.** O prólogo já usa as regras novas: mapa com altura, máquinas montadas peça a peça, magias em círculo e a HUD que some sozinha. A vila e os setores ainda são os antigos. O que falta está no [plano](docs/PLANO_REDESENHO.md).
+**O jogo está no meio de um redesenho.** O prólogo já usa as regras novas: mapa com altura, máquinas montadas peça a peça, magias em círculo e a HUD que some sozinha. A [história](docs/HISTORIA.md) também foi refeita, até o fim do prólogo. A vila, que os menus já chamam de cidade, e os setores ainda são os antigos, com as regras, as cenas e as falas de antes. O que falta está no [plano](docs/PLANO_REDESENHO.md).
 
 ## Rodar
 
@@ -100,9 +100,11 @@ Nos menus, use W/S, setas, direcional ou mouse. Confirme com Enter, Espaço ou A
 
 ## Campanha
 
+Só a primeira linha já é da história nova. Os outros nomes são os do jogo de hoje e podem mudar.
+
 | Lugar | Fases | Chefe |
 |---|---|---|
-| Antecâmara da Forja, o prólogo | oito áreas num mapa só, com uma fuga de carro | Autômato Caldeira |
+| Forja Velha, o prólogo | oito áreas num mapa só, com uma fuga de carro | A Caldeira |
 | Fornalha Abissal, Fogo | Escadaria das Brasas, Câmara das Válvulas, Ponte dos Foles | Ignara, a Salamandra-Rainha |
 | Aquedutos Submersos, Água | Cais Afogado, Salão das Comportas, Canal Invertido | Maré-Funda, o Leviatã |
 | Catacumbas de Basalto, Terra | Galeria Rachada, Mina dos Ecos, Ossuário de Pedra | Bragão, o Colosso de Basalto |
@@ -158,7 +160,7 @@ cargo build --release
 - **Testes.** Rodam sem janela. Os de campanha jogam cada fase do início ao fim. `cargo test --features dev -- --ignored --nocapture equilibrio` imprime a duração de ondas e chefes com os dois heróis no piloto automático.
 - **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Com `CRISTAIS_LAB_LIVRE=1`, os quadros não esperam a placa de vídeo, e o `bench` mede como no jogo aberto. Ele nunca lê nem grava `save/`.
 - **Outras telas no laboratório.** `CRISTAIS_LAB_SIZE=1800x810@2` desenha um celular de 900×405 com a tela duas vezes mais densa. `dedo 1 1482 590` encosta um dedo ali, em unidades da interface, repetir com outro lugar o arrasta, e `dedo 1 solta` o tira. `quem toque 0` joga a dois com o toque e o primeiro controle.
-- **Prólogo no laboratório.** `prologo <área 1 a 8> [leve|normal|dificil] [robo] [dupla]` abre direto numa área, com o robô jogando se quiser. `filma ir <área> <x> <z>` leva a dupla a qualquer ponto do mapa, para ver uma emenda de perto. `filma ergue <área> <x> <z>` ergue a terra fofa dali, ou derruba a pedra em pé. `filma perto caldeira 11` e `filma fogo|beber|vapor|soco|investida|pulo|giro|mao` servem para filmar a Caldeira de perto.
+- **Prólogo no laboratório.** `prologo <área 1 a 8> [leve|normal|dificil] [robo] [dupla]` abre direto numa área, com o robô jogando se quiser. `filma ir <área> <x> <z>` leva a dupla a qualquer ponto do mapa, para ver uma emenda de perto. `filma ergue <área> <x> <z>` ergue a terra fofa dali, ou derruba a pedra em pé. `filma fala <nome>` toca uma conversa da tabela na hora, e `filma mirante <1 ou 2>` leva a dupla ao mirante do passo ou ao do fim, com a câmera já virando para o vale. `filma perto caldeira 11` e `filma fogo|beber|vapor|soco|investida|pulo|giro|mao` servem para filmar a Caldeira de perto.
 - **Robô do prólogo.** `cargo test --features dev bot::tests` joga o mapa inteiro do começo ao fim nas três dificuldades. Com `-- --ignored outras_sortes`, joga mais 80 partidas com sortes diferentes, para achar quem trava no caminho.
 - **Mapa gigante.** `CRISTAIS_BENCH=5 cargo run --release` abre o jogo num campo aberto com o prólogo inteiro repetido cinco vezes, sem mexer no save. No laboratório, `prologo bench 5` abre o mesmo mapa e `filma passeio 20` leva a dupla por ele a 20 blocos por segundo, para o `bench` medir o cenário entrando e saindo da memória. O mapa está em [src/game/prologue/bench.rs](src/game/prologue/bench.rs).
 - **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
@@ -184,6 +186,6 @@ python3 tools/web.py <pasta do index.html que abre o jogo>
 
 O script compila com o perfil `web`, que troca um pouco de velocidade por um programa menor, encolhe as texturas dos heróis e copia tudo para a pasta da página, que fica no repositório do currículo. Ele precisa do `wasm-bindgen` na versão do `Cargo.lock`, do `wasm-opt` e do Pillow. É o mesmo programa em todo lugar: só mudam onde o progresso fica guardado e o botão de sair.
 
-A lógica em [src/game](src/game) roda em passos de 60 Hz e não conhece modelos, telas nem sons. As regras novas ficam em [src/game/rules](src/game/rules), o roteiro e o mapa do prólogo em [src/game/prologue](src/game/prologue), e a tela dele em [src/game/prologue/view](src/game/prologue/view). Veja o [GDD](docs/GDD.md), a [campanha](docs/CAMPANHA.md) e a [arquitetura](docs/MVP_ARCHITECTURE.md). As fontes Gelasio e Space Grotesk acompanham a [licença SIL OFL](assets/fonts/OFL.txt).
+A lógica em [src/game](src/game) roda em passos de 60 Hz e não conhece modelos, telas nem sons. As regras novas ficam em [src/game/rules](src/game/rules), o roteiro e o mapa do prólogo em [src/game/prologue](src/game/prologue), e a tela dele em [src/game/prologue/view](src/game/prologue/view). Veja a [história](docs/HISTORIA.md), as [regras](docs/REGRAS.md), o [plano](docs/PLANO_REDESENHO.md) e a [arquitetura](docs/MVP_ARCHITECTURE.md). As fontes Gelasio e Space Grotesk acompanham a [licença SIL OFL](assets/fonts/OFL.txt).
 
-Ficam para depois: multijogador online e a grade 5×5×5.
+Fica para depois: jogar a dois pela internet.

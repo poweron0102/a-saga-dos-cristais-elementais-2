@@ -1,8 +1,9 @@
 # A Saga dos Cristais Elementais 2 — Arquitetura Técnica
 
 > **Stack:** Rust (edition 2024) + Bevy 0.20  
-> **Documento de Design:** [GDD.md](./GDD.md)  
-> **Escopo:** nasceu para o MVP do tutorial e hoje cobre a [campanha completa](./CAMPANHA.md). As seções 4 a 7 e 10 descrevem a base do MVP, que continua valendo.
+> **Regras do jogo:** [REGRAS.md](./REGRAS.md)  
+> **História:** [HISTORIA.md](./HISTORIA.md)  
+> **Escopo:** nasceu para o MVP do tutorial e hoje cobre a vila e os setores. As seções 4 a 7 e 10 descrevem a base do MVP, que continua valendo ali. O prólogo tem código próprio, descrito no [plano](./PLANO_REDESENHO.md).
 
 ---
 

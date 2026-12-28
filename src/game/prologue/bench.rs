@@ -174,8 +174,9 @@ impl Quilt {
             for x in 0..size.x {
                 let p = IVec2::new(x, z);
                 let (i, k) = (source(p), self.index(to + p));
-                // O que era paisagem vira campo.
-                if from.scape[i].wild {
+                // O que era paisagem vira campo, e o lago de lava também: ele cercaria a
+                // arena, e por aqui se anda por tudo.
+                if from.scape[i].wild || from.scape[i].kind == Ground::Lava {
                     continue;
                 }
                 let mut cell = from.land.cells[i];

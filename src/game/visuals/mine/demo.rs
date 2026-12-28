@@ -9,7 +9,10 @@ use super::{
 };
 use crate::game::{
     camera::MainCamera,
-    visuals::relief::{self, Scout, View},
+    visuals::{
+        Look,
+        relief::{self, Scout, View},
+    },
 };
 use bevy::{
     animation::AnimationTargetId, gltf::Gltf, mesh::morph::MorphWeights, prelude::*,
@@ -236,8 +239,11 @@ fn ready(
     let Some(gltf) = gltfs.get(&files.0) else {
         return;
     };
+    let Ok(actor) = parents.get(scene.entity).map(|p| p.0) else {
+        return;
+    };
     let mut graph = AnimationGraph::new();
-    let (player, face) = wardrobe.dress(scene.entity, None, relief::mood(), Vec4::ZERO);
+    let (player, face) = wardrobe.dress(scene.entity, Some(actor), relief::mood(), Vec4::ZERO);
     for e in wardrobe.children.iter_descendants(scene.entity) {
         if let Ok((name, target)) = bones.get(e) {
             let below = ["raiz", "quadril", "coxa", "canela", "pe_", "saia", "cinto"];
@@ -265,20 +271,17 @@ fn ready(
     commands
         .entity(player)
         .insert(AnimationGraphHandle(graphs.add(graph)));
-    let Ok(actor) = parents.get(scene.entity) else {
-        return;
-    };
     // Nenhum clipe ainda: o primeiro quadro de `direct` escolhe.
     let idle = Track {
         clip: usize::MAX,
         fade: 0.01,
     };
-    commands.entity(actor.0).insert(Actress {
+    commands.entity(actor).insert(Actress {
         player,
         face,
         nodes,
         now: [idle; 2],
-        last: places.get(actor.0).map_or(Vec3::ZERO, |p| p.translation()),
+        last: places.get(actor).map_or(Vec3::ZERO, |p| p.translation()),
         pace: 0.,
         fall: 0.,
     });
@@ -443,16 +446,16 @@ fn direct(
 fn express(
     time: Res<Time>,
     stage: Res<Stage>,
-    actress: Query<&Actress>,
+    mut actress: Query<(&Actress, &mut Look)>,
     mut faces: Query<(&mut MorphWeights, &mut Face)>,
 ) {
-    let Some((mut weights, mut face)) = actress
-        .single()
-        .ok()
-        .and_then(|a| faces.get_mut(a.face).ok())
-    else {
+    let Ok((a, mut look)) = actress.single_mut() else {
         return;
     };
+    let Ok((mut weights, mut face)) = faces.get_mut(a.face) else {
+        return;
+    };
+    look.blush = face.blush();
     if stage.is_changed() {
         face.mask = match stage.gesture {
             _ if stage.line.is_some() => Mask::Mood(stage.mood),

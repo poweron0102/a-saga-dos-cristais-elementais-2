@@ -8,6 +8,7 @@ use super::sculpt::*;
 use crate::game::{
     lang::t,
     rules::land::{self, CELL, Land, Tile},
+    visuals::art::{PLOT, plot_of},
 };
 use bevy::prelude::*;
 use std::sync::OnceLock;
@@ -29,6 +30,8 @@ pub enum Theme {
     Canal,
     /// Perto do coração da Forja.
     Ember,
+    /// O mirante do fim, do lado de fora da montanha: noite clara, com névoa embaixo.
+    Night,
 }
 
 /// Enfeite parado. A tela sabe desenhar cada um. Posição em blocos da área de jogo.
@@ -64,6 +67,29 @@ pub enum Prop {
     Vault(f32, f32, f32, f32, f32),
     /// Seta pintada na pista da fuga: -1 aponta para o oeste, 1 para o leste.
     Arrow(f32, f32, f32),
+    /// A marca de quem prendeu os Veios, no chão: uma engrenagem com uma runa dentro. Raio,
+    /// e quanto o tempo já comeu dela: 0 inteira, 1 quase nada.
+    Emblem(f32, f32, f32, f32),
+    /// Marco de pedra na beira da estrada, com a marca gasta demais para ler.
+    Milestone(f32, f32),
+    /// Blocos cortados e empilhados, à espera do vagão.
+    Blocks(f32, f32, u32),
+    /// Cristais pequenos que brotam do chão, em volta do ponto. Cor.
+    Sprouts(f32, f32, u32),
+    /// O monte grande de sucata, cavado pela metade. Quartos de volta: 0 deixa o lado cavado
+    /// para o sul, 1 para o leste. A planta põe um bloco mais baixo embaixo dele.
+    Heap(f32, f32, u32),
+    /// Cano grosso que sai de (x, z) e vai até (x + dx, z + dz), subindo pelo caminho: os
+    /// dois deslocamentos e a altura acima do chão de cada ponta.
+    Duct(f32, f32, f32, f32, f32),
+    /// Cano que solta vapor pela boca, virada para o sul. Altura.
+    Vent(f32, f32, f32),
+    /// Dois sulcos fundos de roda, de sul a norte, com o meio no ponto. Comprimento.
+    Ruts(f32, f32, f32),
+    /// Molde gigante, vazio, com o formato do Relicário: 9 por 9 blocos e 3 de altura.
+    /// Quartos de volta: com 0, a base dele fica para o sul. A planta põe um bloco mais
+    /// baixo embaixo dele.
+    Mold(f32, f32, u32),
 }
 
 impl Prop {
@@ -77,6 +103,9 @@ impl Prop {
             Mill(x, z, _) | Flag(x, z, _) | Arrow(x, z, _) => (x, z),
             Crates(x, z, _) | Scrap(x, z, _) | Crystal(x, z, _) => (x, z),
             Gear(x, z, ..) | Rails(x, z, ..) | Vault(x, z, ..) => (x, z),
+            Milestone(x, z) | Vent(x, z, _) | Ruts(x, z, _) => (x, z),
+            Blocks(x, z, _) | Sprouts(x, z, _) | Heap(x, z, _) | Mold(x, z, _) => (x, z),
+            Emblem(x, z, ..) | Duct(x, z, ..) => (x, z),
         }
     }
 }
@@ -126,10 +155,13 @@ const SIZES: [IVec2; COUNT] = [
 /// Coluna do canto oeste de cada área: a saída de uma cai na entrada da outra.
 const LEFT: [i32; COUNT] = [36, 41, 60, 37, 32, 32, 40, 29];
 const WIDE: i32 = 100;
+/// Fileiras ao norte da arena do coração, para o salão dos moldes, a subida e o mirante
+/// do fim. A planta dela as desenha com `z` negativo, até `-SUMMIT`.
+const SUMMIT: i32 = 44;
 
 /// Fileira do canto norte da área.
 const fn top(n: usize) -> i32 {
-    let (mut z, mut k) = (0, COUNT - 1);
+    let (mut z, mut k) = (SUMMIT, COUNT - 1);
     while k > n {
         z += SIZES[k].y + ROADS[k];
         k -= 1;
@@ -227,7 +259,7 @@ pub static AREAS: [Area; COUNT] = [
         "area.coracao",
         Theme::Ember,
         TUNNEL + plans::CLIMB,
-        Vec2::new(21., 1.),
+        plans::LOOKOUT,
         plans::heart,
     ),
 ];
@@ -245,8 +277,8 @@ pub fn spot(n: usize, x: f32, z: f32) -> Vec2 {
 /// As casas da área, com o caminho que chega nela e o que sai.
 pub fn bounds(n: usize) -> land::Area {
     let a = &AREAS[n];
-    let road = |k: usize| ROADS.get(k).map_or(0, |r| r / 2);
-    let (north, south) = (road(n + 1), road(n));
+    let north = ROADS.get(n + 1).map_or(SUMMIT, |road| road / 2);
+    let south = ROADS[n] / 2;
     land::Area {
         low: IVec2::new(0, a.at.y - north + MARGIN),
         size: IVec2::new(WIDE + MARGIN * 2, a.size.y + north + south),
@@ -279,7 +311,28 @@ pub fn climate(z: f32) -> (Theme, Theme, f32) {
             return (AREAS[n - 1].theme, AREAS[n].theme, k.max(0.));
         }
     }
-    (Theme::Ember, Theme::Ember, 1.)
+    // Depois dos moldes a caverna se abre para a noite.
+    let k = ((AREAS[HEART].at.y - 20) as f32 - z) / 6.;
+    (Theme::Ember, Theme::Night, k.clamp(0., 1.))
+}
+
+/// Quanto este lugar já está fora da montanha, a caminho do mirante do fim. O salão dos
+/// moldes ainda é caverna escura, mesmo na altura em que a luz já vem de fora.
+fn outside(p: IVec2) -> f32 {
+    let q = p - AREAS[HEART].at;
+    ((q.x - q.y - 66) as f32 / 6.).clamp(0., 1.)
+}
+
+/// No fundo deste pedaço pintado há um mar de lava? É assim na Forja inteira, menos a
+/// leste e ao norte do coração: ali é o lado de fora da montanha, de onde se vê o vale.
+/// O mar acaba embaixo do lago da arena, que esconde a beirada dele.
+pub fn sea(plot: IVec2) -> bool {
+    let p = (plot.as_vec2() + 0.5) * PLOT - MARGIN as f32;
+    let (from, to, k) = climate(p.y);
+    let theme = if k > 0.5 { to } else { from };
+    let q = p - AREAS[HEART].at.as_vec2();
+    let inside = q.x < 43. && q.y > -20. || q.y > AREAS[HEART].size.y as f32 + 13.;
+    theme == Theme::Ember && inside
 }
 
 /// Altura do chão da área em que a fileira está. Nos caminhos, vai de uma à outra.
@@ -307,10 +360,12 @@ pub fn mist(z: f32) -> f32 {
     AREAS[HEART].base
 }
 
-/// A câmera chega a ver este lugar do norte? É a fuga e as duas pontas dela.
+/// A câmera chega a ver este lugar do norte? É assim do mirante do fim até o começo da
+/// fuga, e no passo, por causa do outro mirante.
 pub fn seen_from_north(z: f32) -> bool {
-    let (from, to) = (AREAS[HEART].at.y + 22, AREAS[GARAGE].at.y + 8);
-    (from as f32..to as f32).contains(&z)
+    let pass = &AREAS[GALE];
+    let pass = pass.at.y as f32..(pass.at.y + pass.size.y) as f32;
+    z < (AREAS[GARAGE].at.y + 8) as f32 || pass.contains(&z)
 }
 
 /// Este lugar é da fuga, em que a câmera olha para trás?
@@ -329,17 +384,22 @@ fn lay(p: IVec2) -> Lay {
     // Montanha por cima dos dois túneis.
     let ridge = if (garage.at.y - 13..garage.at.y - 4).contains(&p.y) {
         8.
-    } else if (heart.at.y + 45..heart.at.y + 58).contains(&p.y) {
+    } else if (heart.at.y + 45..heart.at.y + 58).contains(&p.y) && p.x < heart.at.x + 43 {
         5.
     } else {
         0.
     };
+    let out = outside(p);
+    let k = if p.y < heart.at.y { out } else { k };
+    let theme = if k > mix { to } else { from };
+    let crest = (gale.at.y - 12..gale.at.y + gale.size.y).contains(&p.y);
     Lay {
-        theme: if k > mix { to } else { from },
+        theme,
         level: level(z),
-        airy: (gale.at.y - 12..gale.at.y + gale.size.y).contains(&p.y),
+        airy: crest || out > 0.5,
         calm: on_track(z),
         ridge,
+        sea: theme == Theme::Ember && sea(plot_of((p + MARGIN).as_vec2())),
     }
 }
 
@@ -370,6 +430,7 @@ pub fn solo(n: usize) -> Room {
         airy: n == GALE,
         calm: n == CHASE,
         ridge: 0.,
+        sea: a.theme == Theme::Ember,
     })
 }
 
@@ -537,6 +598,68 @@ mod tests {
         }
     }
 
+    /// Só com a Caldeira vencida o portão do norte abre, e o caminho passa pelos moldes.
+    #[test]
+    fn do_coracao_se_chega_ao_mirante() {
+        let r = map();
+        let walks = |a: char, b: char, open: bool| {
+            let (from, to) = (mark(&r, HEART, a), mark(&r, HEART, b));
+            reaches(&r.land, from, to, STEP, open)
+        };
+        assert!(walks('r', 'M', true) && walks('r', 'F', true));
+        assert!(!walks('r', 'M', false) && !walks('r', 'F', false));
+        assert!(walks('M', 'F', false), "dos moldes em diante nada fecha");
+        assert_eq!(mark(&r, HEART, 'F'), exit(HEART));
+        assert_eq!(bounds(HEART).low.y, MARGIN, "a área vai até o fim do mapa");
+    }
+
+    /// Nos dois mirantes a câmera fica atrás da dupla e olha para o sul. Nada pode ser
+    /// mais alto que ela entre a dupla e o vale, nem ocupar o lugar dela.
+    #[test]
+    fn dos_mirantes_o_vale_esta_livre() {
+        let r = map();
+        let open = 25f32.to_radians().tan();
+        // No passo, depois do platô já é outra área, que fica fora do quadro.
+        let posts = [
+            (GALE, Vec2::new(44., 21.5), 60.),
+            (HEART, AREAS[HEART].exit, 40.),
+        ];
+        for (n, post, end) in posts {
+            let floor = r.land.floor(spot(n, post.x, post.y), 99.) / CELL;
+            let eye = post - Vec2::Y * 18.;
+            for (i, c) in r.scape.iter().enumerate() {
+                let (x, z) = r.land.column(i);
+                let p = (IVec2::new(x, z) - MARGIN - AREAS[n].at).as_vec2() + 0.5;
+                let way = p - eye;
+                let ahead = way.y > 0. && way.x.abs() < way.y * open && p.y < end;
+                if !c.bare && (ahead || way.length() < 3.) {
+                    assert!(c.top < floor + 2.5, "área {n}, em {p}: {}", c.top);
+                }
+            }
+        }
+    }
+
+    /// Onde havia morro encostado no chão da arena agora há lava, e uma mureta antes dela.
+    #[test]
+    fn na_lava_ninguem_pisa_nem_cai_pelo_lado_do_morro() {
+        let r = map();
+        let mut many = 0;
+        for (i, c) in r.scape.iter().enumerate() {
+            if c.kind != Ground::Lava {
+                continue;
+            }
+            many += 1;
+            assert_eq!(r.land.cells[i].tile, Tile::Void);
+            let (x, z) = r.land.column(i);
+            for (a, b) in [(1, 0), (0, 1)] {
+                let side = r.land.index(x + a, z + b).unwrap();
+                let at = IVec2::new(x, z) - MARGIN - AREAS[HEART].at;
+                assert_ne!(r.land.cells[side].tile, Tile::Floor, "em {at}");
+            }
+        }
+        assert!(many > 1200, "{many} casas de lava");
+    }
+
     /// Na pista, entre um aperto e outro do lado contrário, o carro precisa de chão
     /// para atravessar de um lado a outro. Ele mede três blocos e vira 45 graus.
     #[test]
@@ -638,25 +761,26 @@ mod tests {
         assert!(reaches(&land, to, from, STEP, false));
     }
 
-    /// Vizinho mais baixo que a água deixaria a placa dela solta no ar.
+    /// Vizinho mais baixo que a água ou a lava deixaria a placa dela solta no ar.
     #[test]
     fn toda_agua_tem_margem() {
         let r = map();
         let mut leaks = vec![];
         for (i, c) in r.scape.iter().enumerate() {
-            if c.kind != Ground::Bed {
-                continue;
-            }
+            let surface = match c.kind {
+                Ground::Bed => c.top + 2. - POOL,
+                Ground::Lava => c.top,
+                _ => continue,
+            };
             let (x, z) = r.land.column(i);
-            let water = c.top + 2. - POOL;
             for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                 let n = r.land.index(x + a, z + b).expect("rio dentro do mapa");
                 let side = &r.scape[n];
-                if side.kind != Ground::Bed && side.top < water {
+                if side.kind != c.kind && side.top < surface {
                     let p = IVec2::new(x + a, z + b) - MARGIN;
                     let n = (0..COUNT).rev().find(|n| p.y < top(*n) + SIZES[*n].y);
                     let at = p - AREAS[n.unwrap()].at;
-                    leaks.push((n, at.x, at.y, side.top - water, side.wild));
+                    leaks.push((n, at.x, at.y, side.top - surface, side.wild));
                 }
             }
         }

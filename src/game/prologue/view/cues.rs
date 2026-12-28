@@ -5,13 +5,13 @@ use super::{
     actors::SIDE,
     canvas::{Canvas, Ink},
     fx::{Bit, Look, Swarm, glow_of, hues},
-    ground,
+    ground, relics,
     wand::{self, Wand},
 };
 use crate::game::{
     prologue::{
         game::Game,
-        rooms::{self, Theme},
+        rooms::{self, Prop, Theme},
         sculpt::MARGIN,
     },
     rules::{
@@ -225,6 +225,10 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
                 );
             }
             s.sparks(p + Vec3::Y * 0.7, 8., 0xff8a4a);
+            // Uma onda abre muitos anéis de uma vez, e a marca só aparece em alguns.
+            if s.rng.next() < 0.3 {
+                sigil(s, p + Vec3::Y * 0.1);
+            }
             sound.play("portal", 0.22);
         }
         // ---------- pancadas ----------
@@ -637,8 +641,7 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
     }
 }
 
-/// O que dura: fogo, brasa, magia no ar, máquina em pane.
-/// O ar de cada lugar: riscos de vento no passo, poeira na pedreira.
+/// O ar de cada lugar: riscos de vento no alto da montanha, poeira na pedreira.
 fn breeze(s: &mut Swarm, g: &Game, eye: Vec3, dt: f32) {
     if g.room == rooms::BENCH_ROOM {
         return;
@@ -655,7 +658,8 @@ fn breeze(s: &mut Swarm, g: &Game, eye: Vec3, dt: f32) {
         much
     };
     let spot = |s: &mut Swarm| eye + v(s.rng.swing() * 17., s.rng.next() * 6., s.rng.swing() * 13.);
-    for _ in 0..s.count(30. * dt * share(Theme::Gale)) {
+    let high = share(Theme::Gale) + share(Theme::Night) * 0.4;
+    for _ in 0..s.count(30. * dt * high) {
         let at = spot(s) - Vec3::X * 7.;
         let vel = v(13. + s.rng.next() * 7., s.rng.swing() * 0.5, 2.5);
         let ink = Ink::lit(0xffffff, 0.9);
@@ -669,6 +673,7 @@ fn breeze(s: &mut Swarm, g: &Game, eye: Vec3, dt: f32) {
     }
 }
 
+/// O que dura: fogo, brasa, magia no ar, máquina em pane.
 pub fn linger(
     time: Res<Time>,
     stage: Res<Stage>,
@@ -682,6 +687,22 @@ pub fn linger(
     let w = &g.world;
     let focus = w.heroes[g.who].at;
     breeze(s, &g, stage.eye, dt);
+    for prop in &g.props {
+        let Prop::Vent(x, z, h) = *prop else {
+            continue;
+        };
+        // Da conta do mapa para a da tela.
+        let q = Vec2::new(x, z) + MARGIN as f32;
+        if q.distance_squared(stage.eye.xz()) > 900. {
+            continue;
+        }
+        let Some(i) = w.land.index(q.x as i32, q.y as i32) else {
+            continue;
+        };
+        let (at, way) = relics::spout(v(q.x, g.scape[i].top, q.y), h);
+        let puff = 0.6 + 0.4 * (time.elapsed_secs() * 1.7 + x).sin();
+        jet(s, at, way, 16. * puff * dt);
+    }
     for &i in w.land.live() {
         let c = &w.land.cells[i];
         let hot = c.puddle.is_some_and(|p| p.0 == Effect::Magma);
@@ -910,6 +931,41 @@ fn arc(f: &Flight) -> Vec3 {
     f.from.lerp(f.to, k) + Vec3::Y * (k * (1. - k)) * 4. * 6.
 }
 
+/// A marca de quem mandou os inimigos, riscada por um instante no chão do anel, na cor
+/// dele e mais fraca. Falta um pedaço: quem quiser que preste atenção.
+fn sigil(s: &mut Swarm, at: Vec3) {
+    /// Raio, e quantos dentes já se apagaram.
+    const REACH: f32 = 1.3;
+    const LOST: usize = 3;
+    let ink = Ink::lit(0xff7a4a, 0.9);
+    let teeth = relics::teeth().into_iter().skip(LOST);
+    for (line, wide) in relics::RUNE
+        .into_iter()
+        .map(|l| (l, 0.13))
+        .chain(teeth.map(|l| (l, 0.2)))
+    {
+        let ends = line.map(|p| at + relics::laid(p, REACH));
+        s.streak(ends, wide, 0.9, ink, [0.5, 0.5]);
+    }
+}
+
+/// O cano que solta vapor, no rumo da boca, em sopros que vão e voltam.
+fn jet(s: &mut Swarm, at: Vec3, way: Vec3, rate: f32) {
+    let [core, _, end] = hues(Effect::Steam);
+    for _ in 0..s.count(rate) {
+        let stray = v(s.rng.swing(), s.rng.swing(), s.rng.swing());
+        let vel = way * (2.6 + s.rng.next() * 1.4) + stray * 0.35 + Vec3::Y * 0.5;
+        let life = 1.1 + s.rng.next() * 0.8;
+        s.add(
+            Bit::new(Look::Puff, at + stray * 0.12, vel, 0.42, life, core)
+                .slows(1.3)
+                .fades(end)
+                .grows(4.2)
+                .clear(0.36),
+        );
+    }
+}
+
 // ---------- pintura ----------
 fn wedge(n: &Notice, k: f32) -> Vec<Vec2> {
     let at = n.at;
@@ -1068,6 +1124,10 @@ pub fn paint(
         // As cores são as mesmas da conversa e dos kits.
         let c0 = if i == RUDEUS { 0xffc65f } else { 0xff98c5 };
         c.stain(at, 1.25, Ink::flat(0x140c1e), 0.32);
+        // No mirante ninguém comanda ninguém.
+        if g.vista.is_some_and(|v| v.open) {
+            continue;
+        }
         if g.coop || g.who == i {
             c.ring(at + up_by(0.012), 0.56, 0.68, Ink::lit(c0, 1.2), 0.85);
             let d = v(h.dir.x, 0., h.dir.y);

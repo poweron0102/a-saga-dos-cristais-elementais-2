@@ -3,6 +3,7 @@
 //!
 //! O mapa é pintado em pedaços de [`PLOT`] blocos, só onde a câmera está olhando. Por
 //! isso o tamanho dele não pesa na placa de vídeo nem na entrada da sala.
+use super::relics;
 use crate::game::{
     prologue::{
         game::Game,
@@ -23,6 +24,9 @@ use std::{
     f32::consts::{FRAC_PI_2, PI},
     sync::Arc,
 };
+
+/// A lava, no lago da arena e no fundo do vale da Forja.
+const MOLTEN: u32 = 0xb8562c | MAGMA | GLOW;
 
 /// Giro do sol de costume. Na fuga a câmera olha para trás, e o sol gira junto.
 pub const SUN: f32 = 1.65;
@@ -48,6 +52,7 @@ pub fn climate(g: &Game, z: f32, swing: f32) -> Mood {
 pub fn haze(g: &Game, z: f32) -> Vec3 {
     let of = |t: Theme| match t {
         Theme::Gale => Vec3::new(0.689, 0.615, 0.555),
+        Theme::Night => Vec3::new(0.94, 0.93, 0.86),
         _ => Vec3::splat(0.5),
     };
     if g.room == rooms::BENCH_ROOM {
@@ -99,6 +104,13 @@ fn mood(theme: Theme, turn: f32) -> Mood {
             abyss: c(0xc8401c, 0.42, 0.05),
             level: 0.,
         },
+        Theme::Night => Mood {
+            sky: c(0x8c96d8, 0.52, 1.),
+            earth: c(0x4c4a80, 0.6, 1.5),
+            sun: c(0xb4c2f0, 0.95, turn),
+            abyss: c(0x4e5088, 0.62, 0.15),
+            level: 0.,
+        },
     }
 }
 
@@ -123,10 +135,13 @@ fn faces(theme: Theme, kind: Ground) -> (u32, u32, f32) {
         Plank => (0xc68a5c | PLANK, 0x8a5a3c | PLANK, 0.),
         Slabs => (0x7d5434 | PLASTER, 0x7d5234 | ROCK, 0.),
         Bed => (0x54808a | ROCK, 0x6f7d78 | ROCK, 0.),
+        Lava => (MOLTEN, 0x5f4a54 | ROCK, 0.),
         Pit => (0x2c3440 | ROCK, 0x4a5058 | ROCK, 0.),
     };
     match (theme, kind) {
-        (Canal, _) | (_, Plank | Pit | Slabs) => canal,
+        (Canal, _) | (_, Plank | Pit | Slabs | Lava) => canal,
+        // A mesma pedra clara do passo, que a noite azula.
+        (Night, _) => faces(Gale, kind),
         (Cold, Grass) => (0x7ba583 | GRASS, 0x7d6f78 | ROCK, 0.17),
         (Cold, Dirt) => (0xaea6ae | PLASTER, 0x7d6f78 | ROCK, 0.1),
         (Cold, Cobble) => (0xc3cbe0 | COBBLE, 0x8088a6 | BRICK, 0.14),
@@ -221,6 +236,24 @@ const SOON: f32 = 26.;
 /// Passou disto, sai da memória.
 const GONE: f32 = 46.;
 
+/// O que o mirante vai mostrar do terreno: só o que cerca a dupla. O resto é o vale, que
+/// é pintado à parte.
+#[derive(Clone, Copy)]
+pub struct Sight {
+    pub at: Vec2,
+    /// Até onde o terreno aparece, em blocos. Dali em diante há morros altos, que tapariam
+    /// o vale.
+    pub reach: f32,
+    /// A câmera já está virada: o que passa daqui não pode aparecer.
+    pub tight: bool,
+}
+
+impl Sight {
+    fn holds(&self, plot: IVec2) -> bool {
+        ((plot.as_vec2() + 0.5) * PLOT).distance(self.at) < self.reach
+    }
+}
+
 /// Um pedaço pintado, com a camada que muda separada.
 struct Plot {
     root: Entity,
@@ -267,6 +300,7 @@ impl Terra {
             for (k, prop) in g.props.iter().enumerate() {
                 furnish(p, root, &relief, *prop, k);
             }
+            embers(p, root, &relief);
         });
         // O fundo do vale da Forja é lava, e ela vai além do terreno.
         let far = if g.room == rooms::BENCH_ROOM { 0 } else { 6 };
@@ -315,11 +349,24 @@ impl Terra {
 
     /// Pinta o que entrou na tela, adianta um pedaço por quadro do que vai entrar,
     /// larga o que ficou longe e refaz a camada viva onde ela mudou.
-    pub fn follow(&mut self, p: &mut Painter, land: &Land, view: &Frustum, eye: Vec3) {
+    pub fn follow(
+        &mut self,
+        p: &mut Painter,
+        land: &Land,
+        view: &Frustum,
+        eye: Vec3,
+        sight: Option<Sight>,
+    ) {
+        // Com a câmera virada, o que o mirante não mostra está tão longe quanto pode.
+        let far = |terra: &Self, plot: IVec2| match sight {
+            Some(s) if s.tight && !s.holds(plot) => f32::INFINITY,
+            _ => terra.away(view, plot),
+        };
+        let waited = |plot: IVec2| sight.is_some_and(|s| s.holds(plot));
         let gone: Vec<IVec2> = self
             .plots
             .keys()
-            .filter(|plot| self.away(view, **plot) > GONE)
+            .filter(|plot| far(self, **plot) > GONE && !waited(**plot))
             .copied()
             .collect();
         for plot in gone {
@@ -338,10 +385,10 @@ impl Terra {
                 if empty || self.plots.contains_key(&plot) {
                     continue;
                 }
-                let away = self.away(view, plot);
+                let away = far(self, plot);
                 if away <= NEEDED {
                     self.add(p, land, plot);
-                } else if away < SOON && next.is_none_or(|n| away < n.0) {
+                } else if (away < SOON || waited(plot)) && next.is_none_or(|n| away < n.0) {
                     next = Some((away, plot));
                 }
             }
@@ -418,7 +465,7 @@ impl Terra {
     fn paint(&self, p: &mut Painter, root: At, land: &Land, plot: IVec2) {
         let relief = &self.relief;
         terrain(p, root, relief, plot);
-        water(p, root, land, relief, plot);
+        pools(p, root, relief, plot);
         for (_, _, i) in relief.cells(plot) {
             let c = &land.cells[i];
             if c.spikes {
@@ -438,7 +485,7 @@ impl Terra {
             p.piece(
                 root,
                 Box,
-                0xb8562c | MAGMA | GLOW,
+                MOLTEN,
                 v(middle.x, y, middle.y),
                 v(PLOT, 0.2, PLOT),
             );
@@ -449,9 +496,7 @@ impl Terra {
 /// Altura da lava no fundo do pedaço, se ele é da Forja.
 fn lava(plot: IVec2) -> Option<f32> {
     let z = (plot.y as f32 + 0.5) * PLOT - MARGIN as f32;
-    let (from, to, k) = rooms::climate(z);
-    let here = if k > 0.5 { to } else { from };
-    (here == Theme::Ember).then(|| rooms::level(z) + LAVA)
+    rooms::sea(plot).then(|| rooms::level(z) + LAVA)
 }
 
 /// Luz assada: canto fica escuro, e o que é mais alto fica um pouco mais claro.
@@ -508,7 +553,8 @@ fn shade(w: i32, h: i32, scape: &[Scape], land: &Land) -> Shade {
 fn terrain(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
     for (x, z, i) in relief.cells(plot) {
         let cell = &relief.scape[i];
-        if cell.bare {
+        // A lava do lago não tem bloco, só a superfície, que é de [`pools`].
+        if cell.bare || cell.kind == Ground::Lava {
             continue;
         }
         let theme = cell.theme;
@@ -594,37 +640,60 @@ fn litter(p: &mut Painter, root: At, theme: Theme, cell: &Scape, top: Vec3, seed
     }
 }
 
-fn water(p: &mut Painter, root: At, land: &Land, relief: &Relief, plot: IVec2) {
-    let wet = |i: i32, j: i32| relief.at(i, j).is_some_and(|c| c.kind == Ground::Bed);
+/// Água e lava: faixas de casas vizinhas, com uma peça só cada uma.
+fn pools(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
+    let liquid = |i: i32, j: i32| {
+        let cell = relief.at(i, j)?;
+        matches!(cell.kind, Ground::Bed | Ground::Lava).then_some(cell)
+    };
     let side = PLOT as i32;
-    let end = ((plot.x + 1) * side).min(land.w);
-    for j in (plot.y * side).max(0)..((plot.y + 1) * side).min(land.h) {
+    let end = ((plot.x + 1) * side).min(relief.w);
+    for j in (plot.y * side).max(0)..((plot.y + 1) * side).min(relief.h) {
         let mut i = (plot.x * side).max(0);
         while i < end {
-            if !wet(i, j) {
+            let Some(here) = liquid(i, j) else {
                 i += 1;
                 continue;
-            }
+            };
             let start = i;
-            while i < end && wet(i, j) && i - start < 6 {
+            while i < end && i - start < 6 && liquid(i, j).is_some_and(|c| c.kind == here.kind) {
                 i += 1;
             }
-            let here = relief.at(start, j).unwrap();
-            let bank = here.top + 2.;
-            let blue = match here.theme {
-                Theme::Ember => 0x3f9cc8,
-                Theme::Earth => 0x5fb0a0,
-                _ => 0x46b4d6,
-            } | WATER
-                | GLOW;
+            let (y, ink) = if here.kind == Ground::Lava {
+                (here.top, MOLTEN)
+            } else {
+                let blue = match here.theme {
+                    Theme::Ember => 0x3f9cc8,
+                    Theme::Earth => 0x5fb0a0,
+                    _ => 0x46b4d6,
+                };
+                (here.top + 2. - POOL, blue | WATER | GLOW)
+            };
             let wide = (i - start) as f32;
             p.piece(
                 root,
                 Box,
-                blue,
-                v(start as f32 + wide / 2., bank - POOL - 0.05, j as f32 + 0.5),
+                ink,
+                v(start as f32 + wide / 2., y - 0.05, j as f32 + 0.5),
                 v(wide, 0.1, 1.),
             );
+        }
+    }
+}
+
+/// O lago de lava ilumina a pedra da beirada: uma luz fraca aqui e ali, perto da margem.
+fn embers(p: &mut Painter, root: At, relief: &Relief) {
+    /// Blocos entre uma luz e a outra.
+    const EVERY: usize = 4;
+    let lava = |x: i32, z: i32| relief.at(x, z).filter(|c| c.kind == Ground::Lava);
+    for z in (0..relief.h).step_by(EVERY) {
+        for x in (0..relief.w).step_by(EVERY) {
+            let Some(here) = lava(x, z) else { continue };
+            let near = [(2, 0), (-2, 0), (0, 2), (0, -2)];
+            if near.iter().any(|(a, b)| lava(x + a, z + b).is_none()) {
+                let at = v(x as f32 + 0.5, here.top + 0.9, z as f32 + 0.5);
+                p.lamp(root, at, 0xff6a2a, 65000., 0.35);
+            }
         }
     }
 }
@@ -739,7 +808,7 @@ fn growth(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
         if cell.kind == Ground::Grass {
             let dense = match (theme, cell.wild) {
                 (Theme::Rust | Theme::Earth, _) => 9,
-                (Theme::Gale, _) => 2,
+                (Theme::Gale | Theme::Night, _) => 2,
                 (_, true) => 3,
                 _ => 4,
             };
@@ -753,7 +822,8 @@ fn growth(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
             reeds(p, root, v(at.x, cell.top + 2. - POOL - 0.1, at.y), seed);
         }
         // Árvore só onde a copa não tapa a área de jogo. Na crista o vento não deixa.
-        if !cell.free || cell.kind != Ground::Grass || theme == Theme::Gale {
+        let crest = matches!(theme, Theme::Gale | Theme::Night);
+        if !cell.free || cell.kind != Ground::Grass || crest {
             continue;
         }
         if lush > 0.38 && x % 4 == 1 && z % 4 == 2 {
@@ -901,6 +971,8 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
         let q = play(x, z);
         v(q.x, relief.top(q), q.y)
     };
+    // O mesmo, para um ponto que já está na conta da tela.
+    let floor = |q: Vec3| relief.top(q.xz());
     let seed = noise(k as i32, 41);
     match prop {
         Prop::Brazier(x, z) => {
@@ -966,7 +1038,54 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
             let q = play(x, z);
             vault(p, root, theme, v(q.x, level + h, q.y), wide, deep);
         }
+        Prop::Emblem(x, z, r, wear) => {
+            relics::emblem(p, root, put(x, z), r, wear, theme == Theme::Ember);
+        }
+        Prop::Milestone(x, z) => relics::milestone(p, root, put(x, z), seed),
+        Prop::Blocks(x, z, n) => relics::blocks(p, root, put(x, z), n, seed),
+        Prop::Sprouts(x, z, c) => relics::sprouts(p, root, put(x, z), c, seed, floor),
+        Prop::Vent(x, z, h) => relics::vent(p, root, put(x, z), h),
+        Prop::Ruts(x, z, long) => {
+            let kind = relief
+                .at(here.x.floor() as i32, here.y.floor() as i32)
+                .map_or(Ground::Iron, |c| c.kind);
+            let (ground, ..) = faces(theme, kind);
+            relics::ruts(p, root, put(x, z), long, ground, floor);
+        }
+        Prop::Duct(x, z, dx, dz, h) => {
+            let up = Vec3::Y * h;
+            let (from, to) = (put(x, z) + up, put(x + dx, z + dz) + up);
+            relics::duct(p, root, from, to, floor);
+        }
+        // Estes dois têm um bloco da planta por dentro: pousam no chão em volta dele.
+        Prop::Heap(_, _, turns) => {
+            let foot = v(here.x, around(relief, here, 4.), here.y);
+            let at = p.group(root, foot, yaw(turns as f32 * FRAC_PI_2));
+            relics::heap(p, at, seed);
+        }
+        Prop::Mold(_, _, turns) => {
+            let foot = v(here.x, around(relief, here, 5.2), here.y);
+            let at = p.group(root, foot, yaw(turns as f32 * FRAC_PI_2));
+            relics::mold(p, at);
+        }
     }
+}
+
+/// O chão em que se anda em volta de `q`, a `far` blocos dele. Sem nenhum por perto, a
+/// altura do próprio ponto.
+fn around(relief: &Relief, q: Vec2, far: f32) -> f32 {
+    use Ground::*;
+    let here = relief.top(q);
+    [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y]
+        .into_iter()
+        .filter_map(|way| {
+            let q = q + way * far;
+            relief.at(q.x.floor() as i32, q.y.floor() as i32)
+        })
+        .filter(|c| !c.wild && !matches!(c.kind, Bed | Lava | Pit))
+        .map(|c| c.top)
+        .filter(|top| here - top < 3.6)
+        .fold(here, f32::min)
 }
 
 /// Guindaste da pedreira, com um bloco pendurado que balança no vento.

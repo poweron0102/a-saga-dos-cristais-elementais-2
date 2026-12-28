@@ -111,19 +111,32 @@ pub struct Look {
     pub kind: u32,
     pub force: f32,
     pub lit: Vec3,
+    /// Quanto o rosto cora. Só vale para personagem com ossos.
+    pub blush: f32,
+}
+
+/// Uma parte de 0 a 1, em `n` degraus.
+fn bits(part: f32, n: u32) -> u32 {
+    ((part.clamp(0., 1.) * n as f32).round() as u32).min(n)
 }
 
 impl Look {
     fn tag(&self) -> u32 {
-        let bits = |v: f32, n: u32| ((v.clamp(0., 1.) * n as f32).round() as u32).min(n);
+        self.pack(bits(self.fade, 11))
+    }
+    /// Quem tem ossos nunca fica pontilhado: nos mesmos 4 bits vai o corado.
+    fn worn_tag(&self) -> u32 {
+        self.pack(bits(self.blush, 15))
+    }
+    fn pack(&self, low: u32) -> u32 {
         let lit = self.lit / 1.6;
-        bits(self.fade, 11)
-            | bits(self.flash, 15) << 4
+        bits(self.flash, 15) << 4
             | self.kind << 8
             | bits(self.force, 15) << 12
             | bits(lit.z, 31) << 16
             | bits(lit.y, 63) << 21
             | bits(lit.x, 31) << 27
+            | low
     }
 }
 
@@ -182,7 +195,7 @@ pub type Skins<'w, 's> = Query<
 pub fn wear_looks(looks: Query<&Look>, mut worn: Query<(&mine::Worn, &mut MeshTag)>) {
     for (rig, mut tag) in &mut worn {
         if let Ok(look) = looks.get(rig.0) {
-            let value = look.tag();
+            let value = look.worn_tag();
             if tag.value != value {
                 tag.value = value;
             }

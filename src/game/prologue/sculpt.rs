@@ -49,6 +49,8 @@ pub enum Ground {
     Slabs,
     /// Fundo do rio, com água por cima.
     Bed,
+    /// Lago de lava, com o topo na superfície dela.
+    Lava,
     /// Fundo de buraco.
     Pit,
 }
@@ -79,6 +81,8 @@ pub struct Lay {
     pub calm: bool,
     /// Montanha que atravessa o mapa aqui, com esta altura acima do chão.
     pub ridge: f32,
+    /// No fundo do vale e dos buracos há um mar de lava, que a tela pinta à parte.
+    pub sea: bool,
 }
 
 /// Marcas da planta: onde nasce gente, item e luta.
@@ -426,6 +430,71 @@ impl Sculptor {
         self
     }
 
+    /// Lago de lava raso em tudo o que ainda está vazio neste pedaço, com a superfície em
+    /// `top` e margem de pedra. O chão que ficaria encostado no morro, a oeste e ao
+    /// norte, ganha uma mureta, e a água dos canais também: ninguém cai onde não caía.
+    pub fn molten(&mut self, x: Span, z: Span, top: f32) -> &mut Self {
+        /// Raio dos cantos do lago.
+        const ROUND: f32 = 9.;
+        /// Largura da margem.
+        const SHORE: f32 = 1.6;
+        let low = Vec2::new(x.start as f32, z.start as f32);
+        let high = Vec2::new(x.end as f32, z.end as f32);
+        let (middle, half) = ((low + high) / 2., (high - low) / 2.);
+        let mut found = vec![];
+        for j in z {
+            for i in x.clone() {
+                let Some(k) = self.index(i, j).filter(|k| self.cells[*k].is_none()) else {
+                    continue;
+                };
+                // Este vão é chão, que só se estende até a água no fim.
+                if self.bank(k).is_some() {
+                    continue;
+                }
+                // Quantos blocos para dentro do lago, que não tem beirada reta.
+                let p = Vec2::new(i as f32 + 0.5, j as f32 + 0.5);
+                let q = (p - middle).abs() - half + ROUND;
+                let round = q.max(Vec2::ZERO).length() + q.max_element().min(0.);
+                let deep = ROUND - round - drift(p, 5., 27) * 4.;
+                if deep < 0. {
+                    continue;
+                }
+                let ground = [(1, 0), (0, 1), (1, 1)]
+                    .iter()
+                    .filter_map(|(a, b)| self.get(i + a, j + b))
+                    .filter(|c| !matches!(c.tile, Tile::Wall | Tile::Void))
+                    .map(|c| c.top)
+                    .chain(self.shore(k).map(|bank| bank - self.rise))
+                    .reduce(f32::max);
+                let seed = noise(i, j);
+                let (top, kind, tile, foot) = match ground {
+                    _ if deep < SHORE => {
+                        let bump = 0.5 + 0.5 * (seed % 3) as f32;
+                        (top + bump, Ground::Rock, Tile::Wall, None)
+                    }
+                    Some(floor) => {
+                        let bump = 1. + 0.5 * (seed % 2) as f32;
+                        (floor + bump, Ground::Brick, Tile::Wall, None)
+                    }
+                    // Para as regras é um buraco como os outros, no nível da área.
+                    None => (top, Ground::Lava, Tile::Void, Some(0.)),
+                };
+                let spot = Spot {
+                    top,
+                    kind,
+                    tile,
+                    spikes: false,
+                    foot,
+                };
+                found.push((i, j, spot));
+            }
+        }
+        for (i, j, spot) in found {
+            self.set(i, j, spot);
+        }
+        self
+    }
+
     /// Troca o tipo da casa e mantém altura e pintura.
     pub fn tile(&mut self, x: Span, z: Span, tile: Tile) -> &mut Self {
         for j in z {
@@ -698,11 +767,11 @@ impl Sculptor {
         })
     }
 
-    /// Altura da margem da água encostada nesta casa, se houver.
+    /// Altura da margem da água ou da lava encostada nesta casa, se houver.
     fn shore(&self, i: usize) -> Option<f32> {
         self.sides(i)
             .filter_map(|k| self.cells[k])
-            .filter(|c| c.kind == Ground::Bed)
+            .filter(|c| matches!(c.kind, Ground::Bed | Ground::Lava))
             .map(|c| c.top)
             .reduce(f32::max)
     }
@@ -719,25 +788,27 @@ impl Sculptor {
     /// A beirada comida de um pátio não pode deixar vão entre o chão e a água: o chão
     /// se estende até ela.
     fn banks(&mut self) {
-        let mut found = vec![];
-        for i in 0..self.cells.len() {
-            if self.cells[i].is_some() {
-                continue;
-            }
-            let Some(bank) = self.shore(i) else { continue };
-            let ground = self
-                .sides(i)
-                .filter_map(|k| self.cells[k])
-                .find(|c| c.tile == Tile::Floor && c.foot.is_none() && (c.top - bank).abs() <= 0.5);
-            found.extend(ground.map(|c| (i, c)));
-        }
+        let found: Vec<(usize, Spot)> = (0..self.cells.len())
+            .filter_map(|i| Some((i, self.bank(i)?)))
+            .collect();
         for (i, c) in found {
             self.cells[i] = Some(c);
         }
     }
 
-    /// Onde a água encosta na paisagem, uma beira de pedra a segura. Mais baixa que
-    /// ela, a paisagem deixaria a água solta no ar.
+    /// O chão que chega à água por cima desta casa vazia.
+    fn bank(&self, i: usize) -> Option<Spot> {
+        if self.cells[i].is_some() {
+            return None;
+        }
+        let bank = self.shore(i)?;
+        self.sides(i)
+            .filter_map(|k| self.cells[k])
+            .find(|c| c.tile == Tile::Floor && c.foot.is_none() && (c.top - bank).abs() <= 0.5)
+    }
+
+    /// Onde a água ou a lava encosta na paisagem, uma beira de pedra a segura. Mais baixa
+    /// que ela, a paisagem a deixaria solta no ar.
     fn rims(&self, hills: &mut [Option<Wild>]) {
         for (i, hill) in hills.iter_mut().enumerate() {
             let (Some(hill), Some(bank)) = (hill, self.shore(i)) else {
@@ -814,8 +885,7 @@ impl Sculptor {
             let place = lay(p);
             let (level, theme) = (place.level, place.theme);
             // Na Forja o fundo do vale e dos buracos some, e a lava aparece.
-            let molten =
-                |top: f32, pit: bool| theme == Theme::Ember && (pit || top < level + VALLEY + 2.6);
+            let molten = |top: f32, pit: bool| place.sea && (pit || top < level + VALLEY + 2.6);
             let Some(c) = self.cells[i] else {
                 let found = hills[i].take();
                 let bare = found.as_ref().is_none_or(|w| molten(w.top, false));

@@ -14,7 +14,7 @@ use super::{
     cast, foes, liquids, mine, models,
     motion::{self, Motion},
     outline::{self, Outline},
-    scenery, surfaces,
+    scenery, surfaces, wear_looks,
 };
 use crate::game::{
     camera::{self, MainCamera},
@@ -152,7 +152,7 @@ impl Plugin for ReliefPlugin {
                 )
                     .chain(),
             )
-            .add_systems(PostUpdate, (camera::quality, apply_looks));
+            .add_systems(PostUpdate, (camera::quality, apply_looks, wear_looks));
         if mine::demo::requested() {
             app.add_plugins(mine::demo::plugin);
         } else if cast::requested() {

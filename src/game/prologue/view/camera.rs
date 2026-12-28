@@ -3,7 +3,7 @@
 use super::{Body, Pose, Stage, canvas::Canvas};
 use crate::game::{
     camera::{ANGLE, MainCamera, TILT},
-    prologue::game::Game,
+    prologue::game::{Game, Vista},
     rules::{MINE, RUDEUS, land::SCALE},
     settings::Settings,
     visuals::art::{pitch, yaw},
@@ -14,6 +14,8 @@ use std::f32::consts::PI;
 pub const FOV: f32 = 0.48;
 /// Na fuga a câmera fica mais baixa, para a Caldeira caber em pé.
 const CHASE_TILT: f32 = 0.6;
+/// No mirante o olhar sobe até o horizonte entrar no quadro.
+const VISTA_TILT: f32 = 0.14;
 /// Quantos blocos à frente do carro fica o meio do quadro. O caminho é o que importa.
 const CHASE_AHEAD: f32 = 3.;
 
@@ -37,6 +39,28 @@ pub struct Rig {
     room: u32,
     /// Quanto da volta já deu, em tempo.
     swing: f32,
+}
+
+/// O quadro do mirante: a dupla de um lado, de costas, e o vale do outro.
+fn overlook(g: &Game, v: &Vista) -> (Vec3, f32) {
+    let middle = (v.posts[0] + v.posts[1]) / 2.;
+    let floor = g.world.land.floor(middle, 99.);
+    let right = yaw(turn(1.)) * Vec3::X;
+    let at = Vec3::new(middle.x, floor, middle.y) * SCALE;
+    (at + right * 2.8 + Vec3::Y * 1.1, 9.)
+}
+
+/// Onde a câmera fica para ver este quadro.
+fn stand(at: Vec3, height: f32, look: Quat) -> Vec3 {
+    let distance = height * 0.5 / (FOV * 0.5).tan();
+    at + Vec3::Y * 0.6 + look * Vec3::Z * distance
+}
+
+/// Onde a câmera vai parar no mirante, para a tela adiantar o cenário e pôr o vale.
+pub fn lookout(g: &Game, v: &Vista) -> Transform {
+    let (at, height) = overlook(g, v);
+    let look = yaw(turn(1.)) * pitch(-VISTA_TILT);
+    Transform::from_translation(stand(at, height, look)).with_rotation(look)
 }
 
 /// O que precisa caber: centro e altura do quadro, em blocos.
@@ -75,6 +99,9 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
             car + Vec3::new(0., 1.2, -CHASE_AHEAD),
             (21. + (boss - 10.) * 0.5).clamp(22.5, 25.),
         );
+    }
+    if let Some(v) = g.vista.filter(|v| v.open) {
+        return overlook(g, &v);
     }
     if let Some(p) = g.focus {
         // Na entrada da Caldeira o quadro é dela.
@@ -143,7 +170,12 @@ pub fn follow(
     let aspect = window.map_or(16. / 9., |w| w.width() / w.height().max(1.));
     let (goal, height) = frame(&stage, &g, aspect);
     let chase = g.world.fleeing;
-    let back = if g.behind { 1. } else { 0. };
+    let vista = g.vista;
+    let back = if g.behind || vista.is_some_and(|v| v.open) {
+        1.
+    } else {
+        0.
+    };
     if rig.room != g.serial || rig.height == 0. || rig.at.distance(goal) > 30. {
         *rig = Rig {
             at: goal,
@@ -166,9 +198,13 @@ pub fn follow(
     };
     rig.at = rig.at.lerp(goal, ease(rate));
     rig.height += (height - rig.height) * ease(2.4);
-    let look = yaw(turn(swing)) * pitch(-(TILT + (CHASE_TILT - TILT) * swing));
+    let tilt = if vista.is_some() {
+        VISTA_TILT
+    } else {
+        CHASE_TILT
+    };
+    let look = yaw(turn(swing)) * pitch(-(TILT + (tilt - TILT) * swing));
     let back = look * Vec3::Z;
-    let distance = rig.height * 0.5 / (FOV * 0.5).tan();
     let t = time.elapsed_secs();
     let force = if settings.shake {
         g.shake * g.shake * 0.5
@@ -176,8 +212,8 @@ pub fn follow(
         0.
     };
     let jitter = Vec3::new((t * 61.).sin(), (t * 47.).cos(), (t * 53.).sin()) * force;
-    *camera.0 = Transform::from_translation(rig.at + Vec3::Y * 0.6 + back * distance + jitter)
-        .with_rotation(look);
+    *camera.0 =
+        Transform::from_translation(stand(rig.at, rig.height, look) + jitter).with_rotation(look);
     *camera.1 = Projection::Perspective(PerspectiveProjection {
         fov: FOV,
         near: 1.,

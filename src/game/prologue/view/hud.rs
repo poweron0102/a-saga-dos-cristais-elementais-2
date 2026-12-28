@@ -28,7 +28,7 @@ use crate::game::{
     },
     rules::{MINE, Phase, RUDEUS, boiler::Act, land::SCALE},
     ui::{CREAM, GOLD, INK, Icon, PINK, Screen, Ui, rect},
-    visuals::art::color,
+    visuals::{art::color, mine::face},
 };
 use bevy::{asset::LoadedFolder, prelude::*};
 use std::f32::consts::PI;
@@ -587,7 +587,10 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
             ..default()
         };
         node.overflow = Overflow::clip();
-        let face = studio.pic(ui, root, node, Pic::File(FACES[who]));
+        // O retrato cora junto com ela, mas só na conversa.
+        let red = who == MINE && face::shy(face::mood(l.mood)).0 >= 0.6;
+        let photo = if red { "r_mine_corada" } else { FACES[who] };
+        let face = studio.pic(ui, root, node, Pic::File(photo));
         ui.cmd.entity(face).insert(BorderColor::all(color(tone)));
         let side = ui
             .cmd

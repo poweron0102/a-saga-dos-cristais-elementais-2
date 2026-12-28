@@ -216,6 +216,34 @@ pub struct Fight {
     astray: f32,
 }
 
+/// Um mirante: a dupla vai até a beirada, e a câmera dá a volta, ergue o olhar e mostra
+/// o vale até a cidade.
+#[derive(Clone, Copy, Debug)]
+pub struct Vista {
+    /// Onde cada um para: [Rudeus, Mine].
+    pub posts: [Vec2; 2],
+    /// Antes de abrir, a tela só adianta o cenário que a volta da câmera vai mostrar.
+    pub open: bool,
+    /// O do fim: de noite, mais alto e mais longe.
+    pub last: bool,
+    /// Há quantos segundos abriu.
+    pub t: f32,
+}
+
+impl Vista {
+    /// O vale fica ao sul de toda a montanha.
+    pub const SOUTH: Vec2 = Vec2::Y;
+
+    pub fn new(posts: [Vec2; 2], last: bool) -> Self {
+        Self {
+            posts,
+            open: false,
+            last,
+            t: 0.,
+        }
+    }
+}
+
 /// O fantasma da máquina, enquanto o número está apertado.
 #[derive(Clone, Copy, Debug)]
 pub struct Ghost {
@@ -272,6 +300,7 @@ pub struct Game {
     pub focus: Option<Vec2>,
     /// A câmera olha para trás, como na fuga.
     pub behind: bool,
+    pub vista: Option<Vista>,
     /// Durante uma cena, para onde o carro anda sozinho.
     pub haul: Option<Vec2>,
     /// A linha de cima, o título, os dois na tabela de textos, e se é má notícia.
@@ -299,8 +328,6 @@ pub struct Game {
     pub teach_summon: bool,
     pub fresh_part: bool,
     pub fresh_rune: bool,
-    /// Os dois já podem sair: acabou o prólogo.
-    pub last_room: bool,
     pub ended: bool,
     pub rewind: bool,
     /// O que aconteceu desde o último quadro, para tela e som.
@@ -347,6 +374,7 @@ impl Game {
             scene: false,
             focus: None,
             behind: false,
+            vista: None,
             haul: None,
             title: None,
             titles: 0,
@@ -368,7 +396,6 @@ impl Game {
             teach_summon: false,
             fresh_part: false,
             fresh_rune: false,
-            last_room: false,
             ended: false,
             rewind: false,
             cues: vec![],
@@ -401,13 +428,13 @@ impl Game {
         self.mark = None;
         self.scene = false;
         self.focus = None;
+        self.vista = None;
         self.haul = None;
         self.clear_hints();
         self.last_wave = false;
         self.back = None;
         self.guards.clear();
         self.teach_summon = false;
-        self.last_room = false;
         self.rewind = false;
     }
 
@@ -1140,6 +1167,7 @@ impl Game {
                 h.walk = Vec2::ZERO;
                 h.guard = false;
             }
+            self.stroll(dt);
             self.drive(self.haul.unwrap_or(Vec2::ZERO), None);
             return;
         }
@@ -1237,6 +1265,81 @@ impl Game {
                 && self.world.machine(id).is_some_and(|m| m.panic <= 0.)
             {
                 self.world.recall(id, false);
+            }
+        }
+    }
+
+    /// Abre o mirante marcado: a dupla larga o que tem na mão e a câmera dá a volta.
+    pub fn overlook(&mut self) {
+        let Some(v) = &mut self.vista else { return };
+        (v.open, v.t) = (true, 0.);
+        let posts = v.posts;
+        self.scene = true;
+        self.ghost = None;
+        self.clear_hints();
+        self.world.immortal = true;
+        for i in [RUDEUS, MINE] {
+            self.world.dismount(i);
+            let h = &mut self.world.heroes[i];
+            if h.down > 0. {
+                (h.down, h.hp) = (0., h.hp.max(45.));
+            }
+        }
+        // Máquina parada ali taparia a vista, ou o lugar de alguém.
+        let near = |at: Vec2| posts.iter().any(|p| p.distance(at) < 7.);
+        let ids = self.world.machines.iter().filter(|m| near(m.at));
+        for id in ids.map(|m| m.id).collect::<Vec<_>>() {
+            self.world.recall(id, true);
+        }
+    }
+    /// A câmera volta. O mirante só some depois, quando ela já chegou.
+    pub fn look_away(&mut self) {
+        if let Some(v) = &mut self.vista {
+            v.open = false;
+        }
+    }
+    pub fn leave_vista(&mut self) {
+        self.vista = None;
+        self.scene = false;
+        self.world.immortal = false;
+    }
+
+    /// No mirante, cada um anda até o seu lugar e olha o vale. Quem demora demais, ou
+    /// caiu no caminho, aparece lá: a cena não pode esperar para sempre.
+    fn stroll(&mut self, dt: f32) {
+        const PATIENCE: f32 = 4.;
+        let Some(v) = self.vista.as_mut().filter(|v| v.open) else {
+            return;
+        };
+        v.t += dt;
+        let v = *v;
+        for (i, &post) in v.posts.iter().enumerate() {
+            let h = &self.world.heroes[i];
+            let gap = h.at.distance(post);
+            if v.t > PATIENCE && gap > 0.3 {
+                let floor = self.world.land.floor(post, 99.);
+                self.world.heroes[i].place(post, floor);
+            } else if gap > 0.12 {
+                // De perto vai reto: o caminho passa pelo meio das casas.
+                let path = if gap < 1. {
+                    vec![]
+                } else {
+                    let floor = self.world.land.floor(post, 99.);
+                    self.world.way(i, post, floor)
+                };
+                let next = path.into_iter().find(|p| p.distance(h.at) > 0.1);
+                let way = (next.unwrap_or(post) - h.at).normalize_or_zero();
+                let h = &mut self.world.heroes[i];
+                // Chega andando devagar, para não passar do lugar.
+                h.walk = way * (gap * 2.).clamp(0.3, 0.8);
+                h.dir = way;
+            } else {
+                // Lado a lado, um pouco virados um para o outro.
+                let other = (v.posts[1 - i] - post).normalize_or_zero();
+                let to = (Vista::SOUTH + other * 0.4).normalize();
+                let h = &mut self.world.heroes[i];
+                let turn = h.dir.angle_to(to).clamp(-3. * dt, 3. * dt);
+                h.dir = Vec2::from_angle(turn).rotate(h.dir);
             }
         }
     }
@@ -1386,13 +1489,10 @@ impl Game {
             self.fell();
         }
         let us = self.leader();
-        // Na fuga e na porta do fim, quem diz a hora de passar é o roteiro.
+        // Na fuga e no fim, quem diz a hora de passar é o roteiro.
         let next = self.room + 1;
         if next < rooms::CHASE && us.y < rooms::doorstep(next) {
             self.arrive(next);
-        }
-        if self.last_room && self.at_door(us) {
-            self.draw(Turn::End, 0.8);
         }
         if self.world.boiler.is_none() && !self.world.fleeing {
             self.music = Some(if self.world.fighting() {
@@ -1411,12 +1511,6 @@ impl Game {
     /// A saída da área, em passos.
     pub fn door(&self) -> Vec2 {
         rooms::exit(self.room)
-    }
-
-    fn at_door(&self, us: Vec2) -> bool {
-        let door = self.door();
-        let able = self.world.heroes.iter().any(|h| h.sinking <= 0.);
-        able && us.y < door.y + 1. && (us.x - door.x).abs() < 3.4
     }
 
     /// Projeto que tem os dois bancos e rodas, para a fuga.

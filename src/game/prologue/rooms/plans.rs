@@ -2,7 +2,7 @@
 //! uma está em `script.rs`.
 //!
 //! Marcas: `r` `m` a dupla, `1` a `5` postos de inimigo, `i` `j` item, `X` a máquina
-//! velha, `7` a `9` baús de lado, `E` barril.
+//! velha, `7` a `9` baús de lado, `E` barril, `M` o salão dos moldes, `F` o fim.
 use super::{super::sculpt::*, Prop};
 use crate::game::{rules::land::Tile, visuals::surfaces::noise};
 use bevy::prelude::*;
@@ -80,6 +80,7 @@ pub fn gate(s: &mut Sculptor) {
         Prop::Column(10., 24.2, 3.2),
         Prop::Column(24., 24.2, 1.6),
         Prop::Column(4.4, 45., 1.4),
+        Prop::Milestone(21.4, 48.),
         Prop::Crates(30., 49.4, 3),
         Prop::Crates(3.6, 9.6, 2),
         Prop::Crystal(29.8, 28.6, 0x6fb6ff),
@@ -182,9 +183,20 @@ pub fn quarry(s: &mut Sculptor) {
         Prop::Crates(5.4, 46.6, 3),
         Prop::Crates(43.2, 18.4, 2),
         Prop::Column(31.8, 14.6, 3.4),
-        Prop::Column(40.2, 3.6, 1.4),
+        Prop::Column(41.4, 1.5, 1.4),
         Prop::Torch(32.2, 3.6),
         Prop::Torch(39.8, 14.4),
+        // Pedra cortada à espera do vagão, e uma debaixo do guindaste.
+        Prop::Blocks(21.4, 47.6, 6),
+        Prop::Blocks(41.4, 27., 8),
+        Prop::Blocks(25.7, 28.8, 3),
+        // Cristais que nascem do chão, em volta do verde e no fim da estrada.
+        Prop::Sprouts(28.2, 31.4, 0x8ce440),
+        Prop::Sprouts(33., 30.9, 0x8ce440),
+        Prop::Sprouts(30.2, 26.9, 0xffc24a),
+        Prop::Sprouts(30.8, 1.9, 0x8ce440),
+        Prop::Sprouts(39.9, 2.9, 0x6fb6ff),
+        Prop::Sprouts(41.5, -0.5, 0x8ce440),
     ]);
 }
 
@@ -203,7 +215,9 @@ pub fn scrapyard(s: &mut Sculptor) {
         .floor(11..23, 8..22, 2., Stone)
         .stairs(14..20, 7..8, 2.5)
         .block(6..9, 11..14, 4., Iron)
-        .block(25..27, 10..12, 3.5, Iron);
+        .block(25..27, 10..12, 3.5, Iron)
+        // O corpo do monte cavado: ninguém o atravessa.
+        .block(3..9, 13..16, 3., Iron);
     // Escada de lajes: por aqui o carrinho já passa.
     s.floor(14..20, 22..28, 1.5, Stone)
         .stairs(14..20, 22..26, 0.5)
@@ -234,7 +248,11 @@ pub fn scrapyard(s: &mut Sculptor) {
         Prop::Scrap(28., 35.4, 7),
         Prop::Scrap(4.4, 32.4, 5),
         Prop::Scrap(26.4, 43.2, 5),
-        Prop::Scrap(3.6, 15.4, 6),
+        // O monte pela metade, e o trilho que levou o resto para o norte.
+        Prop::Heap(6.1, 14.6, 0),
+        Prop::Rails(9.7, 18.2, 9.2, 1),
+        Prop::Rails(14.4, 13.5, 10., 0),
+        Prop::Rails(14.4, 7., 2., 0),
         Prop::Scrap(30.2, 14.6, 5),
         Prop::Scrap(8.8, 42.6, 4),
         Prop::Brazier(13., 29.4),
@@ -299,6 +317,10 @@ pub fn gale(s: &mut Sculptor) {
         .block(4..9, 6..10, 7.5, Brick)
         .block(15..20, 5..9, 8., Brick)
         .vane(15..20, 9..10, 8., 3.);
+    // Pilares do cano que leva o vento do moinho até a Forja, cada um mais alto.
+    s.block(25..27, -3..-1, 6.5, Brick)
+        .block(29..31, -14..-12, 8., Brick)
+        .block(33..35, -25..-23, 10., Brick);
     // Uma beirada mais baixa, que quase não se vê do platô.
     s.floor(48..52, 47..51, 0., Rock)
         .floor(49..53, 51..55, -1., Rock)
@@ -314,13 +336,14 @@ pub fn gale(s: &mut Sculptor) {
         Prop::Arch(12., 8.),
         Prop::Brazier(8.2, 12.8),
         Prop::Flag(33.4, 53.6, 4.6),
-        Prop::Flag(46.4, 44.6, 5.2),
+        Prop::Flag(48.4, 44.8, 5.2),
         Prop::Flag(31.6, 27.6, 5.),
         Prop::Flag(13.6, 30.2, 4.4),
-        Prop::Flag(41.2, 15.6, 5.6),
-        Prop::Flag(47.4, 21.2, 5.6),
-        Prop::Crystal(47., 16.2, 0xe4fff8),
-        Prop::Crystal(41.4, 21.6, 0xe4fff8),
+        Prop::Flag(33.6, 20.4, 6.4),
+        // No pico, só as laterais: dali a câmera olha para o sul, por cima da dupla.
+        Prop::Flag(48.5, 18.6, 5.6),
+        Prop::Crystal(47.4, 16.6, 0xe4fff8),
+        Prop::Crystal(39.6, 18.5, 0xe4fff8),
         Prop::Crystal(24.6, 34.2, 0xe4fff8),
         Prop::Column(35., 50.4, 1.8),
         Prop::Column(46.6, 50.4, 3.4),
@@ -328,6 +351,10 @@ pub fn gale(s: &mut Sculptor) {
         Prop::Column(29.4, 20.6, 2.2),
         Prop::Torch(36.4, 52.),
         Prop::Torch(43.8, 52.),
+        Prop::Emblem(23., 25., 3., 0.6),
+        Prop::Duct(20.2, 6.6, 5.8, -8.6, 1.25),
+        Prop::Duct(26., -2., 4., -11., 1.25),
+        Prop::Duct(30., -13., 4., -11., 1.25),
     ]);
 }
 
@@ -449,6 +476,9 @@ pub fn canal(s: &mut Sculptor) {
         Prop::Crystal(-5.4, 50.8, 0x58b4ff),
         Prop::Crystal(-12.4, 51.6, 0x58b4ff),
         Prop::Torch(1.6, 54.2),
+        // A marca pela metade, em volta do baú das páginas.
+        Prop::Emblem(18., 16., 2.95, 0.45),
+        Prop::Vent(13.9, 11.5, 3.2),
     ]);
 }
 
@@ -528,6 +558,9 @@ pub fn garage(s: &mut Sculptor) {
         Prop::Pipe(4.4, 17., 3.6),
         Prop::Gear(9.2, 2.6, 4.4, 0.2),
         Prop::Gear(27., 2.6, 4.4, -0.2),
+        // Da ponte à doca, com a placa entre os dois sulcos, e túnel adentro.
+        Prop::Ruts(18., 5.5, 11.8),
+        Prop::Ruts(18., -9.4, 9.),
     ]);
 }
 
@@ -753,6 +786,11 @@ pub fn chase(s: &mut Sculptor) {
 }
 
 // ---------- 8. Coração da Forja ----------
+/// Onde a história do prólogo acaba: na beirada sul do mirante, com o vale embaixo.
+pub const LOOKOUT: Vec2 = Vec2::new(54., -27.5);
+
+/// A caverna de magma no topo da montanha: a arena é uma ilha no meio do lago de lava, e
+/// o lado de fora só aparece no fim.
 pub fn heart(s: &mut Sculptor) {
     use Ground::*;
     s.floor(15..27, 0..8, 2., Iron)
@@ -797,6 +835,7 @@ pub fn heart(s: &mut Sculptor) {
         .mark('C', &[(21., 33.)])
         .mark('2', &[(13., 12.5), (29., 12.5)]);
     s.props([
+        Prop::Emblem(21., 24.5, 4.6, 0.),
         Prop::Arch(21., 4.),
         Prop::Vault(21., 51.6, 12., 16.8, 6.2),
         Prop::Brazier(15.8, 11.6),
@@ -807,5 +846,89 @@ pub fn heart(s: &mut Sculptor) {
         Prop::Gear(30., 6.4, 5.4, -0.3),
         Prop::Fall(5., 17., 3.4),
         Prop::Fall(37., 17., 3.4),
+    ]);
+    // Encosto das duas engrenagens, ao lado do portão.
+    s.block(9..15, 5..8, 3.5, Rock)
+        .block(27..33, 5..8, 3.5, Rock);
+    summit(s);
+    // Pedras que a lava ainda não comeu.
+    for (x, z, high) in [
+        (-6, 14, 1.5),
+        (-8, 27, 0.5),
+        (-5, 35, 2.),
+        (-4, -8, 3.),
+        (-6, -20, 4.),
+        (44, 14, -0.5),
+        (45, 30, -0.5),
+        (43, -14, 0.5),
+    ] {
+        s.block(x..x + 2, z..z + 2, high, Rock);
+    }
+    s.molten(-12..51, -30..45, -1.5);
+}
+
+/// Do portão do norte em diante, com `z` negativo: o salão dos moldes, a subida por fora
+/// da montanha e o mirante.
+fn summit(s: &mut Sculptor) {
+    use Ground::*;
+    // O caminho passa por cima da lava entre duas muretas, com uma praça no meio.
+    s.block(14..18, 0..1, 4., Iron)
+        .block(24..28, 0..1, 4., Iron)
+        .block(17..25, -28..0, 3., Brick)
+        .block(15..27, -18..-11, 3., Brick)
+        .floor(18..24, -28..1, 2., Cobble)
+        .floor(16..26, -17..-12, 2., Iron);
+    // Um pedestal para cada molde. Os do leste ficam na frente da dupla, e são mais baixos.
+    for z in [-13, -27] {
+        s.block(3..14, z..z + 11, 3., Stone)
+            .block(28..39, z..z + 11, 1., Stone);
+    }
+    // O portal no fim do salão. A subida dá a volta por trás do mirante, que assim não tem
+    // nada entre ele e o lago.
+    s.trail(
+        &[
+            (21., -31., 2.),
+            (22., -35., 2.),
+            (29., -37., 2.5),
+            (39., -40., 5.),
+            (49., -40.5, 6.),
+            (54., -40.5, 6.5),
+            (54., -35., 9.),
+        ],
+        5.,
+        Stone,
+    )
+    .disc(21.5, -34.5, 4., 2., Stone)
+    .floor(18..24, -33..-28, 2., Cobble)
+    .block(9..18, -31..-28, 8., Rock)
+    .block(24..30, -31..-28, 4., Rock);
+    // O mirante, com o que sobrou da mureta nos dois cantos da beirada.
+    s.disc(54.5, -31.5, 4.8, 9., Stone)
+        .disc(54.5, -31.5, 2.6, 9., Mosaic)
+        .floor(51..58, -30..-26, 9., Stone)
+        .block(51..52, -27..-26, 10., Brick)
+        .block(56..58, -27..-26, 9.5, Brick);
+    s.mark('M', &[(21., -13.)])
+        .mark('F', &[(LOOKOUT.x, LOOKOUT.y)]);
+    s.props([
+        Prop::Mold(8.5, -7.5, 0),
+        Prop::Mold(8.5, -21.5, 0),
+        Prop::Mold(33.5, -7.5, 0),
+        Prop::Mold(33.5, -21.5, 0),
+        Prop::Vent(13.5, -12.5, 3.),
+        Prop::Vent(28.5, -26.5, 3.4),
+        Prop::Pipe(3.5, -19., 2.4),
+        Prop::Pipe(28.5, -4., 2.6),
+        Prop::Pipe(39.9, -20., 5.),
+        Prop::Brazier(15.5, -17.5),
+        Prop::Brazier(26.5, -17.5),
+        Prop::Brazier(15.5, -11.5),
+        Prop::Brazier(26.5, -11.5),
+        Prop::Torch(17.5, -27.4),
+        Prop::Torch(24.5, -27.4),
+        Prop::Arch(21., -29.5),
+        Prop::Column(18.9, -34.4, 2.4),
+        Prop::Column(57.2, -33.2, 1.4),
+        Prop::Brazier(57.3, -30.6),
     ]);
 }

@@ -42,14 +42,14 @@
         "menu.jogadores": "Jogadores",
         "menu.opcoes": "Opções",
         "menu.sair": "Sair",
-        "menu.cristais": "{n} / 4 cristais",
+        "menu.cristais": "{n} / 4 Veios",
         "menu.solo": "Solo com parceiro da IA",
         "menu.dupla": "Dupla no mesmo sofá",
         "menu.ajuda.sem_par": "Conecte um controle para jogar em dupla.",
-        "menu.ajuda.vila_sem_controle": "A vila ainda precisa de um controle ligado. O prólogo se joga no toque.",
-        "menu.ajuda.vila": "Volta para a vila com tudo que vocês já conquistaram.",
+        "menu.ajuda.vila_sem_controle": "A cidade ainda precisa de um controle ligado. O prólogo se joga no toque.",
+        "menu.ajuda.vila": "Volta para a cidade com tudo que vocês já conquistaram.",
         "menu.ajuda.continuar": "Volta para o começo da área em que vocês pararam.",
-        "menu.ajuda.novo": "O prólogo, depois a vila e os quatro setores.",
+        "menu.ajuda.novo": "O prólogo, depois a cidade e os quatro setores.",
         "menu.ajuda.apagar": "Isso apaga o progresso atual. Confirme de novo.",
         "menu.ajuda.solo": "Troque entre Rudeus e Mine a qualquer momento.",
         "menu.ajuda.dupla": "Teclado e controle, ou dois controles.",
@@ -121,9 +121,10 @@
         "nivel.normal.sobre": "O jogo como foi pensado.",
         "nivel.dificil": "Difícil",
         "nivel.dificil.sobre": "Mais inimigos, golpes mais fortes e menos aviso.",
-        "abertura.1": "A Cidadela-Forja nasceu sobre quatro Veios de cristal: Fogo, Água, Terra e Ar.",
-        "abertura.2": "Numa única noite, os quatro se apagaram. Ninguém nas duas guildas soube dizer por quê.",
-        "abertura.3": "A Ordem mandou seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+        "abertura.1": "A Cidadela-Forja vive de quatro Veios: Fogo, Água, Terra e Ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+        "abertura.2": "Um dia, no alto da montanha, a Forja Velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+        "abertura.3": "Semanas depois, numa única noite, os quatro Veios se apagaram. Os cristais racharam, as máquinas quebraram, e a cidade ficou no escuro.",
+        "abertura.4": "Só então mandaram alguém. A Ordem, seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
         "abertura.seguir": "Seguir",
         "abertura.pular": "Pular tudo",
 
@@ -178,7 +179,7 @@
 
         // ---------- fim do prólogo ----------
         "fim.selo": "Fim do prólogo",
-        "fim.titulo": "A caminho da vila",
+        "fim.titulo": "De volta à cidade",
         "fim.tempo": "Tempo",
         "fim.quedas": "Quedas",
         "fim.segredos": "Segredos",
@@ -187,11 +188,11 @@
         "fim.nada_visto": "Há dois lugares que vocês não viram",
         "fim.bau": "Baú do outro lado",
         "fim.bobina": "Porta de bobina",
-        "fim.sem_controle": "A vila ainda precisa de um controle. O progresso está guardado.",
-        "fim.vila": "Subir para a vila",
+        "fim.sem_controle": "A cidade ainda precisa de um controle. O progresso está guardado.",
+        "fim.vila": "Descer para a cidade",
 
         // ---------- títulos na tela ----------
-        "area.portao": "Portão da Forja",
+        "area.portao": "Portão da Forja Velha",
         "area.pedreira": "A pedreira",
         "area.ferro_velho": "O ferro-velho",
         "area.ventos": "O passo dos ventos",
@@ -199,8 +200,8 @@
         "area.garagem": "A garagem",
         "area.fuga": "Corre",
         "area.coracao": "Coração da Forja",
-        "titulo.guardiao": "Guardião da Antecâmara",
-        "titulo.caldeira": "Autômato Caldeira",
+        "titulo.guardiao": "Guardiã da Forja Velha",
+        "titulo.caldeira": "A Caldeira",
         "titulo.queda": "A dupla caiu",
 
         // ---------- lista de comandos ----------
@@ -620,8 +621,9 @@
     falas: {
         // ---------- segredos ----------
         "fogo2": [
-            "M espanto/apontar: Um cristal de fogo solto! Isso não se acha em qualquer esquina.",
-            "R alegre: Achou nessa.",
+            "M espanto/apontar: Um cristal de fogo, inteiro! Lá em casa só me sobrou um.",
+            "R alegre: Então agora são dois.",
+            "M ironica: Eu sei contar, artífice.",
         ],
         "poco": [
             "R sorrisao/comemorar: Eu sabia que valia a pena voltar!",
@@ -646,13 +648,17 @@
             "M ironica: Da Fornalha.",
             "R tedio: ...Da Fornalha.",
         ],
-        // ---------- 1. Portão da Forja ----------
+        // ---------- 1. Portão da Forja Velha ----------
         "chegada": [
-            "R grito/apontar: Só pra deixar claro: eu vou na frente.",
+            "R confiante/dar_de_ombros: Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha.",
+            "M tedio/tedio: Eu esperava menos conversa.",
+            "R confiante/apontar: Só pra deixar claro: eu vou na frente.",
             "M ironica: Ótimo. Assim você acha as armadilhas primeiro.",
         ],
         "dormindo": [
-            "M pensativa/pensar: Autômatos da guarda. Estão dormindo.",
+            "M neutra/apontar: Artífice. Aquilo ali está aceso.",
+            "R espanto: Um autômato inteiro! Na cidade não sobrou nem relógio.",
+            "M pensativa/pensar: E não é da sua Ordem. É guarda, e está dormindo.",
             "R sorrisao/comemorar: Que bom. Eu sou ótimo em acordar gente.",
         ],
         "espeto": [
@@ -663,13 +669,17 @@
         "buraco": [
             "R alegre: Olha só. O buraco faz metade do serviço.",
         ],
+        "guardas": [
+            "R pensativa/pensar: Fornalha própria, no peito. Por isso não parou com o resto.",
+            "M ironica/dar_de_ombros: Trezentos anos de guarda, e ninguém avisou que acabou o turno.",
+        ],
         "raizes-0": [
             "R brava/conversa_brava: O portão virou jardim. Cortar isso vai levar o dia inteiro.",
             "M pensativa/pensar: Raiz seca. Eu não acenderia nem uma vela perto disso.",
         ],
         "raizes-1": [
             "R ironica/dar_de_ombros: ...Você anda com uma vela do tamanho do meu braço.",
-            "M confiante: Isso se chama Dardo de Fogo. E eu só estou esperando você pedir.",
+            "M confiante: Dardo de Fogo. É o único cristal que me sobrou, e só estou esperando você pedir.",
         ],
         "raizes-2": [
             "M neutra: Uma faísca numa ponta e ela corre até a outra. Raiz é assim.",
@@ -686,17 +696,21 @@
             "M ironica: Então devolve.",
         ],
         "portao1": [
-            "R espanto: O portão abriu sozinho.",
-            "M ironica: Ou alguém cansou de ouvir a gente bater.",
+            "R alegre: Caiu o último guarda, abriu o portão.",
+            "M pensativa/pensar: E as raízes estavam inteiras. Quem acendeu essas tochas não entrou por aqui.",
+            "R espanto: Então já estava lá dentro.",
         ],
         // ---------- 2. A pedreira ----------
         "pedreira": [
-            "R espanto: Então foi daqui que saiu a pedra do portão.",
-            "M triste: Abriram a montanha e largaram o buraco.",
+            "R espanto/apontar: Olha esses vagões. Cheios, e a pedra ainda está com pó.",
+            "M pensativa/pensar: Voltaram a cavar faz semanas. Desde que a Forja acendeu.",
+            "R tedio/dar_de_ombros: A Ordem jurou que era só nuvem.",
+            "M ironica: O Conclave jurou que era a Ordem.",
         ],
         "corte": [
             "R tedio/dar_de_ombros: Cadê a estrada?",
             "M pensativa/pensar: Lá embaixo. Afundou com calçamento e tudo.",
+            "R pensativa: Passou peso demais. Pedra subindo, sem parar.",
         ],
         "verde": [
             "M espanto/apontar: Tem uma coisa acesa no fundo da cava.",
@@ -727,6 +741,8 @@
         "subiu": [
             "R espanto: Ela... voltou para o lugar.",
             "M sorrisao/comemorar: Terra fofa obedece. É só chamar.",
+            "R sorrisao/comemorar: Isso foi lindo!",
+            "M emburrada: ...É só terra, artífice. Anda.",
         ],
         "bau_do_poco": [
             "R alegre/apontar: Tem um baú ali no meio.",
@@ -748,11 +764,17 @@
             "R sorrisao/comemorar: Estrada nova!",
             "M ironica: Velha. Eu só devolvi.",
         ],
+        "inteiros": [
+            "R espanto/apontar: Cristal nascendo no chão. Lá em casa racharam todos na mesma hora.",
+            "M pensativa/pensar: Quanto mais longe da cidade, mais coisa inteira. Você reparou?",
+            "R alegre/dar_de_ombros: E isso é coisa boa?",
+            "M ironica: É outra coisa.",
+        ],
         // ---------- 3. O ferro-velho ----------
         "velha-0": [
             "R espanto: Espera. Isso aqui é uma Fornalha das antigas.",
             "M pensativa/pensar: Isso aqui é ferro-velho.",
-            "R alegre: Ainda tem brasa lá dentro. Só precisa de incentivo.",
+            "R alegre: As minhas morreram com o Veio. Essa tem brasa própria. Só precisa de incentivo.",
         ],
         "velha-1": [
             "M ironica: Vai fazer carinho nela ou vai consertar?",
@@ -768,7 +790,14 @@
         ],
         "roida": [
             "M brava/apontar: Estão comendo as rodas dela!",
-            "R confiante: Então eu ponho de volta. É pra isso que serve martelo.",
+            "R confiante: É o serviço deles, juntar metal. O meu é pôr de volta. É pra isso que serve martelo.",
+        ],
+        "invocados": [
+            "M pensativa/pensar: Esses ratos saíram do nada. Alguém soltou uma magia aqui.",
+            "R neutra/dar_de_ombros: Coisa antiga, da Forja?",
+            "M neutra/apontar: Não. Magia velha desbota, e essa ainda brilha. É de poucas semanas.",
+            "R espanto: Então estavam esperando a gente.",
+            "M neutra: Esperando qualquer um que subisse.",
         ],
         "faltacorte": [
             "R sorrisao/comemorar: Viu isso? Passou por cima de tudo!",
@@ -781,6 +810,14 @@
         "ceu": [
             "R alegre: Agora sim. Quando eu chamar, ela cai do céu. Sai de baixo.",
             "M ironica/dar_de_ombros: Do céu. Claro. Por que não do céu?",
+        ],
+        "nome": [
+            "R alegre: Você me chamou de Rudeus.",
+            "M emburrada/tedio: Foi um susto. Não se acostuma, artífice.",
+        ],
+        "monte": [
+            "R espanto/apontar: Esse monte está pela metade. Levaram metal daqui, e não foi pouco.",
+            "M pensativa/pensar: Pedra e metal. Era disso que vinha a fumaça.",
         ],
         "beco-0": [
             "M brava/conversa_brava: Beco sem saída.",
@@ -798,17 +835,27 @@
             "M tedio/dar_de_ombros: Eu não falei nada.",
         ],
         "naFrente": [
+            "M grito/susto: Rudeus!",
             "R grito/susto: EU ESTAVA NA FRENTE!",
-            "M ironica: Estava.",
+            "M corada: ...Estava. Percebi.",
         ],
         "pico": [
             "M espanto/apontar: Ali na ponta. O vento está dando voltas em alguma coisa.",
             "R medo: É claro que está na ponta.",
         ],
         "ar": [
-            "M sorrisao/comemorar: Ar! E uma página do Conclave. Chama Sopro.",
+            "M sorrisao/comemorar: Ar! E uma página escrita à mão. Chama Sopro.",
             "R pensativa/dar_de_ombros: É igual ao Dardo?",
-            "M alegre: É largo. Pega todo mundo que estiver na frente.",
+            "M confiante: É largo. Pega todo mundo que estiver na frente. E eu nunca vi, e olha que li tudo.",
+            "R espanto/apontar: E por que tem uma engrenagem desenhada na margem?",
+            "M pensativa/pensar: Boa pergunta. Tecelã não desenha engrenagem.",
+        ],
+        "mirante": [
+            "M neutra: Dá pra ver a cidade daqui.",
+            "R triste: Nem uma luz.",
+            "M neutra: Olha o mato. Perto dela está cinza, e vai ficando verde até aqui.",
+            "R espanto: A gente passou por isso e nem notou.",
+            "M triste: De lá não dava pra ver. Foi na cidade, Rudeus. Alguém mirou.",
         ],
         "beirada": [
             "M medo: Rudeus. Tem gente na praça.",
@@ -831,6 +878,7 @@
         "girou": [
             "R sorrisao/comemorar: Pegou! Olha o portão subindo!",
             "M confiante: Era só pedir com jeito.",
+            "R espanto/apontar: E olha o cano. Isso é um fole. O vento daqui vai direto pra Forja.",
         ],
         "bamba": [
             "R pensativa/apontar: Aquela pedra está torta para o nosso lado. E rachada no pé.",
@@ -861,7 +909,7 @@
             "R neutra: Água caindo. Ali pro lado do mato.",
         ],
         "quatro": [
-            "M sorrisao/comemorar: Água, direto da nascente. Com essa são os quatro!",
+            "M sorrisao/comemorar: Água, direto da nascente. Agora eu tenho os quatro elementos de novo!",
             "R alegre: Fogo, terra, ar e água. E agora?",
             "M piscadela: Agora eu misturo.",
         ],
@@ -900,13 +948,25 @@
             "R grito/apontar: Agora! Esquenta!",
         ],
         "assustadora": [
-            "R medo: Você é assustadora.",
+            "R espanto: Você é assustadora.",
             "M alegre: Obrigada.",
+            "R alegre: Era elogio, viu?",
+            "M corada: ...Eu sei. Anda.",
         ],
         "onda": [
-            "M espanto/apontar: Uma página do Conclave! Magia que sai para todos os lados.",
+            "M espanto/apontar: Outra página, com a mesma letra! Magia que sai para todos os lados.",
             "R pensativa/dar_de_ombros: Inclusive para o meu?",
             "M ironica: Principalmente.",
+        ],
+        "margem": [
+            "R pensativa/apontar: Engrenagem na margem, de novo. Quem escreveu sabia fazer máquina.",
+            "M pensativa/pensar: Magia e máquina juntas. Nunca achei um livro que falasse disso.",
+            "R tedio/dar_de_ombros: Perguntei uma vez na Ordem. Mudaram de assunto.",
+            "M terna: ...No Conclave também.",
+        ],
+        "morna": [
+            "R espanto/apontar: Sai vapor daquele cano. Água de montanha não é quente.",
+            "M neutra: Ela vem da Forja. Lá em cima ainda está tudo aceso.",
         ],
         // ---------- 6. A garagem ----------
         "longe": [
@@ -920,6 +980,8 @@
             "M neutra: São dois.",
             "R espanto: ...O outro é de carona.",
             "M ironica: Eu não vou a pé atrás dessa coisa.",
+            "R alegre: Fizeram pra dois. Dá até pra ir conversando.",
+            "M emburrada: Ou em silêncio.",
         ],
         "semBanco-0": [
             "M brava/conversa_brava: Você colocou um lugar pra mim, não colocou?",
@@ -962,6 +1024,15 @@
         "baixou": [
             "R alegre: Pronto. Agora passa todo mundo. Inclusive as rodas.",
         ],
+        "machucou": [
+            "M medo: Machucou?",
+            "R alegre/dar_de_ombros: Não. Por quê?",
+            "M emburrada/tedio: Por nada. Você ia atrasar a gente.",
+        ],
+        "sulcos": [
+            "R espanto/apontar: Marca de roda, bem funda. Tudo que subiu da pedreira entrou aqui.",
+            "M confiante: Então a gente também entra.",
+        ],
         "peso": [
             "R brava/conversa_brava: Placa de carga. Comigo em cima, nem se mexe.",
             "M ironica: E olha que você se esforça.",
@@ -974,7 +1045,13 @@
         // ---------- 7. Corre ----------
         "trovao": [
             "M pensativa/dar_de_ombros: Isso foi um trovão?",
-            "R neutra: Estamos embaixo da terra.",
+            "R espanto: Dentro da montanha? Acho que essa placa não abriu só a porta.",
+        ],
+        "lenda": [
+            "R espanto/apontar: É a Caldeira! Ela existe!",
+            "M grito/susto: COMO ASSIM, EXISTE?",
+            "R alegre: Minha avó contava pra eu dormir!",
+            "M grito/conversa_brava: ISSO EXPLICA MUITA COISA!",
         ],
         "olhos": [
             "R grito/apontar: Eu olho pra frente, você olha pra trás!",
@@ -1016,7 +1093,7 @@
             "R grito/susto: SEGURA!",
         ],
         "conserto": [
-            "R grito/apontar: Segura o volante!",
+            "R grito/apontar: Mine! Segura o volante!",
             "M grito/susto: Eu?!",
             "R alegre: Só enquanto eu martelo!",
         ],
@@ -1032,18 +1109,45 @@
             "R neutra: Ela vai derrubar isso. A gente tem um minuto.",
             "M confiante: Então arruma essa lata. E eu arrumo o livro.",
         ],
+        "avo": [
+            "R pensativa: Na história, ela esquentava a Forja inteira. E não deixava estranho entrar.",
+            "M pensativa/pensar: E ficou trezentos anos apagada. Quem acendeu?",
+        ],
         "vem": [
             "M medo: Rudeus.",
             "R neutra: Eu ouvi.",
         ],
         "dentro": [
             "M triste/triste: Tinha uma coisa acesa dentro dela.",
+            "R triste: Ela só estava fazendo o serviço dela.",
         ],
         "relicario": [
             "R espanto: É um coração de máquina.",
             "M neutra: É um cofre de magia. Cabe uma inteira aqui dentro.",
             "R alegre: Então as duas coisas funcionam juntas.",
             "M piscadela: Não conta pra ninguém.",
+        ],
+        "luz": [
+            "M espanto: Rudeus, essa luz é de Veio. Eu conheço essa cor.",
+            "R pensativa/pensar: E o cofre é pequeno. Devem ter feito um antes, pra testar.",
+            "M neutra: A magia que está nele é a mesma que trouxe os ratos.",
+            "R espanto/apontar: E essa marca? Uma engrenagem com uma runa dentro.",
+            "M pensativa/pensar: Nenhuma das guildas usa isso.",
+        ],
+        "moldes": [
+            "R espanto/apontar: Quatro moldes. Vazios.",
+            "M pensativa/pensar: Iguais ao nosso cofre. Só que do tamanho de uma casa.",
+            "R pensativa/dar_de_ombros: Num pequeno cabe uma magia. E num desses?",
+            "M espanto: Um Veio inteiro. Eles não morreram, Rudeus. Alguém prendeu os quatro.",
+            "R confiante: Se alguém prendeu, dá pra soltar.",
+        ],
+        "fim": [
+            "R alegre: Ninguém vai acreditar que a gente fez isso junto.",
+            "M terna: Eu mesma não acredito.",
+            "R confiante: Você me chamou de Rudeus. Umas dez vezes.",
+            "M neutra: Nove.",
+            "R sorrisao/apontar: Você contou!",
+            "M corada: Anda logo, artífice.",
         ],
         "bebendo": [
             "R espanto/dar_de_ombros: A mão dela virou um canudo?",
