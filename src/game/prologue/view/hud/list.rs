@@ -130,7 +130,9 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     for who in [RUDEUS, MINE] {
         let panel = hud.lists[who];
         // Com a máquina na mão os botões são outros, e já aparecem ao lado dela.
-        let on = now.see[who] && (g.ghost.is_none() || who != g.lead());
+        // No toque os nomes aparecem nos próprios botões.
+        let on =
+            now.see[who] && !now.seats[who].gear.touch() && (g.ghost.is_none() || who != g.lead());
         b.show(panel, on);
         if !on {
             continue;

@@ -20,7 +20,7 @@ pub use boiler::Boiler;
 #[allow(unused_imports)]
 pub use cast::{Cast, DIVE, Shape};
 pub use foe::{Foe, Kind, Limb};
-pub use hero::Hero;
+pub use hero::{HEAL_WAIT, Hero};
 pub use land::Land;
 pub use machine::{Machine, Phase};
 

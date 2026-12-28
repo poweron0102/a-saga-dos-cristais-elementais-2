@@ -11,6 +11,14 @@ struct Act {
     word: Option<&'static str>,
 }
 
+fn say(word: &'static str) -> Act {
+    Act {
+        pic: None,
+        keys: vec![],
+        word: Some(word),
+    }
+}
+
 pub struct Tip {
     acts: Vec<Act>,
     root: Entity,
@@ -48,8 +56,34 @@ fn face(ui: &mut Ui, studio: &Studio, parent: Entity, who: usize, size: f32) {
     ui.cmd.entity(e).insert(BorderColor::all(color(TONES[who])));
 }
 
+/// Como se monta uma máquina com o dedo.
+const DRAG: &str = "Arraste a máquina até o lugar e solte";
+
+/// No toque não há tecla a mostrar: o botão pisca, e a frase diz o gesto.
+fn gesture(g: &Game, hint: Hint, s: &Seat) -> Option<&'static str> {
+    let any = |deed: fn(usize) -> Deed| (0..4).any(|i| !usable(g, deed(i), s).is_empty());
+    let can = |deed| !usable(g, deed, s).is_empty();
+    let (on, text) = match hint {
+        Hint::Walk => (can(Deed::Walk), "Arraste o polegar esquerdo para andar"),
+        Hint::Melee => (can(Deed::Hammer), "Segure o martelo para bater"),
+        Hint::Guard => (can(Deed::Guard), "Segure o escudo para se defender"),
+        Hint::Ask | Hint::Cast if any(Deed::Cast) => {
+            (true, "Toque para lançar. Arraste para mirar")
+        }
+        Hint::Ask | Hint::Cast => (any(Deed::Ask), "Peça uma magia à Mine: toque ou arraste"),
+        Hint::Bench => (can(Deed::Bench), "Toque no livro para abrir a Oficina"),
+        Hint::Book => (can(Deed::Bench), "Toque no livro para abrir o Grimório"),
+        Hint::Drive => (s.rides && can(Deed::Walk), "O polegar esquerdo dirige"),
+        Hint::Flee => (can(Deed::Sway), "Arraste para os lados para desviar"),
+    };
+    on.then_some(text)
+}
+
 /// O que uma dica mostra a quem está neste lugar. O que não é dele sai.
 fn acts(g: &Game, hint: Hint, s: &Seat) -> Vec<Act> {
+    if s.gear.touch() {
+        return gesture(g, hint, s).map(say).into_iter().collect();
+    }
     let icon = |i| Some(Pic::Icon(i));
     let file = |f| Some(Pic::File(f));
     // A primeira magia que tem botão: no controle, só a escolhida.
@@ -113,7 +147,14 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     let calm = |h: &Hint| !busy || !matches!(h, Hint::Bench | Hint::Book);
     for who in [RUDEUS, MINE] {
         let hint = g.hint_of(who).filter(calm);
-        let want = hint.map_or(vec![], |h| acts(g, h, &now.seats[who]));
+        let touch = now.seats[who].gear.touch();
+        let taught = g.teach_summon && who == g.lead();
+        let want = if taught && touch {
+            let waits = g.ghost.is_none() && !g.scene;
+            waits.then(|| say(DRAG)).into_iter().collect()
+        } else {
+            hint.map_or(vec![], |h| acts(g, h, &now.seats[who]))
+        };
         if hud.tips[who].as_ref().map_or(&vec![], |t| &t.acts) != &want {
             if let Some(old) = hud.tips[who].take() {
                 ui.cmd.entity(old.root).despawn();
@@ -143,8 +184,7 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
                 0.85 + 0.15 * k,
                 0.,
             );
-            let taught = g.teach_summon && who == g.lead();
-            b.show(t.root, !now.see[who] && !taught);
+            b.show(t.root, !now.see[who] && (touch || !taught));
         }
     }
     lesson(hud, ui, b, now);
@@ -154,7 +194,7 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
 fn lesson(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     let (g, who) = (now.g, now.g.lead());
     let s = &now.seats[who];
-    let on = g.teach_summon && g.ghost.is_none() && !g.scene;
+    let on = g.teach_summon && g.ghost.is_none() && !g.scene && !s.gear.touch();
     let want = (0..4).filter(|_| on).find_map(|i| {
         let keys = usable(g, Deed::Summon(i), s);
         let key = *keys.first()?;
@@ -199,17 +239,28 @@ fn lesson(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     b.show(l.root, !now.see[who]);
 }
 
-/// Fileira de dicas: no meio e acima da conversa ou, a dois, em cima do kit de quem lê.
+/// Fileira de dicas: no meio e acima da conversa ou, a dois, junto do kit de quem lê.
 fn strip(ui: &mut Ui, now: &Now, root: Entity, who: usize) -> Entity {
-    let coop = now.g.coop;
-    let right = coop && who == MINE;
+    // Quem toca tem os botões dos dois lados, e lê no meio.
+    let coop = now.g.coop && !now.seats[who].gear.touch();
+    let above = coop && now.touch();
+    let right = coop && !above && who == MINE;
     let e = ui
         .cmd
         .spawn((
             ChildOf(root),
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(if coop { 152. } else { 124. }),
+                top: if above {
+                    px(300. * now.places.k)
+                } else {
+                    auto()
+                },
+                bottom: match (above, coop) {
+                    (true, _) => auto(),
+                    (_, true) => px(152),
+                    _ => px(124),
+                },
                 left: if right { auto() } else { px(0) },
                 right: if right { px(0) } else { auto() },
                 width: if coop { px(426) } else { percent(100) },
@@ -229,6 +280,17 @@ fn strip(ui: &mut Ui, now: &Now, root: Entity, who: usize) -> Entity {
 
 fn act(ui: &mut Ui, studio: &Studio, parent: Entity, a: &Act) {
     let e = row(ui, parent, 7.);
+    if a.pic.is_none() && a.keys.is_empty() {
+        // Só a frase, por cima do mapa: pede fundo para ler.
+        ui.cmd.entity(e).insert((
+            Node {
+                padding: UiRect::axes(px(18), px(9)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(color(0x0b1424).with_alpha(0.78)),
+        ));
+    }
     if let Some(pic) = a.pic {
         let node = Node {
             width: px(44),
@@ -264,7 +326,8 @@ fn act(ui: &mut Ui, studio: &Studio, parent: Entity, a: &Act) {
         cap(ui, e, *k, 30.);
     }
     if let Some(text) = a.word {
-        word(ui, e, text, 17., CREAM, false);
+        let size = if a.keys.is_empty() { 20. } else { 17. };
+        word(ui, e, text, size, CREAM, false);
     }
 }
 
@@ -307,6 +370,7 @@ pub fn boarding(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, sight: &Si
     };
     let all = [RUDEUS, MINE].map(find);
     let same = matches!(all, [Some(a), Some(b)] if a.0.id == b.0.id);
+    let clock = hud.clock;
     for (who, q) in hud.prompts.iter_mut().enumerate() {
         let found = all[who].and_then(|(m, up, file)| {
             let keys = usable(g, Deed::Mount, &now.seats[who]);
@@ -333,9 +397,18 @@ pub fn boarding(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, sight: &Si
         }
         // Os dois na mesma máquina ficam lado a lado.
         let side = if same { [-64., 64.][who] } else { 0. };
-        let bob = (hud.clock * 3.5).sin() * 2.;
+        let bob = (clock * 3.5).sin() * 2.;
         let at = sight.at(m.pos() * SCALE + Vec3::Y * up);
-        b.place(q.root, at + Vec2::new(side, bob - 14.), 1., 0.);
+        let touch = matches!(key, Key::Spot(_));
+        // O aviso é o próprio botão, e tem de caber na ponta do dedo.
+        let size = if touch { 1.7 * now.places.k } else { 1. };
+        b.place(q.root, at + Vec2::new(side, bob - 14.), size, 0.);
+        if touch {
+            hud.board_at = Some(Rect::from_center_size(
+                at + Vec2::new(side, 6.),
+                Vec2::new(150., 90.),
+            ));
+        }
     }
 }
 
@@ -406,6 +479,23 @@ mod tests {
         g.who = MINE;
         let cast = shown(&g, Hint::Ask, MINE, Gear::Xbox);
         assert_eq!(cast, [[Key::Cap("RT")]]);
+    }
+
+    #[test]
+    fn with_a_finger_the_hint_is_a_phrase() {
+        let mut g = game(false);
+        let told = |g: &Game, hint, who| gesture(g, hint, &seat(g, who, Gear::Touch));
+        assert!(told(&g, Hint::Ask, RUDEUS).unwrap().contains("à Mine"));
+        assert!(told(&g, Hint::Guard, MINE).is_none(), "ela não tem escudo");
+        assert!(told(&g, Hint::Drive, RUDEUS).is_none(), "ele está a pé");
+        g.who = MINE;
+        assert!(told(&g, Hint::Ask, MINE).unwrap().contains("para lançar"));
+        g.world.fleeing = true;
+        g.world.heroes.iter_mut().for_each(|h| h.ride = Some(1));
+        assert!(told(&g, Hint::Flee, MINE).is_some());
+        // A dois, quem dirige é o Rudeus.
+        g.coop = true;
+        assert!(told(&g, Hint::Flee, MINE).is_none());
     }
 
     #[test]

@@ -921,6 +921,63 @@ fn wedge(n: &Notice, k: f32) -> Vec<Vec2> {
     }
 }
 
+/// A mira do dedo, deitada no chão: o que a magia alcança, na cor dela. Quem pede só
+/// aponta, porque é a Mine que vai se colocar.
+fn lead(
+    c: &mut Canvas,
+    stage: &Stage,
+    g: &Game,
+    l: super::input::Lead,
+    top: impl Fn(i32, i32) -> Option<f32> + Copy,
+) {
+    use crate::game::rules::spell::Form;
+    let h = &g.world.heroes[l.who];
+    let pose = Pose {
+        at: h.pos(),
+        angle: 0.,
+    };
+    let at = stage.seen(Body::Hero(l.who), pose).0.xz();
+    let Some(n) = g.spells[l.slot].first() else {
+        return;
+    };
+    let turn = |v: Vec2| at + (l.way * v.x + l.way.perp() * v.y) * SCALE;
+    let arc = |r: f32, half: f32, n: usize| {
+        (0..=n).map(move |i| {
+            let a = -half + half * 2. * i as f32 / n as f32;
+            turn(Vec2::from_angle(a) * r)
+        })
+    };
+    let strip = |from: f32, to: f32, wide: f32| {
+        let h = wide / 2.;
+        vec![
+            turn(Vec2::new(from, -h)),
+            turn(Vec2::new(to, -h)),
+            turn(Vec2::new(to, h)),
+            turn(Vec2::new(from, h)),
+        ]
+    };
+    let shape = match n.form {
+        _ if l.who == RUDEUS && !g.rider_casts() => strip(0.6, 5., 0.34),
+        Form::Breath => {
+            let mut p = vec![at];
+            p.extend(arc(4.6, 0.42, 12));
+            p
+        }
+        Form::Wave => arc(2.3, TAU / 2., 32).collect(),
+        _ => strip(0.6, 7., 0.5),
+    };
+    let tone = if l.off { 0x8b9cb4 } else { n.effect.color() };
+    let (fill, edge) = (Ink::lit(tone, 0.9), Ink::lit(tone, 1.5));
+    let dim = if l.off { 0.4 } else { 1. };
+    c.drape(&shape, top, fill, 0.3 * dim);
+    let middle = shape.iter().sum::<Vec2>() / shape.len() as f32;
+    for i in 0..shape.len() {
+        let (a, b) = (shape[i], shape[(i + 1) % shape.len()]);
+        let inside = |p: Vec2| p + (middle - p).normalize_or_zero() * 0.09;
+        c.drape(&[a, b, inside(b), inside(a)], top, edge, 0.9 * dim);
+    }
+}
+
 pub fn paint(
     mut commands: Commands,
     time: Res<Time>,
@@ -965,6 +1022,9 @@ pub fn paint(
             let inside = |p: Vec2| p + (middle - p).normalize_or_zero() * 0.11;
             c.drape(&[a, b, inside(b), inside(a)], top, edge, 0.85);
         }
+    }
+    if let Some(l) = stage.lead.filter(|_| !g.scene) {
+        lead(c, &stage, &g, l, top);
     }
     if let Some((p, r)) = g.mark {
         let y = flat(p) + 0.08;

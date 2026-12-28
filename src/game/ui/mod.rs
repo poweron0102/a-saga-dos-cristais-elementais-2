@@ -1,5 +1,6 @@
 //! Interface: menus, HUD, cenas, vila, Oficina e Grimório. Projetada em
-//! 1280 × 720 e escalada para a janela.
+//! 1280 × 720 e escalada para a janela. O que sobra dela é de quem se prende às bordas
+//! ([`Screen`]).
 mod config;
 mod hud;
 pub mod menu;
@@ -32,9 +33,11 @@ impl Plugin for InterfacePlugin {
         app.init_resource::<Focus>()
             .init_resource::<Nav>()
             .init_resource::<Device>()
+            .init_resource::<Tap>()
+            .init_resource::<Screen>()
             .insert_resource(Loadout::load())
-            .add_systems(PreUpdate, navigate.after(InputSystems))
-            .add_systems(Update, (scale, highlight, clicks))
+            .add_systems(PreUpdate, (scale, navigate.after(InputSystems)))
+            .add_systems(Update, (cover, highlight, clicks))
             .add_systems(OnEnter(GameState::Playing), hud::spawn)
             .add_systems(Update, hud::refresh.run_if(in_state(GameState::Playing)))
             .add_plugins((
@@ -47,12 +50,63 @@ impl Plugin for InterfacePlugin {
     }
 }
 
-pub(super) fn scale(mut scale: ResMut<UiScale>, window: Single<&Window>) {
-    let size = (window.width() / 1280.)
-        .min(window.height() / 720.)
-        .max(0.25);
-    if scale.0 != size {
-        scale.0 = size;
+/// A janela medida em unidades da interface. A caixa de 1280 × 720 em que tudo é
+/// desenhado sempre cabe, e uma tela mais larga ou mais alta tem espaço de sobra.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct Screen(pub Vec2);
+
+impl Default for Screen {
+    fn default() -> Self {
+        Self(Self::BOX)
+    }
+}
+
+impl Screen {
+    pub const BOX: Vec2 = Vec2::new(1280., 720.);
+    /// Abaixo deste zoom a tela é de celular: letra miúda não se lê, nem com controle.
+    pub const SMALL: f32 = 0.72;
+
+    /// Quantos pontos da janela tem uma unidade.
+    pub fn zoom(window: Vec2) -> f32 {
+        let k = window / Self::BOX;
+        k.x.min(k.y).max(0.25)
+    }
+    /// Nunca menor que a caixa: minimizada, a janela mede zero.
+    pub fn of(window: Vec2) -> Self {
+        Self((window / Self::zoom(window)).max(Self::BOX))
+    }
+}
+
+pub(super) fn scale(
+    mut scale: ResMut<UiScale>,
+    mut screen: ResMut<Screen>,
+    window: Single<&Window>,
+) {
+    let size = Vec2::new(window.width(), window.height());
+    let zoom = Screen::zoom(size);
+    if scale.0 != zoom {
+        scale.0 = zoom;
+    }
+    screen.set_if_neq(Screen::of(size));
+}
+
+/// Imagem de 16:9 que cobre a janela inteira, seja qual for a proporção dela.
+#[derive(Component)]
+pub struct Cover;
+
+fn cover(
+    screen: Res<Screen>,
+    fresh: Query<(), Added<Cover>>,
+    mut all: Query<&mut Node, With<Cover>>,
+) {
+    if !screen.is_changed() && fresh.is_empty() {
+        return;
+    }
+    let Vec2 { x: w, y: h } = screen.0;
+    let size = Vec2::new(w.max(h * 16. / 9.), h.max(w * 9. / 16.));
+    for mut node in &mut all {
+        let at = (screen.0 - size) / 2.;
+        node.set_if_neq(rect(at.x, at.y, size.x, size.y));
     }
 }
 
@@ -67,6 +121,13 @@ pub struct Nav {
     pub back: bool,
     /// A direção veio de quem está segurando, e não de um toque novo.
     pub again: bool,
+}
+
+/// Confirmar e voltar tocados em botões da própria tela. Quem lê limpa.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
+pub struct Tap {
+    pub ok: bool,
+    pub back: bool,
 }
 
 /// Verdadeiro quando o último comando veio de um controle.
@@ -173,6 +234,7 @@ fn navigate(
     mut nav: ResMut<Nav>,
     mut focus: ResMut<Focus>,
     mut device: ResMut<Device>,
+    mut taps: ResMut<Tap>,
 ) {
     use GamepadButton as B;
     use KeyCode as K;
@@ -212,13 +274,19 @@ fn navigate(
         }
         step
     };
+    // A tela que lê os aparelhos por conta própria lê também estes.
+    let tap = if focus.raw {
+        Tap::default()
+    } else {
+        std::mem::take(taps.bypass_change_detection())
+    };
     let next = Nav {
         up: keys.any_just_pressed([K::KeyW, K::ArrowUp]) || way.y < 0,
         down: keys.any_just_pressed([K::KeyS, K::ArrowDown]) || way.y > 0,
         left: keys.any_just_pressed([K::KeyA, K::ArrowLeft]) || way.x < 0,
         right: keys.any_just_pressed([K::KeyD, K::ArrowRight]) || way.x > 0,
-        ok: keys.any_just_pressed([K::Enter, K::Space, K::KeyE]) || pad(B::South),
-        back: keys.just_pressed(K::Escape) || pad(B::East),
+        ok: keys.any_just_pressed([K::Enter, K::Space, K::KeyE]) || pad(B::South) || tap.ok,
+        back: keys.just_pressed(K::Escape) || pad(B::East) || tap.back,
         again: again && way != IVec2::ZERO,
     };
     let next = if focus.raw { Nav::default() } else { next };
@@ -677,6 +745,7 @@ mod tests {
         w.init_resource::<Nav>();
         w.init_resource::<Focus>();
         w.init_resource::<Device>();
+        w.init_resource::<Tap>();
         w.init_resource::<Time<Real>>();
         w.init_resource::<ButtonInput<KeyCode>>();
         w.init_resource::<ButtonInput<MouseButton>>();

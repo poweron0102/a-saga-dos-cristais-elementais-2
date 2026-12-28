@@ -1,4 +1,4 @@
-//! Opções do jogador. Ficam em `save/ajustes.ron`, separadas do progresso.
+//! Opções do jogador, separadas do progresso, e a leitura e gravação de tudo que se guarda.
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
@@ -145,7 +145,18 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        read::<Self>(FILE).map(Self::sane).unwrap_or_default()
+        read::<Self>(FILE)
+            .map(Self::sane)
+            .unwrap_or_else(|| Self::first(handheld()))
+    }
+
+    /// A primeira vez neste aparelho. O celular começa leve, e a medição cuida do resto.
+    fn first(handheld: bool) -> Self {
+        let mut s = Self::default();
+        if handheld {
+            s.apply(Preset::Baixo);
+        }
+        s
     }
 
     fn sane(mut self) -> Self {
@@ -171,34 +182,40 @@ impl Settings {
     }
 }
 
-/// Grava por arquivo temporário, para uma queda não corromper o save.
+/// Grava em `save/` ou, na web, no navegador.
 pub fn write(path: &str, value: &impl Serialize) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (path, value);
-        return false;
+    if sandboxed() {
+        return true;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        if sandboxed() {
-            return true;
+    let text = match ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default()) {
+        Ok(text) => text,
+        Err(e) => {
+            warn!("não foi possível gravar {path}: {e}");
+            return false;
         }
-        let path = Path::new(path);
-        let result = (|| -> std::io::Result<()> {
-            fs::create_dir_all(path.parent().unwrap())?;
-            let tmp = path.with_extension("tmp");
-            fs::write(
-                &tmp,
-                ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default())
-                    .map_err(std::io::Error::other)?,
-            )?;
-            fs::rename(tmp, path)
-        })();
-        if let Err(e) = &result {
-            warn!("não foi possível gravar {}: {e}", path.display());
-        }
-        result.is_ok()
+    };
+    store(path, &text)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn store(path: &str, text: &str) -> bool {
+    super::web::write(path, text)
+}
+
+/// Grava por arquivo temporário, para uma queda não corromper o save.
+#[cfg(not(target_arch = "wasm32"))]
+fn store(path: &str, text: &str) -> bool {
+    let path = Path::new(path);
+    let result = (|| {
+        fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = path.with_extension("tmp");
+        fs::write(&tmp, text)?;
+        fs::rename(tmp, path)
+    })();
+    if let Err(e) = &result {
+        warn!("não foi possível gravar {}: {e}", path.display());
     }
+    result.is_ok()
 }
 
 /// O laboratório nunca lê nem grava os arquivos de quem joga.
@@ -211,18 +228,27 @@ pub fn sandboxed() -> bool {
 
 /// Lê um arquivo de `save/`, se existir e for válido.
 pub fn read<T: serde::de::DeserializeOwned>(path: &str) -> Option<T> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = path;
+    ron::from_str(&fetch(path)?).ok()
+}
+
+/// O texto de um arquivo de `save/`.
+pub fn fetch(path: &str) -> Option<String> {
+    if sandboxed() {
         return None;
     }
+    #[cfg(target_arch = "wasm32")]
+    return super::web::read(path);
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        if sandboxed() {
-            return None;
-        }
-        ron::from_str(&fs::read_to_string(path).ok()?).ok()
-    }
+    fs::read_to_string(path).ok()
+}
+
+/// O dedo é o ponteiro principal deste aparelho? Só serve para o jogo já abrir certo:
+/// dali em diante vale o que se usa.
+pub fn handheld() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return super::web::fingers();
+    #[cfg(not(target_arch = "wasm32"))]
+    cfg!(any(target_os = "android", target_os = "ios"))
 }
 
 #[cfg(test)]
@@ -241,5 +267,8 @@ mod tests {
         let weird: Settings = ron::from_str("(scale: 3, shadows: 900, msaa: 9)").unwrap();
         let weird = weird.sane();
         assert_eq!((weird.scale, weird.shadows, weird.msaa), (40, 1024, 4));
+        // O celular começa leve, sem que isso conte como escolha de quem joga.
+        let first = Settings::first(true);
+        assert_eq!((first.preset, first.measured), (Preset::Baixo, false));
     }
 }

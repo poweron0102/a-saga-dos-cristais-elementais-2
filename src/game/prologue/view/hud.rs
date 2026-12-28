@@ -3,10 +3,12 @@
 //! cada um só vê as teclas do próprio aparelho.
 mod kits;
 mod list;
+mod thumbs;
 mod tips;
 
 use self::{
     kits::Kit,
+    thumbs::Thumbs,
     tips::{Lesson, Prompt, Tip},
 };
 use super::{
@@ -14,6 +16,7 @@ use super::{
     cues::Air,
     hands::Hands,
     pics::{self, Pic, Shot, Studio},
+    touch::{Fingers, Spot, Spots},
     widgets::*,
 };
 use crate::game::{
@@ -23,7 +26,7 @@ use crate::game::{
         kit::Good,
     },
     rules::{MINE, Phase, RUDEUS, boiler::Act, land::SCALE},
-    ui::{CREAM, GOLD, INK, Icon, PINK, Ui, rect},
+    ui::{CREAM, GOLD, INK, Icon, PINK, Screen, Ui, rect},
     visuals::art::color,
 };
 use bevy::{asset::LoadedFolder, prelude::*};
@@ -43,6 +46,10 @@ struct Now<'a> {
     seats: [Seat; 2],
     /// Quem segura o botão de ver os comandos.
     see: [bool; 2],
+    screen: Vec2,
+    /// Os botões da tela de toque: onde estão e o que os dedos fazem neles.
+    places: Spots,
+    fingers: &'a Fingers,
     dt: f32,
 }
 
@@ -50,6 +57,10 @@ impl Now<'_> {
     /// Quem lê o que é deste herói: a dois, quem joga com ele. Sozinho, o jogador.
     fn reader(&self, hero: usize) -> &Seat {
         &self.seats[if self.g.coop { hero } else { self.g.who }]
+    }
+    /// Alguém joga com os dedos na tela?
+    fn touch(&self) -> bool {
+        self.seats.iter().any(|s| s.gear.touch())
     }
 }
 
@@ -63,8 +74,9 @@ fn usable(g: &Game, deed: Deed, s: &Seat) -> Vec<Key> {
     let spell = |i| mine.able() && g.fits(MINE, i);
     // Escolher só faz falta com mais de uma opção.
     let many = |kind| (0..4).filter(|&i| g.fits(kind, i)).count() > 1;
-    // Com o fantasma na mão ninguém bate nem lança, e o direcional não pede.
-    let busy = g.ghost.is_some() && s.who == g.lead();
+    // Com o fantasma na mão ninguém bate nem lança, e o direcional não pede. No toque os
+    // botões ficam no lugar deles.
+    let busy = g.ghost.is_some() && s.who == g.lead() && !s.gear.touch();
     let on = match deed {
         Deed::Hammer | Deed::Guard => !busy,
         Deed::Walk => !chase && (!s.rides || s.who == RUDEUS || s.crew),
@@ -82,6 +94,33 @@ fn usable(g: &Game, deed: Deed, s: &Seat) -> Vec<Key> {
         _ => true,
     };
     if on { keys(deed, s) } else { vec![] }
+}
+
+/// Os botões da tela de toque que servem a quem está neste lugar.
+pub fn spots(g: &Game, s: &Seat) -> Vec<Spot> {
+    use Deed::*;
+    let four = (0..4).flat_map(|i| [Ask(i), Cast(i), Summon(i)]);
+    let rest = [
+        Walk, Sway, Hammer, Guard, Dodge, Mount, Heal, Swap, See, Bench, Pause, Skip, Spin, Cancel,
+    ];
+    let mut all = vec![];
+    for d in rest.into_iter().chain(four) {
+        let fits = match d {
+            // Na cena só se passa a fala.
+            Skip | Pause => true,
+            _ if g.scene => false,
+            Spin | Cancel => g.ghost.is_some() && s.who == g.lead(),
+            _ => true,
+        };
+        for key in usable(g, d, s).into_iter().filter(|_| fits) {
+            if let Key::Spot(spot) = key
+                && !all.contains(&spot)
+            {
+                all.push(spot);
+            }
+        }
+    }
+    all
 }
 
 /// O que troca a máquina ou a magia escolhida, para quem está neste lugar.
@@ -128,6 +167,10 @@ pub struct Hud {
     top: Entity,
     root: Entity,
     kits: [Option<Kit>; 2],
+    thumbs: Thumbs,
+    /// Onde estão a conversa e o aviso de subir, para os dedos.
+    talk_at: Option<Rect>,
+    board_at: Option<Rect>,
     bars: [Entity; 2],
     bars_in: f32,
     curtain: Entity,
@@ -187,25 +230,16 @@ impl Hud {
 }
 
 pub fn build(mut ui: Ui, studio: Res<Studio>) {
-    let (top, root) = sheet(&mut ui, 4);
+    let (top, root) = wide(&mut ui, 4);
     let pictures = ui.assets.load_folder("ui/hud");
-    let edge = studio.pic(
-        &mut ui,
-        root,
-        rect(-1280., -720., 3840., 2160.),
-        Pic::File("vinheta"),
-    );
-    // A borda vermelha acompanha a janela, e não a tela de 16:9.
-    ui.cmd.entity(edge).insert((
-        ChildOf(top),
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            ..default()
-        },
-        Visibility::Hidden,
-    ));
+    let all = Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        ..default()
+    };
+    let edge = studio.pic(&mut ui, root, all.clone(), Pic::File("vinheta"));
+    ui.cmd.entity(edge).insert(Visibility::Hidden);
     let mut numbers = vec![];
     for _ in 0..14 {
         let e = ui.label(root, 0., 0., "", 21., CREAM);
@@ -216,7 +250,16 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
     let prompts = [(); 2].map(|()| tips::prompt(&mut ui, root));
     let signal = loose(&mut ui, root, 0., 0.);
     let aim = loose(&mut ui, root, 0., 0.);
-    let bars = [-760., 720.].map(|y| ui.panel(root, rect(-1280., y, 3840., 760.), 0x05080f, 1.));
+    // Esperam do lado de fora da janela, em cima e embaixo.
+    let thumbs = Thumbs::new(&mut ui, &studio, root);
+    let bars = [px(-760), percent(100)].map(|top| {
+        let node = Node {
+            top,
+            height: px(760),
+            ..all.clone()
+        };
+        ui.panel(root, node, 0x05080f, 1.)
+    });
     let title = title(&mut ui, &studio, root);
     let parts = ui
         .cmd
@@ -236,13 +279,16 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         ))
         .id();
     let lists = [RUDEUS, MINE].map(|who| list::build(&mut ui, root, who));
-    let curtain = ui.panel(root, rect(-1280., -720., 3840., 2160.), 0x05080f, 1.);
+    let curtain = ui.panel(root, all, 0x05080f, 1.);
     ui.cmd.entity(curtain).insert(GlobalZIndex(30));
     ui.cmd.insert_resource(Hud {
         _pictures: pictures,
         top,
         root,
         kits: [None, None],
+        thumbs,
+        talk_at: None,
+        board_at: None,
         bars,
         bars_in: 0.,
         curtain,
@@ -283,19 +329,16 @@ pub fn close(mut commands: Commands, hud: Option<Res<Hud>>) {
 }
 
 fn title(ui: &mut Ui, studio: &Studio, root: Entity) -> [Entity; 5] {
-    let shade = studio.pic(ui, root, rect(180., 4., 920., 270.), Pic::File("sombra"));
+    let shade = studio.pic(ui, root, centered(4., 920., 270.), Pic::File("sombra"));
     let hold = ui
         .cmd
         .spawn((
             ChildOf(root),
             Node {
-                position_type: PositionType::Absolute,
-                left: px(140),
-                width: px(1000),
-                top: px(74),
+                height: auto(),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                ..default()
+                ..centered(74., 1000., 0.)
             },
             Pickable::IGNORE,
         ))
@@ -367,6 +410,9 @@ pub fn refresh(
     studio: Res<Studio>,
     air: Res<Air>,
     hands: Res<Hands>,
+    screen: Res<Screen>,
+    zoom: Res<UiScale>,
+    mut fingers: ResMut<Fingers>,
     camera: Eye,
     mut hud: ResMut<Hud>,
     mut ui: Ui,
@@ -379,6 +425,9 @@ pub fn refresh(
         studio: &studio,
         seats: [RUDEUS, MINE].map(|i| Seat::of(g, &hands, i)),
         see: stage.see.map(|see| see && !g.scene),
+        screen: screen.0,
+        places: Spots::new(screen.0, zoom.0, g),
+        fingers: &fingers,
         dt: time.delta_secs().min(0.1),
     };
     let hud = &mut *hud;
@@ -388,14 +437,16 @@ pub fn refresh(
         eye: camera.1,
     };
     b.show(hud.root, !stage.halted);
+    (hud.talk_at, hud.board_at) = (None, None);
     kits::draw(hud, &mut ui, &mut b, &now);
+    thumbs::draw(hud, &ui, &mut b, &now);
     screens(hud, &mut b, &now);
     talk(hud, &mut ui, &mut b, &now, &now.seats[hands.actor(g)]);
     tips::draw(hud, &mut ui, &mut b, &now);
     found(hud, &mut ui, &mut b, &studio, g);
     limbs(hud, &mut ui, &mut b, &now);
     list::draw(hud, &mut ui, &mut b, &now);
-    around(hud, &mut ui, &mut b, &studio, &stage, g, &sight);
+    around(hud, &ui, &mut b, &stage, &now, &sight);
     tips::boarding(hud, &mut ui, &mut b, &now, &sight);
     signal(hud, &mut ui, &mut b, &stage, &now, &sight);
     aiming(hud, &mut ui, &mut b, &now, &sight);
@@ -413,6 +464,8 @@ pub fn refresh(
         let c = color(if *strong { 0xffd25a } else { CREAM });
         b.ink(*e, c.with_alpha(((0.8 - age) * 4.).clamp(0., 1.)));
     }
+    let (talk, board) = (hud.talk_at, hud.board_at);
+    (fingers.talk, fingers.board) = (talk, board);
 }
 
 /// Faixas de cena, cortina, título e a borda vermelha.
@@ -473,6 +526,12 @@ fn screens(hud: &mut Hud, b: &mut Brush, now: &Now) {
 fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
     let (g, studio, dt) = (now.g, now.studio, now.dt);
     let top = g.world.fleeing;
+    // No toque os rostos ficam no alto, e a conversa da fuga embaixo deles.
+    let high = if now.touch() {
+        168. * now.places.k
+    } else {
+        18.
+    };
     if let Some(l) = &g.line
         && hud
             .talk
@@ -501,15 +560,15 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
             } else {
                 BorderRadius::px(7., 22., 7., 22.)
             },
-            ..rect(414., 0., 452., 0.)
+            ..centered(0., 452., 0.)
         };
         node.height = auto();
         // Na fuga o alto do meio é dela, e o lado esquerdo é só lava.
         if top {
-            node.left = px(18);
+            (node.left, node.margin) = (px(18), default());
             node.width = px(346);
         }
-        node.top = if top { px(18) } else { auto() };
+        node.top = if top { px(high) } else { auto() };
         node.bottom = if top { auto() } else { px(22) };
         let root = ui.panel(hud.root, node, 0x0b1424, 0.94);
         ui.cmd
@@ -615,9 +674,20 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
         }
         t.keys = keys;
     }
-    let k = t.left.clamp(0., 1.);
-    let away = (1. - k) * (1. - k) * if t.top { -130. } else { 130. };
+    // Nas cenas a caixa sobe para dar lugar à faixa preta.
     let lift = if t.top { 0. } else { -70. * bars };
+    if g.line.is_some() {
+        let Vec2 { x: w, y: h } = now.screen;
+        hud.talk_at = Some(match t.top {
+            true => Rect::new(18., high, 364., high + 100.),
+            false => {
+                let y = h - 18. + lift;
+                Rect::new(w / 2. - 226., y - 100., w / 2. + 226., y)
+            }
+        });
+    }
+    let k = t.left.clamp(0., 1.);
+    let away = (1. - k) * (1. - k) * if t.top { -130. - high } else { 130. };
     b.place(t.root, Vec2::new(0., away + lift), 1., 0.);
     let pop = ((k * PI).sin() * 0.12).max(0.);
     b.place(t.face, Vec2::ZERO, 1. + pop, -pop * 0.4);
@@ -716,7 +786,8 @@ fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     b.show(hud.parts, boss.is_some() && !titled);
     // A lista de comandos abre no alto, e a barra dá lugar a ela.
     let (side, size) = match now.see {
-        _ if w.fleeing => (0., 1.),
+        // No toque não há lista, só os números.
+        _ if w.fleeing || now.touch() => (0., 1.),
         [true, true] => (0., 0.68),
         [him, her] => (102. * (f32::from(him) - f32::from(her)), 1.),
     };
@@ -830,17 +901,10 @@ fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
 }
 
 /// Setas na borda e a marca do caminho.
-#[allow(clippy::too_many_arguments)]
-fn around(
-    hud: &mut Hud,
-    ui: &mut Ui,
-    b: &mut Brush,
-    studio: &Studio,
-    stage: &Stage,
-    g: &Game,
-    sight: &Sight,
-) {
+fn around(hud: &mut Hud, ui: &Ui, b: &mut Brush, stage: &Stage, now: &Now, sight: &Sight) {
+    let (g, studio) = (now.g, now.studio);
     let w = &g.world;
+    let Vec2 { x: wide, y: tall } = now.screen;
     // Lugar, desenho, cor e se a marca aparece também dentro da tela.
     let mut all: Vec<(Vec2, Option<Pic>, u32, bool)> = vec![];
     if !g.scene && !w.fleeing {
@@ -892,7 +956,7 @@ fn around(
             b.show(q.root, false);
             continue;
         };
-        let inside = over(at, 12., 12., 1256., 696.);
+        let inside = over(at, 12., 12., wide - 24., tall - 24.);
         if inside && !always || at.x < -9000. {
             b.show(q.root, false);
             continue;
@@ -908,11 +972,19 @@ fn around(
             b.place(q.root, at + Vec2::new(0., bob - 18.), 1., 0.);
             continue;
         }
-        let to = at - Vec2::new(640., 340.);
+        let middle = Vec2::new(wide / 2., tall / 2. - 20.);
+        let to = at - middle;
         let a = to.y.atan2(to.x);
-        let side = 586. / a.cos().abs().max(1e-3);
-        let tall = if to.y < 0. { 280. } else { 238. } / a.sin().abs().max(1e-3);
-        let edge = Vec2::new(640., 340.) + Vec2::from_angle(a) * side.min(tall);
+        // No toque os botões ocupam os cantos, e as setas ficam para dentro.
+        let inset = if now.touch() {
+            440. * now.places.k
+        } else {
+            54.
+        };
+        let side = (wide / 2. - inset) / a.cos().abs().max(1e-3);
+        let high = tall / 2. - if to.y < 0. { 80. } else { 122. };
+        let high = high / a.sin().abs().max(1e-3);
+        let edge = middle + Vec2::from_angle(a) * side.min(high);
         b.place(q.root, edge, 1., 0.);
         b.place(q.arrow, Vec2::ZERO, 1., a);
         b.tint(q.head, color(tone));
@@ -987,7 +1059,7 @@ fn signal(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, stage: &Stage, now: &Now, s
     let at = sight.at(stage.seen(Body::Hero(g.told), pose).0 + Vec3::Y * 2.5);
     let t = 1.5 - hud.signal_left;
     let jerk = (t * 60.).sin() * 5. * (1. - (t / 0.3).min(1.));
-    let x = at.x.clamp(90., 1190.) - 22.;
+    let x = at.x.clamp(90., now.screen.x - 90.) - 22.;
     b.place(hud.signal, Vec2::new(x + jerk, at.y.max(30.) - 40.), 1., 0.);
 }
 
@@ -1099,13 +1171,18 @@ fn aiming(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, sight: &Sight) {
         hud.aim_sign = Some(load);
     }
     let at = sight.at(Vec3::new(gh.at.x, gh.y, gh.at.y) * SCALE);
-    let x = at.x.clamp(130., 1150.);
-    b.place(hud.aim, Vec2::new(x, (at.y + 62.).min(500.)), 1., 0.);
+    let x = at.x.clamp(130., now.screen.x - 130.);
+    let y = (at.y + 62.).min(now.screen.y - 220.);
+    b.place(hud.aim, Vec2::new(x, y), 1., 0.);
 }
 
 /// O que dá para fazer com o fantasma na mão. No controle vai junto o que não se
-/// adivinha: soltar o botão põe a máquina, e outro troca de máquina.
+/// adivinha: soltar o botão põe a máquina, e outro troca de máquina. No toque os botões
+/// de girar e desistir já estão na tela.
 fn handling(g: &Game, slot: usize, s: &Seat) -> Vec<(Tag, Vec<Key>)> {
+    if s.gear.touch() {
+        return vec![];
+    }
     let mut all = vec![
         (Tag::Pic("i_gira"), keys(Deed::Spin, s)),
         (Tag::Pic("i_cancela"), keys(Deed::Cancel, s)),

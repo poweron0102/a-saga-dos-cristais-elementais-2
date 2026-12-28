@@ -51,6 +51,8 @@ pub struct Orders {
     pub cancel: bool,
     pub spin: bool,
     pub recall: bool,
+    /// Recolhe a máquina desta casa, esteja onde estiver.
+    pub stow: Option<usize>,
     pub swap: bool,
     pub heal: [bool; 2],
     pub heal_ally: [bool; 2],
@@ -1186,9 +1188,17 @@ impl Game {
             }
         }
         self.summon(&o);
-        if o.recall && self.kit.bench && !self.world.fleeing {
+        if (o.recall || o.stow.is_some()) && self.kit.bench && !self.world.fleeing {
             let by = self.lead();
-            let own = self.world.heroes[by].ride.or_else(|| self.car_near(by, 3.));
+            let own = match o.stow {
+                Some(slot) => {
+                    let live = |m: &&crate::game::rules::Machine| {
+                        m.slot == Some(slot) && m.phase == Phase::Live
+                    };
+                    self.world.machines.iter().find(live).map(|m| m.id)
+                }
+                None => self.world.heroes[by].ride.or_else(|| self.car_near(by, 3.)),
+            };
             if let Some(id) = own
                 && self.world.machine(id).is_some_and(|m| m.panic <= 0.)
             {
@@ -1241,6 +1251,7 @@ impl Game {
         o.cancel = false;
         o.spin = false;
         o.recall = false;
+        o.stow = None;
         o.swap = false;
         for f in &mut self.found {
             f.2 -= dt;

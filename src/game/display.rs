@@ -1,6 +1,6 @@
 //! Janela e ritmo de quadros: sincronia vertical, limite, tela cheia e a
 //! escolha automática de qualidade na primeira execução.
-use super::{GameState, PlayState, settings::Settings, tutorial::Run};
+use super::{GameState, PlayState, prologue::view::Stage, settings::Settings, tutorial::Run};
 use bevy::{
     picking::PickingSettings,
     prelude::*,
@@ -16,13 +16,16 @@ pub struct DisplayPlugin;
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         let app = app
+            .init_resource::<Place>()
             .add_systems(Update, window.run_if(resource_changed::<Settings>))
             .add_systems(Update, pointer)
             .add_systems(
                 Update,
-                (calibrate, relieve)
-                    .run_if(in_state(GameState::Playing))
-                    .run_if(super::simulating),
+                (
+                    place,
+                    (calibrate, relieve).run_if(|p: Res<Place>| p.room.is_some()),
+                )
+                    .chain(),
             );
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Last, limit);
@@ -91,12 +94,41 @@ fn limit(settings: Res<Settings>, mut last: Local<Option<Instant>>) {
     *last = Some(now);
 }
 
+/// Onde se joga agora, para medir o ritmo. Menus e telas paradas não contam.
+#[derive(Resource, Default, PartialEq)]
+struct Place {
+    room: Option<u8>,
+    /// Acabou de chegar ou de voltar: os primeiros quadros não representam o jogo.
+    fresh: bool,
+}
+
+/// As áreas do prólogo, depois das salas da campanha.
+const PROLOGUE: u8 = 100;
+
+fn place(
+    game: Res<State<GameState>>,
+    state: Option<Res<State<PlayState>>>,
+    run: Option<Res<Run>>,
+    stage: Option<Res<Stage>>,
+    mut place: ResMut<Place>,
+) {
+    let moving = run.as_ref().is_some_and(|r| r.pending.is_some());
+    let room = match (game.get(), run, stage) {
+        (GameState::Playing, Some(run), _) => super::simulating(state).then_some(run.room),
+        (GameState::Prologue, _, Some(stage)) => {
+            (!stage.halted).then(|| PROLOGUE + stage.game().kit.room as u8)
+        }
+        _ => None,
+    };
+    let fresh = moving || place.room.is_none();
+    place.set_if_neq(Place { room, fresh });
+}
+
 /// Mede alguns segundos do jogo de verdade e desce a qualidade até caber em
 /// 60 quadros por segundo. Roda uma vez, e nunca mexe em escolha manual.
 fn calibrate(
     time: Res<Time<Real>>,
-    run: Res<Run>,
-    state: Res<State<PlayState>>,
+    place: Res<Place>,
     mut settings: ResMut<Settings>,
     mut samples: Local<Vec<f32>>,
     mut calm: Local<f32>,
@@ -109,7 +141,7 @@ fn calibrate(
         settings.measured = true;
         return;
     }
-    if run.pending.is_some() || state.is_changed() {
+    if place.fresh {
         // Troca de sala e pipelines novos não representam o jogo.
         samples.clear();
         *calm = 0.;
@@ -163,11 +195,11 @@ struct Watch {
 /// sempre. Quando o ritmo cai, baixa a resolução do 3D de 10 em 10 pontos.
 fn relieve(
     time: Res<Time<Real>>,
-    run: Res<Run>,
-    state: Res<State<PlayState>>,
+    place: Res<Place>,
     mut settings: ResMut<Settings>,
     mut watch: Local<Watch>,
 ) {
+    let Some(room) = place.room else { return };
     let base = Settings {
         relief: 0,
         ..settings.clone()
@@ -176,7 +208,9 @@ fn relieve(
         // Mudança nas opções: recomeça da escolha de quem joga.
         *watch = Watch {
             base: Some(base),
-            room: run.room,
+            room,
+            // Montar o mapa ou trocar os gráficos trava os primeiros quadros.
+            calm: 2.,
             ..default()
         };
         if settings.relief > 0 {
@@ -190,11 +224,11 @@ fn relieve(
     let fresh = |w: &mut Watch, calm: f32| {
         (w.calm, w.seen, w.slow, w.frames) = (calm, 0., 0., 0);
     };
-    if watch.room != run.room {
+    if watch.room != room {
         // Sala nova: usa o que já se sabe dela ou tenta recuperar um passo.
-        watch.room = run.room;
+        watch.room = room;
         watch.before = None;
-        let relief = match watch.known.get(&run.room) {
+        let relief = match watch.known.get(&room) {
             Some(k) => k.unwrap_or(0),
             None => settings.relief.saturating_sub(10),
         };
@@ -203,7 +237,7 @@ fn relieve(
         }
         fresh(&mut watch, 2.);
     }
-    if state.is_changed() {
+    if place.fresh {
         fresh(&mut watch, 1.);
     }
     let dt = time.delta_secs();
@@ -226,7 +260,7 @@ fn relieve(
     let mean = watch.seen / watch.frames as f32;
     let struggling = watch.slow > watch.seen * 0.4;
     fresh(&mut watch, 0.4);
-    if !struggling || watch.known.get(&run.room) == Some(&None) {
+    if !struggling || watch.known.get(&room) == Some(&None) {
         return;
     }
     let (start, first) = *watch.before.get_or_insert((mean, settings.relief));
@@ -234,10 +268,10 @@ fn relieve(
     if relief >= first + 30 && mean > start * 0.93 {
         // Três passos sem melhora: o limite não é a placa de vídeo.
         settings.relief = first;
-        watch.known.insert(run.room, None);
+        watch.known.insert(room, None);
     } else if settings.scale.saturating_sub(relief) >= 50 {
         settings.relief = relief;
-        watch.known.insert(run.room, Some(relief));
+        watch.known.insert(room, Some(relief));
     }
 }
 
@@ -247,7 +281,7 @@ mod tests {
 
     /// Roda o ajuste por alguns segundos. `cost` diz quanto dura cada quadro.
     fn play(room: u8, seconds: f32, cost: impl Fn(u32) -> f32, app: &mut App) -> u32 {
-        app.world_mut().resource_mut::<Run>().room = room;
+        app.world_mut().resource_mut::<Place>().room = Some(room);
         let mut left = seconds;
         while left > 0. {
             let dt = cost(app.world().resource::<Settings>().resolution());
@@ -263,8 +297,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new();
         app.init_resource::<Time<Real>>()
-            .init_resource::<Run>()
-            .insert_resource(State::new(PlayState::Exploring))
+            .init_resource::<Place>()
             .insert_resource(Settings {
                 measured: true,
                 ..default()

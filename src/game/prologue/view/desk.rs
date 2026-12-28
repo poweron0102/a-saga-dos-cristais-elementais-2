@@ -2,7 +2,9 @@
 //! espera enquanto ele está aberto. Aqui ficam o que está na mão e os comandos; a
 //! tela é montada em `desk/shop.rs` e `desk/book.rs`.
 mod bench;
+mod big;
 mod book;
+mod floor;
 mod shop;
 mod steer;
 
@@ -10,13 +12,14 @@ use super::{
     Stage,
     hands::{Gear, Grip, Hands},
     pics::Studio,
+    touch::{Fingers, Spot},
     widgets::*,
 };
 use crate::game::{
     camera::MainCamera,
     prologue::{
         game::{Game, Hint},
-        kit::{Good, RINGS},
+        kit::{self, Good, Kit, RINGS},
     },
     rules::{
         MINE, RUDEUS,
@@ -24,7 +27,9 @@ use crate::game::{
         spell::{Circle, FOCUS, Hex, Rune, Tone, around, foresee, ring},
     },
     sound::Speaker,
-    ui::{CREAM, GOLD, LINE, MINT, MUTED, NAVY, PINK, RED, Repeat, SELECTED, Ui, cross, rect},
+    ui::{
+        CREAM, GOLD, LINE, MINT, MUTED, NAVY, PINK, RED, Repeat, SELECTED, Screen, Ui, cross, rect,
+    },
     visuals::art::color,
 };
 pub use bench::{build, close, run};
@@ -32,18 +37,22 @@ use bevy::{
     camera::visibility::RenderLayers,
     picking::{
         events::{
-            PointerClick, PointerDragDrop, PointerDragStart, PointerMove, PointerOut, PointerOver,
+            PointerClick, PointerDrag, PointerDragDrop, PointerDragStart, PointerMove, PointerOut,
+            PointerOver,
         },
         pointer::PointerButton,
     },
     platform::collections::HashMap,
     prelude::*,
 };
+use floor::Floor;
 use steer::Stop;
 
 /// Segurar o X por este tempo limpa tudo. Solto antes de `TAP`, tira só uma peça.
 const WIPE: f32 = 0.7;
 const TAP: f32 = 0.3;
+/// O dedo treme: até aqui ainda é um toque, e não um arrasto.
+const JITTER: f32 = 10.;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Desk>()
@@ -69,6 +78,8 @@ pub enum Do {
     Clear,
     /// Larga a peça da mão. De mão vazia, sai.
     Drop,
+    /// O dedo soltou o que arrastava: se não encaixou, volta para a estante.
+    Release,
     /// Troca a peça na mão.
     Next(i32),
     /// Leva o cursor para um lado da tela.
@@ -86,6 +97,7 @@ enum Past {
 /// O que obriga a montar a tela de novo.
 #[derive(Clone, PartialEq)]
 struct Sign {
+    floor: Floor,
     tab: Tab,
     slot: usize,
     plans: [Plan; 4],
@@ -115,6 +127,8 @@ struct Sheet {
     exit: Entity,
     /// Enche o botão de limpar enquanto se segura o X.
     wipe: Entity,
+    /// Os botões que só servem com uma peça apontada, na tela de mão.
+    picks: Vec<big::Pick>,
 }
 
 /// Peça na paleta, e onde ela está.
@@ -231,6 +245,10 @@ pub struct Desk {
     /// Mouse na bancada, de -0,5 a 0,5.
     point: Option<Vec2>,
     dragged: bool,
+    /// O dedo leva uma peça da estante ou do livro.
+    carry: bool,
+    /// Distância entre os dois dedos que aproximam a bancada.
+    pinch: Option<f32>,
     mouse: Vec2,
     /// O aparelho de quem mexeu por último.
     gear: Gear,
@@ -265,6 +283,8 @@ impl Default for Desk {
             orbit: Vec3::new(std::f32::consts::PI - 0.62, 0.52, 12.2),
             point: None,
             dragged: false,
+            carry: false,
+            pinch: None,
             mouse: Vec2::new(640., 360.),
             gear: Gear::Keys,
             palms: default(),
@@ -433,6 +453,7 @@ pub fn listen(
     keys: Res<ButtonInput<KeyCode>>,
     clicks: Res<ButtonInput<MouseButton>>,
     pads: Query<(Entity, &Gamepad)>,
+    (touches, fingers): (Res<Touches>, Res<Fingers>),
     hands: Res<Hands>,
     time: Res<Time<Real>>,
     mut stage: ResMut<Stage>,
@@ -457,6 +478,8 @@ pub fn listen(
     let Some(tab) = desk.open else {
         let by = if tap(&[Tab]) {
             Some(Grip::Keys)
+        } else if fingers.tap(Spot::Book) {
+            Some(Grip::Touch)
         } else {
             pads.iter().find(select).map(|p| Grip::Pad(p.0))
         };
@@ -499,6 +522,7 @@ pub fn listen(
         return;
     };
     let mut acts = vec![];
+    desk.feel(&touches, &mut acts);
     let dt = time.delta_secs();
     let slot = desk.slot(tab);
     desk.wipe = 0.;
@@ -594,6 +618,7 @@ pub fn work(
     let mut shut = false;
     {
         let mut g = stage.game();
+        desk.sweep(&g);
         for act in std::mem::take(&mut desk.acts) {
             let tab = desk.open.unwrap();
             match act {
@@ -620,6 +645,7 @@ pub fn work(
                 Do::Slot(i) => {
                     desk.slots[usize::from(tab == Tab::Book)] = i;
                     desk.dir = None;
+                    desk.lift();
                     speaker.play("foco", 0.22);
                 }
                 Do::Take(good) => {
@@ -638,6 +664,7 @@ pub fn work(
                         shut = true;
                     }
                 }
+                Do::Release => desk.drop(),
                 Do::Next(by) => {
                     let all: Vec<Good> = match tab {
                         Tab::Shop => g.kit.parts().into_iter().map(Good::Part).collect(),
@@ -673,6 +700,7 @@ pub fn work(
                         }
                         None => {}
                     }
+                    desk.lift();
                     // A peça que voltou para o lugar não fica também na mão.
                     if desk.in_hand().is_some_and(|x| g.kit.left(x) == 0) {
                         desk.drop();
@@ -707,6 +735,7 @@ pub fn work(
                     }
                     let next = g.kit.plans[desk.slots[0]].detach(k, desk.mirror);
                     desk.plan(&mut g, next);
+                    desk.lift();
                     speaker.play("vapor", 0.2);
                 }
                 Do::Remove => {
@@ -783,12 +812,63 @@ impl Desk {
             Good::Rune(r) => self.rune = Some(r),
         }
         self.dir = None;
+        self.lift();
+    }
+    /// No toque nada fica embaixo do cursor quando o dedo sai: o que estava escolhido
+    /// deixa de estar.
+    fn lift(&mut self) {
+        if self.gear.touch() {
+            (self.face, self.cell) = (None, None);
+        }
+    }
+    /// Os dedos na mesa: dois deles aproximam a bancada, e o que solta larga a peça.
+    fn feel(&mut self, touches: &Touches, acts: &mut Vec<Do>) {
+        let at: Vec<Vec2> = touches.iter().map(|t| t.position()).collect();
+        let apart = match at[..] {
+            [a, b] if !self.carry => Some(a.distance(b).max(1.)),
+            _ => None,
+        };
+        if let (Some(now), Some(was)) = (apart, self.pinch) {
+            self.orbit.z = (self.orbit.z * was / now).clamp(7., 19.);
+            self.dragged = true;
+        }
+        self.pinch = apart;
+        if at.is_empty() && std::mem::take(&mut self.carry) {
+            acts.push(Do::Release);
+        }
+        let lifted = touches.iter_just_released().next().is_some();
+        if self.gear.touch() && at.is_empty() && !lifted {
+            self.point = None;
+        }
+    }
+    /// O que está embaixo do cursor na bancada.
+    fn sweep(&mut self, g: &Game) {
+        // A peça levada pelo dedo mira onde ele está, mesmo que o outro mexa no controle.
+        let on = self.open == Some(Tab::Shop) && (self.carry || !self.gear.pad());
+        let Some(point) = self.point.filter(|_| on) else {
+            return;
+        };
+        let plan = &g.kit.plans[self.slots[0]];
+        let found = bench::View::new(self.orbit).pick(plan, (point + 0.5) * bench::SIZE);
+        if self.face != found {
+            if self.face.map(|f| f.1) != found.map(|f| f.1) {
+                self.dir = None;
+            }
+            self.face = found;
+        }
     }
     /// Larga a peça da aba aberta.
     fn drop(&mut self) {
         match self.open {
             Some(Tab::Shop) => self.part = None,
             _ => self.rune = None,
+        }
+    }
+    /// A peça que está no lugar apontado.
+    fn picked(&self, g: &Game) -> Option<Good> {
+        match self.open? {
+            Tab::Shop => (g.kit.plans[self.slots[0]].get(self.face?.0)).map(|p| Good::Part(p.part)),
+            Tab::Book => (g.kit.circles[self.slots[1]].get(&self.cell?)).map(|r| Good::Rune(*r)),
         }
     }
     /// O cursor é das teclas ou do controle, e não do mouse?
@@ -804,7 +884,9 @@ impl Desk {
                 speaker.play("metal", 0.45);
                 self.dir = None;
                 let part = self.part.unwrap();
-                if g.kit.left(Good::Part(part)) == 0 {
+                // No toque cada peça sai da estante com o dedo, e a que entrou fica
+                // escolhida, para virar ou tirar.
+                if g.kit.left(Good::Part(part)) == 0 || self.gear.touch() {
                     self.part = None;
                     // De mão vazia o cursor aponta peças: fica na que entrou.
                     self.face = self.face.map(|(k, d)| (beside(k, d), d));
@@ -857,7 +939,7 @@ impl Desk {
         next.insert(k, rune);
         self.circle(g, next);
         speaker.play("runa", 0.35);
-        if g.kit.left(Good::Rune(rune)) == 0 {
+        if g.kit.left(Good::Rune(rune)) == 0 || self.gear.touch() {
             self.rune = None;
         }
     }
@@ -1061,13 +1143,16 @@ fn button(ui: &mut Ui, parent: Entity, node: Node, act: Do, on: Option<u32>) -> 
     ui.cmd
         .entity(e)
         .observe(move |e: On<PointerClick>, mut desk: ResMut<Desk>| {
-            if e.button == PointerButton::Primary {
+            // Quem arrastou uma peça e voltou não apertou nada.
+            if e.button == PointerButton::Primary && !desk.carry {
                 desk.acts.push(act);
             }
         })
         .observe(
             move |e: On<PointerOver>, mut all: Query<&mut BorderColor>| {
-                if let Ok(mut b) = all.get_mut(e.entity) {
+                if !e.pointer.id.is_touch()
+                    && let Ok(mut b) = all.get_mut(e.entity)
+                {
                     *b = BorderColor::all(color(if on.is_some() { edge } else { MUTED }));
                 }
             },
@@ -1080,24 +1165,85 @@ fn button(ui: &mut Ui, parent: Entity, node: Node, act: Do, on: Option<u32>) -> 
     e
 }
 
+/// As famílias de peças que se tem, para a estante desta aba.
+fn stock(kit: &Kit, tab: Tab) -> Vec<(&'static str, Vec<Good>)> {
+    match tab {
+        Tab::Shop => (kit.families().into_iter())
+            .map(|(_, name, own)| (name, own.into_iter().map(Good::Part).collect()))
+            .collect(),
+        Tab::Book => {
+            let mut all: Vec<(&str, Vec<Good>)> = vec![];
+            let mut runes = kit.runes();
+            runes.sort_by_key(|r| kit::shelf(*r).1);
+            for r in runes {
+                let name = kit::shelf(r).0;
+                match all.last_mut().filter(|a| a.0 == name) {
+                    Some(own) => own.1.push(Good::Rune(r)),
+                    None => all.push((name, vec![Good::Rune(r)])),
+                }
+            }
+            all
+        }
+    }
+}
+fn sizes(stock: &[(&str, Vec<Good>)]) -> Vec<usize> {
+    stock.iter().map(|s| s.1.len()).collect()
+}
+
+/// A estante, uma família embaixo da outra.
+fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, sign: &Sign) -> Vec<Tile> {
+    let f = &sign.floor;
+    let step = floor::TILE * f.tile + f.gap;
+    let mut y = f.shelf;
+    let mut out = vec![];
+    for (name, own) in stock(&g.kit, sign.tab) {
+        let size = if f.big { 20. } else { 14. };
+        ui.label(parent, f.edge + 2., y, name, size, GOLD);
+        y += f.title;
+        for (i, good) in own.iter().enumerate() {
+            let at = Vec2::new(
+                f.edge + (i % f.cols) as f32 * step.x,
+                y + (i / f.cols) as f32 * step.y,
+            );
+            out.push(tile(ui, studio, parent, at, *good, g, f.tile));
+        }
+        y += own.len().div_ceil(f.cols) as f32 * step.y;
+        if !f.big {
+            y += 6.;
+        }
+    }
+    out
+}
+
 /// Peça na paleta: quantas sobram, quantas há. Clique pega, arraste leva.
 fn tile(
     ui: &mut Ui,
     studio: &Studio,
     parent: Entity,
-    (x, y): (f32, f32),
+    at: Vec2,
     good: Good,
     g: &Game,
+    z: f32,
 ) -> Tile {
     let (left, has) = (g.kit.left(good), g.kit.has(good));
-    let e = button(ui, parent, rect(x, y, 66., 72.), Do::Take(good), None);
+    let node = rect(at.x, at.y, floor::TILE.x * z, floor::TILE.y * z);
+    let e = button(ui, parent, node, Do::Take(good), None);
     ui.cmd
         .entity(e)
-        .observe(move |_: On<PointerDragStart>, mut desk: ResMut<Desk>| {
-            desk.hold(good);
+        .observe(move |e: On<PointerDragStart>, mut desk: ResMut<Desk>| {
+            if !e.pointer.id.is_touch() {
+                desk.hold(good);
+            }
         })
-        .observe(move |_: On<PointerOver>, mut desk: ResMut<Desk>| {
-            if !desk.gear.pad() {
+        .observe(move |e: On<PointerDrag>, mut desk: ResMut<Desk>| {
+            if e.pointer.id.is_touch() && !desk.carry && e.distance.length() > JITTER {
+                desk.hold(good);
+                desk.carry = true;
+            }
+        })
+        .observe(move |e: On<PointerOver>, mut desk: ResMut<Desk>| {
+            // O dedo não avisa quando sai, e o cartão ficaria preso nesta peça.
+            if !desk.gear.pad() && !e.pointer.id.is_touch() {
                 desk.info = Some(good);
             }
         })
@@ -1106,7 +1252,9 @@ fn tile(
                 desk.info = None;
             }
         });
-    let pic = studio.pic(ui, e, rect(9., 6., 46., 46.), super::pics::good(good));
+    let side = 46. * z;
+    let node = rect(9. * z, 6. * z, side, side);
+    let pic = studio.pic(ui, e, node, super::pics::good(good));
     let gone = left == 0;
     if gone {
         let image = ImageNode {
@@ -1117,63 +1265,47 @@ fn tile(
     }
     let c = if gone { 0x7d8ba0 } else { CREAM };
     let small = if good.name().len() > 9 { 9.4 } else { 11.5 };
-    caption(ui, e, 54. + (11.5 - small) / 2., good.name(), small, c);
+    let y = 54. + (11.5 - small) / 2.;
+    caption(ui, e, y * z, good.name(), small * z, c);
     if !good.endless() {
         let c = if gone { RED } else { MINT };
         let line = row(ui, e, 0.);
         ui.cmd.entity(line).insert(Node {
             position_type: PositionType::Absolute,
-            right: px(5),
-            top: px(2),
+            right: px(5. * z),
+            top: px(2. * z),
             align_items: AlignItems::Baseline,
             ..default()
         });
-        word(ui, line, &left.to_string(), 14., c, false);
-        word(ui, line, &format!("/{has}"), 11., MUTED, false);
+        word(ui, line, &left.to_string(), 14. * z, c, false);
+        word(ui, line, &format!("/{has}"), 11. * z, MUTED, false);
     }
-    Tile {
-        good,
-        e,
-        at: Vec2::new(x, y),
-    }
+    Tile { good, e, at }
 }
 
 fn title(ui: &mut Ui, parent: Entity, x: f32, y: f32, text: &str) {
     ui.label(parent, x, y, text, 14., GOLD);
 }
 
+/// Um valor, o que se compara com ele e quanto da barra ele enche.
+struct Meter {
+    value: String,
+    end: String,
+    part: f32,
+    tone: u32,
+}
+
 /// Barra com o valor de um lado e o limite do outro.
-fn gauge(
-    ui: &mut Ui,
-    parent: Entity,
-    y: f32,
-    (value, unit, end): (String, &str, String),
-    k: f32,
-    c: u32,
-) {
-    let line = row(ui, parent, 5.);
-    ui.cmd.entity(line).insert(Node {
-        position_type: PositionType::Absolute,
-        left: px(14),
-        top: px(y),
-        column_gap: px(5),
-        align_items: AlignItems::Baseline,
+fn gauge(ui: &mut Ui, parent: Entity, y: f32, m: &Meter) {
+    ui.label(parent, 14., y, m.value.clone(), 15., CREAM);
+    let bar = ui.panel(parent, rect(122., y + 7., 172., 8.), 0x26374f, 1.);
+    let node = Node {
+        width: percent(m.part.clamp(0., 1.) * 100.),
+        height: percent(100),
         ..default()
-    });
-    word(ui, line, &value, 15., CREAM, false);
-    word(ui, line, unit, 13., CREAM, false);
-    let bar = ui.panel(parent, rect(112., y + 7., 182., 8.), 0x26374f, 1.);
-    ui.panel(
-        bar,
-        Node {
-            width: percent(k.clamp(0., 1.) * 100.),
-            height: percent(100),
-            ..default()
-        },
-        c,
-        1.,
-    );
-    ui.label(parent, 304., y + 1., end, 13., CREAM);
+    };
+    ui.panel(bar, node, m.tone, 1.);
+    ui.label(parent, 304., y + 1., m.end.clone(), 13., CREAM);
 }
 
 /// Texto que quebra linha e ignora o mouse.
@@ -1187,7 +1319,8 @@ pub fn draw(
     stage: Res<Stage>,
     studio: Res<Studio>,
     hands: Res<Hands>,
-    clicks: Res<ButtonInput<MouseButton>>,
+    (clicks, touches): (Res<ButtonInput<MouseButton>>, Res<Touches>),
+    (screen, zoom): (Res<Screen>, Res<UiScale>),
     bench: Res<bench::Bench>,
     mut desk: ResMut<Desk>,
     mut ui: Ui,
@@ -1201,12 +1334,16 @@ pub fn draw(
     };
     let g = stage.game();
     // Trocar as teclas no meio de um clique faria o botão sumir debaixo dele.
-    let clicked = clicks.get_pressed().next().is_some();
+    let clicked = clicks.get_pressed().next().is_some() || touches.iter().next().is_some();
     let gears = match &desk.sheet {
         Some(s) if clicked => (s.sign.gear, s.sign.casts),
         _ => (desk.gear, hands.gear(MINE)),
     };
+    // A dois, a mesa não muda de tamanho a cada um que mexe.
+    let shared = hands.pair.is_some_and(|p| p.contains(&Grip::Touch));
+    let big = shared || gears.0.touch() || zoom.0 < Screen::SMALL;
     let sign = Sign {
+        floor: Floor::new(screen.0, big, &sizes(&stock(&g.kit, tab))),
         tab,
         slot: desk.slot(tab),
         plans: g.kit.plans.clone(),
@@ -1244,7 +1381,10 @@ pub fn paint(
     // ---------- faixa ----------
     let (a, more, tone) = desk.words(&g);
     b.text(sheet.strip[0], &a);
-    b.text(sheet.strip[1], &more);
+    // Na tela de mão o cartão ao lado já diz para que a peça serve.
+    let big = sheet.sign.floor.big;
+    let told = big && tone == Tone::Good && (hand.is_some() || desk.picked(&g).is_some());
+    b.text(sheet.strip[1], if told { "" } else { &more });
     b.ink(
         sheet.strip[0],
         color(match tone {
@@ -1281,8 +1421,14 @@ pub fn paint(
         }
     }
     let far = tab == Tab::Book && desk.cell.is_none() || tab == Tab::Shop && desk.face.is_none();
-    b.show(sheet.hand, hand.is_some() && far && !pad);
-    b.place(sheet.hand, desk.mouse + Vec2::new(-10., -10.), 1., 0.);
+    if sheet.sign.gear.touch() {
+        // Acima do dedo, que senão a esconde.
+        b.show(sheet.hand, hand.is_some() && far && desk.carry);
+        b.place(sheet.hand, desk.mouse + Vec2::new(-26., -90.), 2., 0.);
+    } else {
+        b.show(sheet.hand, hand.is_some() && far && !pad);
+        b.place(sheet.hand, desk.mouse + Vec2::new(-10., -10.), 1., 0.);
+    }
     // ---------- cursor da bancada ----------
     if let Some(face) = desk.face.filter(|_| desk.steered()) {
         let corners = bench::View::new(desk.orbit).corners(face, hand.is_some());
@@ -1306,24 +1452,20 @@ pub fn paint(
     }
     b.wide(sheet.wipe, desk.wipe);
     // ---------- cartão ----------
-    let there = match tab {
-        Tab::Shop => desk
-            .face
-            .and_then(|f| g.kit.plans[desk.slots[0]].get(f.0))
-            .map(|p| Good::Part(p.part)),
-        Tab::Book => desk
-            .cell
-            .and_then(|k| g.kit.circles[desk.slots[1]].get(&k))
-            .map(|r| Good::Rune(*r)),
-    };
+    let there = desk.picked(&g);
+    for p in &sheet.picks {
+        p.paint(&mut b, there.is_some());
+    }
     let about = desk.info.or(hand).or(there);
     let shown = (about, desk.cell);
     if desk.shown != Some(shown) {
         desk.shown = Some(shown);
         ui.cmd.entity(sheet.card).despawn_related::<Children>();
+        let slot = desk.slot(tab);
         match tab {
-            Tab::Shop => shop::card(&mut ui, &studio, sheet.card, &g, desk.slots[0], about),
-            Tab::Book => book::card(&mut ui, &studio, sheet.card, &g, desk.slots[1], about),
+            _ if big => big::card(&mut ui, &studio, sheet.card, &g, &sheet.sign, about),
+            Tab::Shop => shop::card(&mut ui, &studio, sheet.card, &g, slot, about),
+            Tab::Book => book::card(&mut ui, &studio, sheet.card, &g, slot, about),
         }
         if let Some(ghost) = sheet.ghost {
             ui.cmd.entity(ghost).despawn_related::<Children>();
@@ -1339,24 +1481,106 @@ pub fn paint(
 
 /// Monta a tela inteira.
 fn raise(ui: &mut Ui, studio: &Studio, bench: &bench::Bench, g: &Game, sign: Sign) -> Sheet {
-    let (tab, gear) = (sign.tab, sign.gear);
-    let (root, frame) = sheet(ui, 12);
-    let back = ui.panel(frame, rect(-1280., -720., 3840., 2160.), 0x050c18, 1.);
+    let shop = sign.tab == Tab::Shop;
+    let f = sign.floor;
+    let (w, h) = (f.size.x, f.size.y);
+    let (root, frame) = wide(ui, 12);
+    let back = ui.panel(frame, rect(0., 0., w, h), 0x050c18, 1.);
     ui.cmd
         .entity(back)
         .observe(|e: On<PointerClick>, mut desk: ResMut<Desk>| {
-            // Clique fora larga a peça.
-            if e.button == PointerButton::Secondary {
+            // Clique fora larga a peça. No toque também larga a que estava escolhida.
+            if e.button == PointerButton::Secondary || e.pointer.id.is_touch() {
                 (desk.part, desk.rune) = (None, None);
+                desk.lift();
             }
         });
     ui.cmd.entity(frame).observe(
-        |e: On<PointerMove>, window: Single<&Window>, mut desk: ResMut<Desk>| {
-            let size = Vec2::new(window.width(), window.height());
-            let k = (size.x / 1280.).min(size.y / 720.).max(0.25);
-            desk.mouse = (e.pointer.position - size / 2.) / k + Vec2::new(640., 360.);
+        |e: On<PointerMove>, zoom: Res<UiScale>, mut desk: ResMut<Desk>| {
+            desk.mouse = e.pointer.position / zoom.0;
         },
     );
+    // ---------- meio ----------
+    let area = |r: Rect| rect(r.min.x, r.min.y, r.width(), r.height());
+    let bed = ui.panel(frame, area(f.middle), 0x0d1b2f, 1.);
+    ui.cmd.entity(bed).insert(Pickable::IGNORE);
+    let corner = (f.middle.size() - Vec2::Y * f.foot - bench::SIZE) / 2.;
+    let node = rect(corner.x, corner.y, bench::SIZE.x, bench::SIZE.y);
+    let middle = ui
+        .cmd
+        .spawn((
+            ChildOf(bed),
+            node,
+            UiTransform::from_scale(Vec2::splat(f.z)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let (ghost, edges) = if shop {
+        (None, shop::table(ui, middle, bench, &sign))
+    } else {
+        let ghost = book::table(ui, studio, middle, g, sign.slot);
+        (Some(ghost), vec![])
+    };
+    // A frase da vez: embaixo da bancada ou, na tela de mão, por cima do pé dela.
+    let (y, tall, alpha) = if f.big {
+        (h - f.foot - 6., f.foot, 0.)
+    } else {
+        (f.middle.max.y, 58., 1.)
+    };
+    let node = rect(f.middle.min.x, y, f.middle.width(), tall);
+    let strip = ui.panel(frame, node, 0x0b1628, alpha);
+    ui.cmd.entity(strip).insert(Pickable::IGNORE);
+    let lines = if f.big {
+        [(2., 23., CREAM), (34., 18., MUTED)]
+    } else {
+        [(8., 16., CREAM), (31., 13.5, MUTED)]
+    };
+    let strip = lines.map(|(y, size, c)| caption(ui, strip, y, "", size, c));
+    // ---------- em volta ----------
+    let tiles = shelf(ui, studio, frame, g, &sign);
+    let rest = if f.big {
+        big::around(ui, studio, frame, g, &sign)
+    } else {
+        around_table(ui, studio, frame, g, &sign)
+    };
+    let hand = studio.pic(
+        ui,
+        frame,
+        rect(0., 0., 52., 52.),
+        super::pics::Pic::File("losango"),
+    );
+    ui.cmd
+        .entity(hand)
+        .insert((Visibility::Hidden, GlobalZIndex(13)));
+    Sheet {
+        root,
+        sign,
+        tiles,
+        strip,
+        hand,
+        ghost,
+        edges,
+        card: rest.card,
+        verbs: rest.verbs,
+        exit: rest.exit,
+        wipe: rest.wipe,
+        picks: rest.picks,
+    }
+}
+
+/// O que fica em volta da bancada e muda sem montar tudo de novo.
+struct Around {
+    card: Entity,
+    verbs: Vec<Entity>,
+    exit: Entity,
+    wipe: Entity,
+    picks: Vec<big::Pick>,
+}
+
+/// As abas, as casas, as contas e o rodapé, no tamanho do monitor.
+fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign) -> Around {
+    let (tab, gear, f) = (sign.tab, sign.gear, &sign.floor);
+    let (w, h) = (f.size.x, f.size.y);
     // ---------- topo ----------
     let shop = tab == Tab::Shop;
     let swap = press(gear, "Tab", Knob::Select);
@@ -1403,12 +1627,12 @@ fn raise(ui: &mut Ui, studio: &Studio, bench: &bench::Bench, g: &Game, sign: Sig
     }
     // No controle, LB e RB ficam nas pontas da fileira por onde andam.
     let (left, step) = if gear.pad() {
-        (464., 190.)
+        (464., (w - 520.) / 4.)
     } else {
-        (426., 210.)
+        (426., (w - 440.) / 4.)
     };
     if gear.pad() {
-        for (x, b) in [(426., Knob::Lb), (1225., Knob::Rb)] {
+        for (x, b) in [(426., Knob::Lb), (w - 55., Knob::Rb)] {
             caps(ui, frame, (x, 22.), &press(gear, "", b), 24.);
         }
     }
@@ -1418,12 +1642,12 @@ fn raise(ui: &mut Ui, studio: &Studio, bench: &bench::Bench, g: &Game, sign: Sig
         let node = rect(left + i as f32 * step, 10., step - 10., 50.);
         let e = button(ui, frame, node, Do::Slot(i), tone);
         let name = if shop {
-            shop::badge(ui, studio, e, i);
+            shop::badge(ui, studio, e, i, 1.);
             let n = ui.label(e, 54., 5., (i + 1).to_string(), 12., GOLD);
             ui.cmd.entity(n).insert(Pickable::IGNORE);
             g.kit.plans[i].name()
         } else {
-            book::badge(ui, studio, e, &g.kit.circles[i]);
+            book::badge(ui, studio, e, &g.kit.circles[i], 1.);
             // Como se lança: a mesma tabela que o jogo usa.
             let seat = Seat {
                 who: MINE,
@@ -1432,48 +1656,34 @@ fn raise(ui: &mut Ui, studio: &Studio, bench: &bench::Bench, g: &Game, sign: Sig
             };
             let line = caps(ui, e, (54., 3.), &keys(Deed::Cast(i), &seat), 17.);
             word(ui, line, "para lançar", 11.5, GOLD, false);
-            let spell = crate::game::rules::spell::Spell::read(&g.kit.circles[i]);
-            if spell.valid() || g.kit.circles[i].is_empty() {
-                spell.name()
-            } else {
-                "Incompleta".into()
-            }
+            book::name(&g.kit.circles[i])
         };
         let y = if shop { 20. } else { 24. };
         let e = ui.label(e, 54., y, name, 14.5, CREAM);
         ui.cmd.entity(e).insert(Pickable::IGNORE);
     }
-    // ---------- meio ----------
-    let middle = ui.panel(frame, rect(316., 74., 536., 478.), 0x0d1b2f, 1.);
-    let strip = ui.panel(frame, rect(316., 552., 536., 58.), 0x0b1628, 1.);
-    let strip = [(8., 16., CREAM), (31., 13.5, MUTED)]
-        .map(|(y, size, c)| caption(ui, strip, y, "", size, c));
     // ---------- direita ----------
-    let right = ui.plate(frame, rect(864., 74., 392., 536.), NAVY, LINE);
+    let r = f.right;
+    let node = rect(r.min.x, r.min.y, r.width(), r.height());
+    let right = ui.plate(frame, node, NAVY, LINE);
     let card = ui
         .cmd
         .spawn((ChildOf(right), rect(0., 0., 390., 226.), Pickable::IGNORE))
         .id();
-    let (tiles, ghost, edges) = if shop {
-        let tiles = shop::shelf(ui, studio, frame, g);
-        let edges = shop::table(ui, middle, bench, &sign);
+    if shop {
         shop::sums(ui, studio, right, g, sign.slot);
-        (tiles, None, edges)
     } else {
-        let tiles = book::shelf(ui, studio, frame, g);
-        let ghost = book::table(ui, studio, middle, g, sign.slot);
         book::sums(ui, studio, right, g, sign.slot);
-        (tiles, Some(ghost), vec![])
-    };
+    }
     // ---------- rodapé ----------
-    ui.panel(frame, rect(-1280., 624., 3840., 800.), 0x101a2b, 1.);
-    let verbs = legend(ui, frame, gear, shop);
+    ui.panel(frame, rect(0., h - 96., w, 96.), 0x101a2b, 1.);
+    let verbs = legend(ui, frame, h - 79., gear, shop);
     // ---------- botões da direita ----------
     let line = row(ui, frame, 10.);
     ui.cmd.entity(line).insert(Node {
         position_type: PositionType::Absolute,
         right: px(24),
-        top: px(646),
+        top: px(h - 74.),
         column_gap: px(10),
         ..default()
     });
@@ -1522,27 +1732,12 @@ fn raise(ui: &mut Ui, studio: &Studio, bench: &bench::Bench, g: &Game, sign: Sig
         }
         word(ui, e, what, 15.5, c, false);
     }
-    let hand = studio.pic(
-        ui,
-        frame,
-        rect(0., 0., 52., 52.),
-        super::pics::Pic::File("losango"),
-    );
-    ui.cmd
-        .entity(hand)
-        .insert((Visibility::Hidden, GlobalZIndex(13)));
-    Sheet {
-        root,
-        sign,
-        tiles,
-        strip,
+    Around {
         card,
-        hand,
-        ghost,
-        edges,
         verbs,
         exit,
         wipe,
+        picks: vec![],
     }
 }
 
@@ -1565,7 +1760,7 @@ fn caps(ui: &mut Ui, parent: Entity, (x, y): (f32, f32), keys: &[Key], size: f32
 
 /// O rodapé: o que cada tecla faz, na ordem em que se precisa. No controle, devolve os
 /// textos de A e B, que mudam com a peça na mão.
-fn legend(ui: &mut Ui, frame: Entity, gear: Gear, shop: bool) -> Vec<Entity> {
+fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Entity> {
     use Key::{Cap, Left, Right};
     let pad = gear.pad();
     let on = |all: &[Knob]| {
@@ -1636,7 +1831,7 @@ fn legend(ui: &mut Ui, frame: Entity, gear: Gear, shop: bool) -> Vec<Entity> {
         ui.cmd.entity(line).insert(Node {
             position_type: PositionType::Absolute,
             left: px(24),
-            top: px(641. + k as f32 * 33.),
+            top: px(y + k as f32 * 33.),
             column_gap: px(8),
             align_items: AlignItems::Center,
             ..default()
@@ -1662,12 +1857,13 @@ fn legend(ui: &mut Ui, frame: Entity, gear: Gear, shop: bool) -> Vec<Entity> {
     verbs
 }
 
-/// Solta a peça arrastada em cima do alvo.
+/// Solta a peça arrastada em cima do alvo. O clique que tremeu também acaba num arrasto,
+/// do alvo para ele mesmo, e esse já foi atendido como clique.
 fn drop_here(ui: &mut Ui, e: Entity) {
     ui.cmd
         .entity(e)
-        .observe(|_: On<PointerDragDrop>, mut desk: ResMut<Desk>| {
-            if desk.in_hand().is_some() {
+        .observe(|e: On<PointerDragDrop>, mut desk: ResMut<Desk>| {
+            if e.dropped != e.entity && desk.in_hand().is_some() {
                 desk.acts.push(Do::Place);
             }
         });

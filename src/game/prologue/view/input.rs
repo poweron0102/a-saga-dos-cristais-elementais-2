@@ -1,9 +1,10 @@
-//! Teclado, mouse e controle viram [`Orders`]. O direcional segue a câmera. Cada
+//! Teclado, mouse, controle e toque viram [`Orders`]. O direcional segue a câmera. Cada
 //! aparelho manda só no herói de quem o segura: a dois, um não mexe no do outro, e
-//! sozinho o que o parceiro faz se pede pelo direcional.
+//! sozinho o que o parceiro faz se pede pelo direcional ou pelo botão dele.
 use super::{
     Stage, aim,
     hands::{Grip, Hands},
+    touch::{Fingers, Spot, parked},
 };
 use crate::game::{
     camera::MainCamera,
@@ -87,6 +88,32 @@ pub struct Palm {
     reach: Option<Vec2>,
     /// Quanto a alavanca da mira estava inclinada.
     tilt: f32,
+    /// A magia solta num botão da tela, que sai assim que a Mine puder.
+    shot: Option<Loose>,
+}
+
+/// Uma magia que o dedo já soltou.
+#[derive(Clone, Copy, Debug)]
+struct Loose {
+    slot: usize,
+    look: Option<Vec2>,
+    /// Quantas magias já tinham saído, para saber quando esta saiu.
+    before: u32,
+    left: f32,
+}
+
+/// Quanto uma magia solta espera pela vez dela.
+const PATIENCE: f32 = 0.45;
+
+/// Uma mira de toque em curso, para desenhar no chão.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lead {
+    pub who: usize,
+    pub slot: usize,
+    /// Para onde, no mapa.
+    pub way: Vec2,
+    /// O dedo está no X, e soltar não lança.
+    pub off: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -94,6 +121,7 @@ pub fn read(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     pads: Query<&Gamepad>,
+    fingers: Res<Fingers>,
     hands: Res<Hands>,
     window: Option<Single<&Window>>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
@@ -111,6 +139,7 @@ pub fn read(
             && mine(i)
             && match hands.grip(i) {
                 Grip::Keys => keys.pressed(KeyCode::KeyQ),
+                Grip::Touch => fingers.see,
                 Grip::Pad(e) => pads.get(e).is_ok_and(|p| p.pressed(GamepadButton::DPadUp)),
             }
     });
@@ -119,6 +148,7 @@ pub fn read(
     }
     if stage.halted || stage.driven() {
         *palms = default();
+        stage.lead = None;
         return;
     }
     let turn = Vec2::from_angle(-stage.turn);
@@ -136,6 +166,7 @@ pub fn read(
         spot: [None; 2],
         ..g.orders
     };
+    let mut lead = None;
     for i in [RUDEUS, MINE] {
         if !mine(i) {
             palms[i] = default();
@@ -154,6 +185,7 @@ pub fn read(
                 Ok(pad) => gamepad(pad, i, &mut g, palm, &mut o, &ground, dt),
                 Err(_) => *palm = default(),
             },
+            Grip::Touch => lead = touch(&fingers, i, &mut g, palm, &mut o, &ground, dt),
         }
     }
     #[cfg(feature = "lab")]
@@ -161,6 +193,8 @@ pub fn read(
         o.hammer |= stage.pound;
     }
     g.orders = o;
+    drop(g);
+    stage.lead = lead;
 }
 
 /// Em que pé está quem joga com o herói `i`.
@@ -406,7 +440,49 @@ fn gamepad(
     // ---------- mira ----------
     let stick = pad.right_stick();
     let tilt = ((stick.length() - 0.3) / 0.6).clamp(0., 1.);
-    let look = (tilt > 0.).then(|| ground(stick).normalize_or_zero());
+    let sight = Look {
+        way: (tilt > 0.).then(|| ground(stick).normalize_or_zero()),
+        tilt,
+        // Antes de pedir já se vê em quem, ou em que bloco, a magia escolhida vai pegar.
+        next: (orders && i == RUDEUS && g.fits(MINE, g.pick[MINE])).then_some(g.pick[MINE]),
+        sure: false,
+        turn: true,
+    };
+    settle(sight, waiting, &post, i, g, palm, o, dt);
+}
+
+/// Para onde se aponta com a alavanca ou com o dedo.
+#[derive(Clone, Copy, Debug, Default)]
+struct Look {
+    way: Option<Vec2>,
+    tilt: f32,
+    /// A magia que se vê onde vai pegar, sem lançar.
+    next: Option<usize>,
+    /// Quem aponta já escolheu essa magia, e a mira aparece mesmo sem alvo.
+    sure: bool,
+    /// O herói se vira para onde se aponta.
+    turn: bool,
+}
+
+/// Sem mouse, a mira gruda no que faz sentido ali. Vale para o controle e para o toque.
+#[allow(clippy::too_many_arguments)]
+fn settle(
+    sight: Look,
+    waiting: [bool; 4],
+    post: &Post,
+    i: usize,
+    g: &mut Game,
+    palm: &mut Palm,
+    o: &mut Orders,
+    dt: f32,
+) {
+    let Look {
+        way: look,
+        tilt,
+        next,
+        sure,
+        turn,
+    } = sight;
     let still = o.walk[i] == Vec2::ZERO;
     let front = if still || post.rides {
         aim::front(g, i)
@@ -459,20 +535,189 @@ fn gamepad(
         Vec3::new(p.x, me.feet(), p.y)
     });
     o.aim[i] = foe.map(|f| f.at).or(far);
-    o.face[i] = if look.is_some() {
+    o.face[i] = if look.is_some() && turn {
         None
     } else {
         Some(swing.unwrap_or(front))
     };
-    // Antes de pedir já se vê em quem, ou em que bloco, a magia escolhida vai pegar. Só
-    // o pedido para si mesmo não aparece: seria um contorno aceso o tempo todo.
-    if orders && i == RUDEUS && g.fits(MINE, g.pick[MINE]) {
-        let shot = aim::cast(g, i, look, front, &g.spells[g.pick[MINE]]);
+    // Só o pedido para si mesmo não aparece: seria um contorno aceso o tempo todo.
+    if let Some(k) = next {
+        let shot = aim::cast(g, i, look, front, &g.spells[k]);
         o.spot[i] = shot.scenery.then_some(shot.at);
-        if shot.on != Some(Who::Hero(RUDEUS)) && (shot.on.is_some() || shot.scenery) {
+        let own = shot.on == Some(Who::Hero(RUDEUS)) && !sure;
+        if !own && (shot.on.is_some() || shot.scenery || sure) {
             (o.aim[i], o.on[i]) = (Some(shot.at), shot.on);
         }
     }
+}
+
+/// O mapa do toque. Os botões e os lugares deles estão em [`super::touch`]. Um toque mira
+/// sozinho, arrastar o botão mira à mão, e soltar no X desiste. Devolve a mira em curso.
+fn touch(
+    f: &Fingers,
+    i: usize,
+    g: &mut Game,
+    palm: &mut Palm,
+    o: &mut Orders,
+    ground: &impl Fn(Vec2) -> Vec2,
+    dt: f32,
+) -> Option<Lead> {
+    let post = Post::of(g, i);
+    if let Some((_, v)) = f.stick() {
+        o.walk[i] = ground(v);
+    }
+
+    // ---------- comum ----------
+    let foot = f.tap(Spot::Dodge);
+    o.dodge[i] |= foot && !post.rides;
+    o.mount[i] |= foot && post.rides || f.tap(Spot::Board);
+    o.swap |= f.tap(Spot::Mate);
+    if f.tap(Spot::Talk) {
+        g.skip();
+    }
+    if !f.held(Spot::Heal) && f.gone().all(|x| x.spot != Spot::Heal) {
+        // O sistema tomou o dedo: isso não é soltar.
+        palm.heal = Press::default();
+    }
+    let heal = palm
+        .heal
+        .read(f.tap(Spot::Heal), f.held(Spot::Heal), true, dt);
+    o.heal[i] |= heal.tap;
+    o.heal_ally[i] |= heal.long;
+
+    // ---------- máquinas ----------
+    let slot = |s: Spot| match s {
+        Spot::Machine(k) => Some(k),
+        _ => None,
+    };
+    for k in 0..4 {
+        let Some(finger) = f.on(Spot::Machine(k)) else {
+            continue;
+        };
+        // A que está em campo só sai do lugar arrastada: o toque a recolhe.
+        let starts = if parked(g, k) {
+            f.pull(finger).is_some() && !palm.builds
+        } else {
+            f.tap(finger.spot)
+        };
+        if starts {
+            o.hold = Some(k);
+            (palm.builds, palm.reach) = (true, None);
+        }
+    }
+    let mut dropped = false;
+    for finger in f.gone() {
+        let Some(k) = slot(finger.spot) else { continue };
+        if palm.builds {
+            dropped = true;
+            if f.dropped(finger) {
+                o.cancel = true;
+            } else {
+                o.release = true;
+            }
+        } else if parked(g, k) {
+            o.stow = Some(k);
+        }
+    }
+    let builder = (0..4).find_map(|k| f.on(Spot::Machine(k)));
+    // O dedo sumiu sem soltar, como numa ligação que entra: nada é chamado.
+    if palm.builds && builder.is_none() && !dropped {
+        o.cancel = true;
+    }
+    palm.builds &= builder.is_some();
+    o.spin |= post.ghost && f.tap(Spot::Spin);
+
+    // ---------- golpes e magias ----------
+    let casts = i == MINE || post.crew;
+    let main = (f.tap(Spot::Main), f.held(Spot::Main));
+    let shield = (f.tap(Spot::Shield), f.held(Spot::Shield));
+    let all = [main, shield, (false, false), (false, false)];
+    let free = !post.ghost && !palm.builds;
+    let mut held = palm.fight.read(all, post.mode(false), free);
+    // No botão grande da Mine, arrastar até o X para de lançar.
+    if casts && f.on(Spot::Main).is_some_and(|x| f.dropped(x)) {
+        held[0] = false;
+    }
+    let waiting = o.ask;
+    let asks = !casts && post.solo;
+    post.fight(i, held, [false; 4], o);
+    let way = |v: Vec2| ground(v).normalize_or_zero();
+    // Quem estava com o dedo no botão ainda mira para onde apontava quando soltou.
+    let mut look = f.aiming().map(|(_, v)| way(v));
+    for finger in f.gone().filter(|_| free) {
+        let k = match finger.spot {
+            Spot::Spell(k) => k,
+            // O botão grande da Mine lança enquanto se segura.
+            Spot::Main if asks && post.rides => 0,
+            _ => continue,
+        };
+        if f.dropped(finger) || !g.fits(MINE, k) {
+            continue;
+        }
+        look = f.pull(finger).map(way);
+        if asks {
+            o.ask[k] = true;
+            g.pick[MINE] = k;
+        } else {
+            palm.shot = Some(Loose {
+                slot: k,
+                look,
+                before: g.world.spells,
+                left: PATIENCE,
+            });
+        }
+    }
+    if casts && f.tap(Spot::Main) && free {
+        // Um toque mais curto que um passo das regras também lança.
+        palm.shot = Some(Loose {
+            slot: 0,
+            look: None,
+            before: g.world.spells,
+            left: 0.1,
+        });
+    }
+    if let Some(shot) = &mut palm.shot {
+        shot.left -= dt;
+        if shot.left <= 0. || g.world.spells != shot.before || !casts || !free {
+            palm.shot = None;
+        } else {
+            o.cast = std::array::from_fn(|k| k == shot.slot);
+            look = shot.look.or(look);
+        }
+    }
+
+    // ---------- mira ----------
+    let aiming = f.aiming().and_then(|(finger, v)| {
+        let slot = match finger.spot {
+            Spot::Spell(k) => k,
+            Spot::Main if casts || asks && post.rides => 0,
+            _ => return None,
+        };
+        Some(Lead {
+            who: i,
+            slot,
+            way: way(v),
+            off: f.dropped(finger),
+        })
+    });
+    let ghost = builder.and_then(|x| f.pull(x));
+    let tilt = ghost.map_or(0., |v| v.length());
+    // O fantasma fica onde o dedo o deixou, mesmo quando ele volta para perto.
+    palm.tilt = 0.;
+    let sight = Look {
+        way: if post.ghost || palm.builds {
+            ghost.map(way)
+        } else {
+            look
+        },
+        tilt,
+        next: aiming.filter(|l| !l.off).map(|l| l.slot),
+        sure: true,
+        // Quem pede segue o próprio caminho.
+        turn: i == MINE || f.held(Spot::Main),
+    };
+    settle(sight, waiting, &post, i, g, palm, o, dt);
+    aiming.filter(|_| free)
 }
 
 #[cfg(test)]
@@ -1317,5 +1562,235 @@ mod tests {
         let on = h.read(&mut g).on[MINE];
         let furnace = g.world.foes.iter().find(|f| f.limb == Some(Limb::Furnace));
         assert_eq!(on, furnace.map(|f| Who::Foe(f.id)));
+    }
+
+    // ---------- toque ----------
+    use crate::game::prologue::view::touch::tests::fake;
+
+    /// Os dedos de quem joga com este herói.
+    struct Tips {
+        f: Fingers,
+        palm: Palm,
+        who: usize,
+    }
+
+    impl Tips {
+        fn new(g: &Game, who: usize) -> Self {
+            Self {
+                f: fake(g, who),
+                palm: Palm::default(),
+                who,
+            }
+        }
+        /// Um quadro, com um passo das regras.
+        fn step(&mut self, g: &mut Game) -> (Orders, Option<Lead>) {
+            let mut o = Orders {
+                walk: [Vec2::ZERO; 2],
+                cast: [false; 4],
+                hammer: false,
+                guard: false,
+                own: false,
+                face: [None; 2],
+                spot: [None; 2],
+                ..g.orders
+            };
+            let flat = |v: Vec2| Vec2::new(v.x, -v.y);
+            let lead = touch(&self.f, self.who, g, &mut self.palm, &mut o, &flat, DT);
+            self.f.fake_next();
+            g.orders = o;
+            g.handle_ghost();
+            g.tick();
+            (o, lead)
+        }
+        fn press(&mut self, g: &mut Game, s: Spot) -> Orders {
+            self.f.fake_press(1, s);
+            self.step(g).0
+        }
+        fn lift(&mut self, g: &mut Game) -> Orders {
+            self.f.fake_lift(1);
+            self.step(g).0
+        }
+        fn tap(&mut self, g: &mut Game, s: Spot) -> Orders {
+            self.press(g, s);
+            self.lift(g)
+        }
+    }
+
+    #[test]
+    fn a_tap_casts_once_and_a_drag_chooses_where() {
+        let mut g = game(false);
+        g.who = MINE;
+        let mut t = Tips::new(&g, MINE);
+        let before = g.world.spells;
+        // Encostar e arrastar ainda não lança: só mostra a mira.
+        t.press(&mut g, Spot::Spell(1));
+        t.f.fake_drag(1, Vec2::new(90., 0.));
+        for _ in 0..20 {
+            let (o, lead) = t.step(&mut g);
+            assert_eq!(o.cast, [false; 4]);
+            let lead = lead.unwrap();
+            assert_eq!((lead.slot, lead.off), (1, false));
+            assert!(lead.way.x > 0.99);
+        }
+        t.lift(&mut g);
+        for _ in 0..90 {
+            t.step(&mut g);
+        }
+        assert_eq!(g.world.spells, before + 1);
+        let me = g.world.heroes[MINE].dir;
+        assert!(me.x > 0.99, "{me}");
+        // O toque curto também sai, e uma vez só.
+        t.tap(&mut g, Spot::Spell(1));
+        for _ in 0..90 {
+            t.step(&mut g);
+        }
+        assert_eq!(g.world.spells, before + 2);
+    }
+
+    #[test]
+    fn letting_go_on_the_x_gives_up() {
+        let mut g = game(false);
+        g.who = MINE;
+        let mut t = Tips::new(&g, MINE);
+        let before = g.world.spells;
+        let x = |f: &Fingers, s| f.spots.at(Spot::Cancel).0 - f.spots.at(s).0;
+        t.press(&mut g, Spot::Spell(1));
+        let by = x(&t.f, Spot::Spell(1));
+        t.f.fake_drag(1, by);
+        assert!(t.step(&mut g).1.unwrap().off);
+        t.lift(&mut g);
+        for _ in 0..60 {
+            t.step(&mut g);
+        }
+        assert_eq!(g.world.spells, before);
+        // A máquina também volta para a mochila.
+        t.press(&mut g, Spot::Machine(0));
+        assert!(g.ghost.is_some());
+        let by = x(&t.f, Spot::Machine(0));
+        t.f.fake_drag(1, by);
+        t.step(&mut g);
+        t.lift(&mut g);
+        t.step(&mut g);
+        assert!(g.ghost.is_none() && g.world.machines.is_empty());
+    }
+
+    #[test]
+    fn the_big_button_repeats_while_held() {
+        let mut g = game(false);
+        g.who = MINE;
+        let mut t = Tips::new(&g, MINE);
+        let before = g.world.spells;
+        t.press(&mut g, Spot::Main);
+        for _ in 0..90 {
+            t.step(&mut g);
+        }
+        assert!(g.world.spells >= before + 3);
+        t.lift(&mut g);
+        let after = g.world.spells;
+        for _ in 0..90 {
+            t.step(&mut g);
+        }
+        assert_eq!(g.world.spells, after);
+        // Com o Rudeus é o martelo.
+        g.who = RUDEUS;
+        let mut t = Tips::new(&g, RUDEUS);
+        let o = t.press(&mut g, Spot::Main);
+        assert!(o.hammer && o.cast == [false; 4] && o.ask == [false; 4]);
+        t.lift(&mut g);
+        assert!(t.press(&mut g, Spot::Shield).guard);
+    }
+
+    #[test]
+    fn a_machine_is_dragged_into_place_turned_and_put_away() {
+        let mut g = game(false);
+        let mut t = Tips::new(&g, RUDEUS);
+        t.press(&mut g, Spot::Machine(2));
+        assert_eq!(g.ghost.map(|x| x.slot), Some(2));
+        t.f.fake_drag(1, Vec2::new(104., 0.));
+        for _ in 0..4 {
+            t.step(&mut g);
+        }
+        let far = g.ghost.unwrap().at.x - g.world.heroes[RUDEUS].at.x;
+        assert!(far > 7., "{far}");
+        // O outro polegar gira a peça sem soltar nada.
+        let turned = g.ghost.unwrap().angle;
+        t.f.live.push(Spot::Spin);
+        t.f.fake_press(2, Spot::Spin);
+        t.step(&mut g);
+        assert!((g.ghost.unwrap().angle - turned).abs() > 0.5);
+        t.lift(&mut g);
+        assert_eq!(g.world.machines.len(), 1);
+        g.world.machines[0].phase = Phase::Live;
+        // Tocar na casa dela a recolhe, mesmo de longe.
+        g.waits = [0.; 4];
+        t.f.fake_lift(2);
+        t.step(&mut g);
+        t.tap(&mut g, Spot::Machine(2));
+        t.step(&mut g);
+        assert!(g.world.machines.is_empty() && g.ghost.is_none());
+    }
+
+    #[test]
+    fn a_finger_the_system_took_calls_nothing() {
+        let mut g = game(false);
+        let mut t = Tips::new(&g, RUDEUS);
+        t.press(&mut g, Spot::Machine(0));
+        assert!(g.ghost.is_some());
+        t.f.fake_lose(1);
+        t.step(&mut g);
+        t.step(&mut g);
+        assert!(g.ghost.is_none() && g.world.machines.is_empty());
+    }
+
+    #[test]
+    fn a_lost_finger_does_not_heal() {
+        let mut g = game(false);
+        g.world.heroes[RUDEUS].hp = 40.;
+        let mut t = Tips::new(&g, RUDEUS);
+        t.press(&mut g, Spot::Heal);
+        t.f.fake_lose(1);
+        assert!(!t.step(&mut g).0.heal[RUDEUS]);
+        // Solto de verdade, cura.
+        t.press(&mut g, Spot::Heal);
+        assert!(t.lift(&mut g).heal[RUDEUS]);
+    }
+
+    #[test]
+    fn asking_with_a_finger_reaches_mine() {
+        let mut g = game(false);
+        let mut t = Tips::new(&g, RUDEUS);
+        let before = g.world.spells;
+        t.press(&mut g, Spot::Spell(0));
+        t.f.fake_drag(1, Vec2::new(0., -90.));
+        t.step(&mut g);
+        let o = t.lift(&mut g);
+        assert_eq!(o.ask, [true, false, false, false]);
+        for _ in 0..240 {
+            t.step(&mut g);
+        }
+        assert!(g.world.spells > before, "a Mine não atendeu");
+    }
+
+    #[test]
+    fn a_finger_and_a_pad_play_together() {
+        let mut g = game(true);
+        let mut t = Tips::new(&g, RUDEUS);
+        let mut h = Hand::new(MINE);
+        // Ele anda e bate com os dedos, enquanto ela lança com o controle.
+        t.f.fake_press(2, Spot::Stick);
+        t.f.fake_drag(2, Vec2::new(90., 0.));
+        t.f.fake_press(1, Spot::Main);
+        h.press(B::RightTrigger2);
+        let from = [0, 1].map(|i| g.world.heroes[i].at);
+        let mut o = Orders::default();
+        let flat = |v: Vec2| Vec2::new(v.x, -v.y);
+        touch(&t.f, RUDEUS, &mut g, &mut t.palm, &mut o, &flat, DT);
+        gamepad(&h.pad, MINE, &mut g, &mut h.palm, &mut o, &flat, DT);
+        assert!(o.hammer && o.cast == [true, false, false, false]);
+        assert!(o.walk[RUDEUS].x > 0.99 && o.walk[MINE] == Vec2::ZERO);
+        g.orders = o;
+        (0..20).for_each(|_| g.tick());
+        let gone = [0, 1].map(|i| g.world.heroes[i].at.distance(from[i]));
+        assert!(gone[RUDEUS] > 0.5 && gone[MINE] < 0.2, "{gone:?}");
     }
 }

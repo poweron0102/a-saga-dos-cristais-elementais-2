@@ -40,9 +40,32 @@ Execute o comando na raiz do projeto. A primeira compilação pode levar mais de
 | Ver os comandos | Segurar Q | Segurar ↑ |
 | Pausa | Esc | Start |
 
+### No celular
+
+O prólogo se joga com os dedos, na versão web aberta no celular. Os botões aparecem quando alguém toca na tela e somem quando se usa um controle ou o teclado: não há uma versão à parte.
+
+| Ação | Toque |
+|---|---|
+| Andar | Polegar esquerdo, em qualquer lugar daquele lado da tela |
+| Martelo, ou a primeira magia da Mine | Botão grande. Segurar repete |
+| Lançar ou pedir uma magia | Tocar mira sozinho no alvo mais perto. Arrastar escolhe a direção, e soltar lança |
+| Montar uma máquina | Arrastar o botão dela até o lugar e soltar. O outro polegar gira |
+| Desistir da magia ou da máquina | Soltar em cima do X vermelho |
+| Recolher uma máquina | Tocar no botão dela |
+| Escudo, esquiva e cura | Os botões em volta do grande |
+| Subir na máquina | Tocar no aviso em cima dela |
+| Trocar de herói (solo) | Tocar no retrato menor |
+| Ver nomes e números | Tocar no próprio retrato |
+| Oficina e Grimório / pausa | Os botões no alto, à direita |
+
+- **Oficina e Grimório.** Arraste a peça da esquerda até o lugar dela. Tocar numa peça já encaixada a escolhe, e **Virar** e **Tirar** valem para ela. Arrastar o fundo gira a bancada, e dois dedos aproximam.
+- **Toque e controle a dois.** Um joga na tela e o outro com um controle bluetooth. Em **Quem é quem** cada um escolhe o herói com o próprio aparelho, e só aparecem na tela os botões de quem toca.
+
+### Bom saber
+
 - **No carro.** Sozinho e com a dupla a bordo, dirigir e lançar magia funciona igual com qualquer um dos dois: cliques, C e R no teclado, ou RT, LT, RB e LB no controle.
 - **A dois.** Antes de começar, a tela **Quem é quem** diz qual aparelho joga com cada herói, e dá para trocar na pausa. Cada um só comanda o seu: no carro, quem joga com Rudeus dirige e quem joga com Mine lança. Se um controle desliga, o jogo pausa.
-- **Oficina.** Escolha a peça na esquerda e clique numa face da máquina. Clique direito tira, R aponta, X liga o espelho, arrastar gira a vista. As peças são contadas: o que está numa máquina não está na outra.
+- **Oficina.** Com o mouse, escolha a peça na esquerda e clique numa face da máquina. Clique direito tira, R aponta, X liga o espelho, arrastar gira a vista. As peças são contadas: o que está numa máquina não está na outra.
 - **Oficina e Grimório no controle.** Os botões são os mesmos nos dois. A alavanca esquerda leva o cursor para o lado que se aponta, e o direcional anda pelas peças. A encaixa, X tira (segurar limpa tudo), B larga a peça ou sai, Y vira, RT liga o espelho e LT desfaz. LB e RB trocam de projeto ou magia, a alavanca direita gira a vista, Select troca de aba e Start conclui. A dois, o menu é um só e os dois podem mexer.
 - **Grimório.** A Mine fica no meio. A forma encosta nela, e os cristais encostam na forma. Dois cristais diferentes viram um terceiro elemento.
 - **Mapa.** O prólogo é um mapa só, sem carregar nada entre as áreas: dá para voltar a pé e buscar o que ficou para trás, até a fuga.
@@ -111,13 +134,13 @@ Tab abre a tela fora de combate. No solo, cada lado ocupa a tela inteira e G tro
 
 ## Desempenho e opções
 
-Na primeira execução o jogo mede a máquina e escolhe um dos cinco níveis: Mínimo, Baixo, Médio, Alto ou Ultra. Tudo pode ser ajustado em **Opções**, no menu ou na pausa: resolução do 3D (a interface continua nítida), sombras, antisserrilhado, brilho, partículas, luzes de magia, sincronia vertical, limite de quadros, tela cheia, contador de quadros, tremor, clarões e volumes.
+Na primeira execução o jogo mede a máquina e escolhe um dos cinco níveis: Mínimo, Baixo, Médio, Alto ou Ultra. No celular ele já começa no Baixo. Tudo pode ser ajustado em **Opções**, no menu ou na pausa: resolução do 3D (a interface continua nítida), sombras, antisserrilhado, brilho, partículas, luzes de magia, sincronia vertical, limite de quadros, tela cheia, contador de quadros, tremor, clarões e volumes.
 
 Com o **Ajuste automático** ligado, a resolução do 3D baixa por conta própria quando o ritmo cai, por exemplo quando o notebook esquenta. Se ainda travar, reduza as **Sombras** e ponha a energia do sistema em modo de desempenho.
 
 ## Arquivos salvos
 
-Ficam em `save/`, relativo à pasta de execução e fora do Git: `prologo.ron` (prólogo em andamento), `progresso.ron` (campanha), `loadout.ron` (projetos e Grimório) e `ajustes.ron` (opções). Apague um arquivo para voltar ao padrão dele.
+Na web, ficam guardados no navegador. Fora dela, em `save/`, relativo à pasta de execução e fora do Git: `prologo.ron` (prólogo em andamento), `progresso.ron` (campanha), `loadout.ron` (projetos e Grimório) e `ajustes.ron` (opções). Apague um arquivo para voltar ao padrão dele.
 
 ## Desenvolvimento
 
@@ -130,11 +153,21 @@ cargo build --release
 
 - **Testes.** Rodam sem janela. Os de campanha jogam cada fase do início ao fim. `cargo test --features dev -- --ignored --nocapture equilibrio` imprime a duração de ondas e chefes com os dois heróis no piloto automático.
 - **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Com `CRISTAIS_LAB_LIVRE=1`, os quadros não esperam a placa de vídeo, e o `bench` mede como no jogo aberto. Ele nunca lê nem grava `save/`.
+- **Outras telas no laboratório.** `CRISTAIS_LAB_SIZE=1800x810@2` desenha um celular de 900×405 com a tela duas vezes mais densa. `dedo 1 1482 590` encosta um dedo ali, em unidades da interface, repetir com outro lugar o arrasta, e `dedo 1 solta` o tira. `quem toque 0` joga a dois com o toque e o primeiro controle.
 - **Prólogo no laboratório.** `prologo <área 1 a 8> [leve|normal|dificil] [robo] [dupla]` abre direto numa área, com o robô jogando se quiser. `filma ir <área> <x> <z>` leva a dupla a qualquer ponto do mapa, para ver uma emenda de perto. `filma ergue <área> <x> <z>` ergue a terra fofa dali, ou derruba a pedra em pé. `filma perto caldeira 11` e `filma fogo|beber|vapor|soco|investida|pulo|giro|mao` servem para filmar a Caldeira de perto.
 - **Robô do prólogo.** `cargo test --features dev bot::tests` joga o mapa inteiro do começo ao fim nas três dificuldades. Com `-- --ignored outras_sortes`, joga mais 80 partidas com sortes diferentes, para achar quem trava no caminho.
 - **Mapa gigante.** `CRISTAIS_BENCH=5 cargo run --release` abre o jogo num campo aberto com o prólogo inteiro repetido cinco vezes, sem mexer no save. No laboratório, `prologo bench 5` abre o mesmo mapa e `filma passeio 20` leva a dupla por ele a 20 blocos por segundo, para o `bench` medir o cenário entrando e saindo da memória. O mapa está em [src/game/prologue/bench.rs](src/game/prologue/bench.rs).
 - **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
 - **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
+
+### Versão web
+
+```bash
+rustup target add wasm32-unknown-unknown
+python3 tools/web.py <pasta do index.html que abre o jogo>
+```
+
+O script compila com o perfil `web`, que troca um pouco de velocidade por um programa menor, encolhe as texturas dos heróis e copia tudo para a pasta da página, que fica no repositório do currículo. Ele precisa do `wasm-bindgen` na versão do `Cargo.lock`, do `wasm-opt` e do Pillow. É o mesmo programa em todo lugar: só mudam onde o progresso fica guardado e o botão de sair.
 
 A lógica em [src/game](src/game) roda em passos de 60 Hz e não conhece modelos, telas nem sons. As regras novas ficam em [src/game/rules](src/game/rules), o roteiro e o mapa do prólogo em [src/game/prologue](src/game/prologue), e a tela dele em [src/game/prologue/view](src/game/prologue/view). Veja o [GDD](docs/GDD.md), a [campanha](docs/CAMPANHA.md) e a [arquitetura](docs/MVP_ARCHITECTURE.md). As fontes Gelasio e Space Grotesk acompanham a [licença SIL OFL](assets/fonts/OFL.txt).
 

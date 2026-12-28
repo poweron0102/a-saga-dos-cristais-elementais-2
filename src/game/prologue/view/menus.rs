@@ -5,7 +5,8 @@ use super::{
     desk::Desk,
     hands::{Gear, Grip, Hands},
     seats::{self, Table, Then},
-    widgets::{Brush, Deed, Key, Knob, Seat, cap, keys, knob, row, sheet, word},
+    touch::{Fingers, Spot},
+    widgets::{Brush, Deed, Key, Knob, Seat, cap, keys, knob, row, sheet, wide, word},
 };
 use crate::game::{
     GameState,
@@ -15,10 +16,12 @@ use crate::game::{
         kit::{Kit, Level, SECRETS},
     },
     rules::{MINE, RUDEUS},
-    ui::{CREAM, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, Nav, RED, Ui, options, rect},
+    ui::{
+        CREAM, Cover, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, Nav, RED, Tap, Ui, options, rect,
+    },
     visuals::art::color,
 };
-use bevy::{prelude::*, ui::UiSystems};
+use bevy::{picking::events::PointerClick, prelude::*, ui::UiSystems};
 
 /// Pedido do menu principal para começar do zero, sozinho ou a dois.
 #[derive(Resource, Default)]
@@ -62,6 +65,8 @@ struct Pause {
     root: Option<Entity>,
     level: Option<Entity>,
     end: Option<Entity>,
+    /// O fim apareceu para quem só tem o dedo, que ainda não joga na vila.
+    bare: bool,
     /// O quadro do controle desligado: a placa, o que houve e o que fazer.
     alarm: Option<[Entity; 3]>,
     /// Um controle caiu e a pausa ainda não abriu por isso.
@@ -115,6 +120,8 @@ impl Act {
         let typed = |list: &[&'static str]| list.iter().copied().map(Key::Cap).collect();
         let pad = |b| knob(b, gear == Gear::Sony);
         match self {
+            // No toque se escolhe tocando, e o que sobra vira botão.
+            _ if gear.touch() => vec![],
             Self::See => keys(Deed::See, &Seat { gear, ..default() }),
             Self::Choose if gear.pad() => [pad(Knob::Up), pad(Knob::Down)].concat(),
             Self::Turn if gear.pad() => pad(Knob::Side),
@@ -163,6 +170,30 @@ fn tips_of(
         .id()
 }
 
+/// No toque, a dica de voltar é o próprio botão. As de escolher não fazem falta: basta
+/// tocar no item.
+fn press(ui: &mut Ui, parent: Entity, act: Act, text: &str) {
+    let node = Node {
+        height: px(48),
+        padding: UiRect::horizontal(px(22)),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let e = ui.plate(parent, node, NAVY, LINE);
+    ui.cmd
+        .entity(e)
+        .observe(move |mut e: On<PointerClick>, mut tap: ResMut<Tap>| {
+            e.propagate(false);
+            match act {
+                Act::Back => tap.back = true,
+                _ => tap.ok = true,
+            }
+        });
+    let text = word(ui, e, text, 18., CREAM, false);
+    ui.cmd.entity(text).insert(Pickable::IGNORE);
+}
+
 /// Uma dica: as teclas e o que elas fazem.
 pub fn tip(ui: &mut Ui, parent: Entity, caps: Vec<Key>, text: &str) {
     let e = row(ui, parent, 8.);
@@ -182,7 +213,11 @@ fn retip(mut ui: Ui, hands: Res<Hands>, mut rows: Query<(Entity, &mut Tips)>) {
         tips.shown = Some(gear);
         ui.cmd.entity(e).despawn_related::<Children>();
         for (act, text) in &tips.list {
-            tip(&mut ui, e, act.keys(gear), text);
+            match act {
+                Act::Back if gear.touch() => press(&mut ui, e, *act, text),
+                _ if gear.touch() => {}
+                _ => tip(&mut ui, e, act.keys(gear), text),
+            }
         }
     }
 }
@@ -266,17 +301,40 @@ fn levels(
 }
 
 fn open(ui: &mut Ui, i: usize) -> (usize, f32, Entity, Entity, Entity) {
-    let (top, root) = sheet(ui, 10);
-    ui.panel(root, rect(-1280., -720., 3840., 2160.), 0x05080f, 1.);
+    let (top, root) = wide(ui, 10);
+    let all = Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        overflow: Overflow::clip(),
+        ..default()
+    };
+    let stage = ui.panel(root, all, 0x05080f, 1.);
+    // O dedo em qualquer lugar segue. O mouse já é lido em `scenes`.
+    ui.cmd
+        .entity(stage)
+        .observe(|e: On<PointerClick>, mut tap: ResMut<Tap>| {
+            tap.ok |= e.pointer.id.is_touch();
+        });
     let picture = ui
         .cmd
         .spawn((
-            ChildOf(root),
+            ChildOf(stage),
+            Cover,
             rect(0., 0., 1280., 720.),
             ImageNode::new(ui.assets.load(SCENES[i].0)),
+            Pickable::IGNORE,
         ))
         .id();
-    let shade = ui.shade(root, rect(0., 470., 1280., 250.), 0.);
+    let low = |bottom: f32, height: Val| Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        bottom: px(bottom),
+        height,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let shade = ui.shade(root, low(0., px(250)), 0.);
     ui.cmd.entity(shade).insert((
         ImageNode::default(),
         BackgroundGradient::from(LinearGradient::to_bottom(vec![
@@ -284,17 +342,27 @@ fn open(ui: &mut Ui, i: usize) -> (usize, f32, Entity, Entity, Entity) {
             ColorStop::new(color(0x05080f).with_alpha(0.94), percent(55)),
             ColorStop::new(color(0x05080f).with_alpha(0.98), percent(100)),
         ])),
+        Pickable::IGNORE,
     ));
-    let text = ui.block(root, (190., 588., 900.), SCENES[i].1, 30., CREAM);
+    let line = ui
+        .cmd
+        .spawn((ChildOf(root), low(0., px(132)), Pickable::IGNORE))
+        .id();
+    let text = ui.block(line, (0., 0., 900.), SCENES[i].1, 30., CREAM);
     let font = ui.font(40.).with_font_size(25.);
     ui.cmd.entity(text).insert((
         font,
+        Node {
+            width: px(900),
+            ..default()
+        },
         TextLayout::default().with_justify(Justify::Center),
         TextColor(Color::NONE),
+        Pickable::IGNORE,
     ));
     let node = Node {
         position_type: PositionType::Absolute,
-        top: px(672),
+        bottom: px(22),
         right: px(48),
         ..default()
     };
@@ -398,6 +466,7 @@ fn pause(
     nav: Res<Nav>,
     keys: Res<ButtonInput<KeyCode>>,
     pads: Query<&Gamepad>,
+    fingers: Res<Fingers>,
     mut focus: ResMut<Focus>,
     mut state: ResMut<Pause>,
     mut stage: ResMut<Stage>,
@@ -413,7 +482,8 @@ fn pause(
     }
     let start = pads.iter().any(|p| p.just_pressed(GamepadButton::Start));
     let Some(root) = state.root else {
-        let ask = keys.just_pressed(KeyCode::Escape) || start || state.owed;
+        let ask =
+            keys.just_pressed(KeyCode::Escape) || start || fingers.tap(Spot::Pause) || state.owed;
         let mut g = stage.game();
         // Esc primeiro larga o fantasma da máquina ou fecha a Oficina. Start e controle
         // que cai largam o fantasma e pausam.
@@ -454,7 +524,7 @@ fn pause(
             SECRETS.len()
         );
         ui.label(root, 442., y, facts, 15.5, MUTED);
-        help(&mut ui, root, y + 30., g.coop);
+        help(&mut ui, root, y + 30., g.coop, hands.menu().touch());
         let list = [
             (Act::Choose, "Selecionar"),
             (Act::Ok, "Confirmar"),
@@ -518,7 +588,12 @@ fn pause(
 }
 
 /// Como ver os comandos durante o jogo. A dois, cada um com a própria tecla.
-fn help(ui: &mut Ui, root: Entity, y: f32, coop: bool) {
+fn help(ui: &mut Ui, root: Entity, y: f32, coop: bool, touch: bool) {
+    if touch {
+        let text = "Toque no seu retrato para ver os nomes e os números.";
+        ui.label(root, 442., y, text, 16., MUTED);
+        return;
+    }
     let node = Node {
         align_items: AlignItems::Center,
         column_gap: px(if coop { 14. } else { 8. }),
@@ -541,7 +616,7 @@ fn help(ui: &mut Ui, root: Entity, y: f32, coop: bool) {
 fn alert(ui: &mut Ui, root: Entity) -> [Entity; 3] {
     let plate = ui.plate(root, rect(300., 16., 680., 62.), 0x2a1722, RED);
     ui.cmd.entity(plate).insert(Visibility::Hidden);
-    let icon = seats::gadget(ui, plate, true, RED);
+    let icon = seats::gadget(ui, plate, Gear::Xbox, RED);
     ui.cmd.entity(icon).insert(rect(16., 8., 44., 44.));
     let head = ui.label(plate, 76., 9., "", 17., CREAM);
     let body = ui.label(plate, 76., 33., "", 15., MUTED);
@@ -579,6 +654,7 @@ fn end(
     mut state: ResMut<Pause>,
     mut stage: ResMut<Stage>,
     mut progress: ResMut<Progress>,
+    (hands, pads): (Res<Hands>, Query<Entity, With<Gamepad>>),
     mut next: ResMut<NextState<GameState>>,
 ) {
     if let Some(top) = state.end {
@@ -586,7 +662,7 @@ fn end(
         if !press || !focus.active(1) {
             return;
         }
-        let village = focus.at(1) == 0;
+        let village = focus.at(1) == 0 && !state.bare;
         focus.close(1);
         ui.cmd.entity(top).despawn();
         state.end = None;
@@ -609,10 +685,12 @@ fn end(
     progress.save();
     Kit::erase();
     let (top, root) = sheet(&mut ui, 40);
-    ui.panel(root, rect(-1280., -720., 3840., 2160.), INK, 1.);
+    ui.cmd.entity(top).insert(BackgroundColor(color(INK)));
     let picture = ui.assets.load("ui/cena-dupla.png");
     ui.cmd.spawn((
-        ChildOf(root),
+        ChildOf(top),
+        Cover,
+        ZIndex(-1),
         rect(0., 0., 1280., 720.),
         ImageNode {
             color: Color::WHITE.with_alpha(0.2),
@@ -644,14 +722,24 @@ fn end(
         ui.block(panel, (212., y, 250.), value, 16., CREAM);
     }
     drop(g);
-    focus.open(1, 2, 0);
-    for (i, name) in ["Subir para a vila", "Menu principal"]
-        .into_iter()
-        .enumerate()
-    {
+    state.bare = hands.bare(pads.iter());
+    let ways: &[&str] = if state.bare {
+        ui.center(
+            root,
+            556.,
+            "A vila ainda precisa de um controle. O progresso está guardado.",
+            17.,
+            MUTED,
+        );
+        &["Menu principal"]
+    } else {
+        &["Subir para a vila", "Menu principal"]
+    };
+    focus.open(1, ways.len(), 0);
+    for (i, name) in ways.iter().enumerate() {
         let node = rect(450., 474. + i as f32 * 64., 380., 54.);
         let row = ui.item(root, node, 1, i);
-        ui.center(row, 14., name, 19., CREAM);
+        ui.center(row, 14., *name, 19., CREAM);
     }
     let list = [(Act::Choose, "Selecionar"), (Act::Ok, "Confirmar")];
     tips(&mut ui, root, middle(632.), &list);
@@ -734,6 +822,8 @@ mod tests {
                 assert!(!act.keys(gear).is_empty(), "{act:?} em {gear:?}");
             }
         }
+        // No toque não há tecla: voltar é um botão, e o resto é tocar no item.
+        assert!(Act::Back.keys(Gear::Touch).is_empty());
         assert_eq!(Act::Ok.keys(Gear::Sony), vec![Key::Sign("ps_xis")]);
     }
 }

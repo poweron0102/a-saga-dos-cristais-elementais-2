@@ -137,6 +137,12 @@ impl View {
         let q = self.look.inverse() * (p - self.eye);
         SIZE / 2. + Vec2::new(q.x, -q.y) / -q.z * (SIZE.y / 2. / (FOV / 2.).tan())
     }
+    /// A peça e a face embaixo de um ponto do painel: a volta de [`Self::at`].
+    pub fn pick(&self, plan: &Plan, at: Vec2) -> Option<Face> {
+        let q = (at - SIZE / 2.) / (SIZE.y / 2. / (FOV / 2.).tan());
+        let way = Dir3::new(self.look * Vec3::new(q.x, -q.y, -1.)).ok()?;
+        pick(plan, Ray3d::new(self.eye, way))
+    }
     /// A face está virada para cá, e sem nada na frente do meio dela?
     fn sees(&self, plan: &Plan, face: Face) -> bool {
         let to = Dir3::new(facing(face) - self.eye);
@@ -280,9 +286,9 @@ fn pick(plan: &Plan, ray: Ray3d) -> Option<(Key, u8)> {
 pub fn run(
     mut p: Painter,
     stage: Res<Stage>,
-    mut desk: ResMut<Desk>,
+    desk: Res<Desk>,
     mut bench: ResMut<Bench>,
-    mut lens: Single<(&mut Camera, &mut Transform, &GlobalTransform), With<Lens>>,
+    mut lens: Single<(&mut Camera, &mut Transform), With<Lens>>,
     mut looks: Query<&mut Look>,
     mut materials: ResMut<Assets<Gloss>>,
 ) {
@@ -311,27 +317,10 @@ pub fn run(
         plate(&mut p, root);
         root
     });
-    // ---------- câmera e raio ----------
+    // ---------- câmera ----------
     let view = View::new(desk.orbit);
     lens.1
         .set_if_neq(Transform::from_translation(FAR + view.eye).with_rotation(view.look));
-    if let Some(point) = desk.point.filter(|_| !desk.gear.pad()) {
-        let at = (point + 0.5) * SIZE * SHARP;
-        let found = lens
-            .0
-            .viewport_to_world(lens.2, at)
-            .ok()
-            .and_then(|mut ray| {
-                ray.origin -= FAR;
-                pick(plan, ray)
-            });
-        if desk.face != found {
-            if desk.face.map(|f| f.1) != found.map(|f| f.1) {
-                desk.dir = None;
-            }
-            desk.face = found;
-        }
-    }
     // ---------- peças ----------
     let old = bench.plan.take();
     let fresh = old.as_ref() != Some(plan);
@@ -489,6 +478,10 @@ mod tests {
         let [a, .., z] = view.corners((front, FRONT), true);
         assert!(Rect::from_corners(a, z).size().min_element() < SIZE.x);
         assert!((view.at(Vec3::Y * 0.75) - SIZE / 2.).length() < 0.1);
+        // O dedo no meio de uma face que se vê acerta essa face.
+        for f in [(front, FRONT), (CORE, UP)] {
+            assert_eq!(view.pick(&plan, view.at(facing(f))), Some(f));
+        }
     }
 
     #[test]

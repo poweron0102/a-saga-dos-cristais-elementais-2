@@ -4,28 +4,16 @@ use crate::game::{
     prologue::view::pics::{Pic, Shot},
     rules::parts::Family,
 };
-use bevy::picking::events::{PointerDrag, PointerPress, PointerScroll};
+use bevy::picking::events::{PointerPress, PointerScroll};
 use pics::Studio;
 
-pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, i: usize) {
-    let node = rect(4., 2., 46., 46.);
-    studio.pic(ui, parent, node, Pic::Shot(Shot::Plan(i)));
-}
+/// Quanto a peça levada pelo dedo fica acima dele, em partes da altura da bancada.
+const RAISED: f32 = 0.09;
 
-pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<Tile> {
-    let mut y = 73.;
-    let mut out = vec![];
-    for (_, name, parts) in g.kit.families() {
-        title(ui, parent, 26., y, name);
-        y += 20.;
-        for (i, part) in parts.iter().enumerate() {
-            let good = Good::Part(*part);
-            let at = (24. + (i % 4) as f32 * 71.5, y + (i / 4) as f32 * 78.);
-            out.push(tile(ui, studio, parent, at, good, g));
-        }
-        y += parts.len().div_ceil(4) as f32 * 78. + 6.;
-    }
-    out
+/// A foto do projeto num botão de 50 de altura, `z` vezes maior.
+pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, i: usize, z: f32) {
+    let node = rect(4. * z, 2. * z, 46. * z, 46. * z);
+    studio.pic(ui, parent, node, Pic::Shot(Shot::Plan(i)));
 }
 
 /// A bancada. Devolve os lados da moldura do cursor.
@@ -38,11 +26,14 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> 
             ImageNode::new(bench.image.clone()),
         ))
         .observe(|e: On<PointerMove>, mut desk: ResMut<Desk>| {
-            desk.point = e.hit.position.map(|p| p.truncate());
+            // Levada pelo dedo, a peça mira um pouco acima dele, onde dá para ver.
+            let up = if desk.carry { RAISED } else { 0. };
+            desk.point = (e.hit.position).map(|p| p.truncate() - Vec2::Y * up);
         })
-        .observe(|_: On<PointerOut>, mut desk: ResMut<Desk>| {
+        .observe(|e: On<PointerOut>, mut desk: ResMut<Desk>| {
             desk.point = None;
-            if !desk.gear.pad() {
+            // O dedo que sai deixa escolhida a peça em que tocou.
+            if !desk.gear.pad() && (!e.pointer.id.is_touch() || desk.carry) {
                 desk.face = None;
             }
         })
@@ -51,7 +42,8 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> 
             desk.point = e.hit.position.map(|p| p.truncate());
         })
         .observe(|e: On<PointerDrag>, mut desk: ResMut<Desk>| {
-            if e.distance.length() > 5. {
+            let slack = if e.pointer.id.is_touch() { JITTER } else { 5. };
+            if e.distance.length() > slack {
                 desk.dragged = true;
             }
             if desk.dragged {
@@ -64,7 +56,9 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> 
             desk.orbit.z = (desk.orbit.z * by).clamp(7., 19.);
         })
         .observe(|e: On<PointerClick>, mut desk: ResMut<Desk>| {
-            if !std::mem::take(&mut desk.dragged) {
+            // De mão vazia o toque só escolhe a peça: tirar tem botão próprio.
+            let only_picks = e.pointer.id.is_touch() && desk.part.is_none();
+            if !desk.dragged && !only_picks {
                 desk.acts.push(match e.button {
                     PointerButton::Secondary => Do::Remove,
                     _ => Do::Place,
@@ -79,6 +73,10 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> 
         e
     });
     let edges = edges.collect();
+    if sign.floor.big {
+        // O espelho fica com os outros botões, embaixo do polegar.
+        return edges;
+    }
     let on = sign.mirror;
     let node = Node {
         width: Val::Auto,
@@ -97,7 +95,7 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> 
 }
 
 /// O que a peça faz numa briga, em duas palavras.
-fn trait_of(part: Part) -> &'static str {
+pub fn trait_of(part: Part) -> &'static str {
     match part {
         Part::Driver => "o Rudeus dirige",
         Part::Rider => "a Mine lança dali",
@@ -157,19 +155,34 @@ fn number(v: f32) -> String {
     format!("{v:.1}").replace(".0", "").replace('.', ",")
 }
 
-pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize) {
+/// A Carga e a vida da máquina.
+pub fn meters(g: &Game, slot: usize) -> [Meter; 2] {
     let plan = &g.kit.plans[slot];
     let limit = g.world.limits.project;
     let (charge, hp) = (plan.charge(), plan.hp());
-    let value = (charge.to_string(), "de Carga", format!("limite {limit}"));
-    gauge(ui, parent, 238., value, charge as f32 / limit as f32, GOLD);
     let speed = if plan.wheels() > 0 {
         format!("{} casas/s", number(plan.speed()))
     } else {
         "fica parada".into()
     };
-    let value = (format!("{}", hp.round()), "de vida", speed);
-    gauge(ui, parent, 262., value, hp / 1000., 0x7ddc6a);
+    [
+        Meter {
+            value: format!("{charge} de Carga"),
+            end: format!("limite {limit}"),
+            part: charge as f32 / limit as f32,
+            tone: GOLD,
+        },
+        Meter {
+            value: format!("{} de vida", hp.round()),
+            end: speed,
+            part: hp / 1000.,
+            tone: 0x7ddc6a,
+        },
+    ]
+}
+
+/// As peças que dão caráter à máquina, das armas para o resto, com quantas há de cada.
+pub fn crew(plan: &Plan) -> Vec<(Part, String)> {
     let mut parts: Vec<Part> = vec![];
     for (_, p) in &plan.0 {
         if !parts.contains(&p.part) && !matches!(p.part, Part::Furnace | Part::Block) {
@@ -177,23 +190,31 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         }
     }
     parts.sort_by_key(|p| std::cmp::Reverse((p.melee() || p.shoots(), p.sheet().charge)));
-    for (i, part) in parts.iter().take(6).enumerate() {
+    let name = |part: Part| match (plan.count(part), part.sheet().name) {
+        (1, name) => name.to_owned(),
+        (n, name) => format!("{n}× {name}"),
+    };
+    parts.into_iter().map(|p| (p, name(p))).collect()
+}
+
+/// Quando ainda não há nada além da Fornalha.
+pub const BARE: &str = "Só a Fornalha por enquanto. Escolha uma peça na esquerda.";
+
+pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize) {
+    let plan = &g.kit.plans[slot];
+    for (m, y) in meters(g, slot).iter().zip([238., 262.]) {
+        gauge(ui, parent, y, m);
+    }
+    let parts = crew(plan);
+    for (i, (part, name)) in parts.iter().take(6).enumerate() {
         let (x, y) = (14. + (i % 2) as f32 * 188., 293. + (i / 2) as f32 * 42.);
         let pic = Pic::Shot(Shot::Part(*part));
         studio.pic(ui, parent, rect(x, y, 36., 36.), pic);
-        let n = plan.count(*part);
-        let name = part.sheet().name;
-        let name = if n > 1 {
-            format!("{n}× {name}")
-        } else {
-            name.into()
-        };
         ui.label(parent, x + 42., y, name, 14.5, CREAM);
         ui.label(parent, x + 42., y + 18., trait_of(*part), 12.5, MUTED);
     }
     if parts.is_empty() {
-        let text = "Só a Fornalha por enquanto. Escolha uma peça na esquerda.";
-        prose(ui, parent, (14., 296., 360.), text, 13.5, MUTED);
+        prose(ui, parent, (14., 296., 360.), BARE, 13.5, MUTED);
         return;
     }
     ui.panel(parent, rect(14., 424., 362., 1.), LINE, 1.);
@@ -203,6 +224,20 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         studio.pic(ui, parent, rect(14., y, 20., 20.), pic);
         ui.label(parent, 40., y + 1., text, 13.5, CREAM);
     }
+}
+
+/// Quanto uma peça custa, aguenta e quantas sobram.
+pub fn facts(g: &Game, part: Part) -> Vec<(&'static str, String)> {
+    let sheet = part.sheet();
+    let left = g.kit.left(Good::Part(part));
+    let mut all = vec![
+        ("s_carga", format!("{} de Carga", sheet.charge)),
+        ("s_vida", format!("{} de vida", sheet.hp.round())),
+    ];
+    if part != Part::Furnace {
+        all.push(("i_mochila", format!("{left} sobrando")));
+    }
+    all
 }
 
 /// Cartão do alto: a peça da vez, com o que custa, o que aguenta e o que faz.
@@ -235,19 +270,10 @@ pub fn card(
     let e = ui.label(parent, 146., 18., sheet.name, 22., CREAM);
     let font = ui.font(40.).with_font_size(22.);
     ui.cmd.entity(e).insert(font);
-    let left = g.kit.left(about.unwrap());
-    let facts = [
-        ("s_carga", sheet.charge.to_string(), "de Carga"),
-        ("s_vida", format!("{}", sheet.hp.round()), "de vida"),
-        ("i_mochila", left.to_string(), "sobrando"),
-    ];
-    for (i, (file, n, what)) in facts.into_iter().enumerate() {
-        if part == Part::Furnace && i == 2 {
-            continue;
-        }
+    for (i, (file, text)) in facts(g, part).into_iter().enumerate() {
         let y = 52. + i as f32 * 27.;
         studio.pic(ui, parent, rect(146., y, 23., 23.), Pic::File(file));
-        ui.label(parent, 176., y + 1., format!("{n} {what}"), 14.5, CREAM);
+        ui.label(parent, 176., y + 1., text, 14.5, CREAM);
     }
     prose(ui, parent, (16., 146., 358.), sheet.about, 14., MUTED);
 }

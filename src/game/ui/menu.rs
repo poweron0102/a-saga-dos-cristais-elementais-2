@@ -8,6 +8,7 @@ use crate::game::{
         rooms,
         view::{
             Opening,
+            hands::Hands,
             menus::{Act, Launch, tips},
             seats::{Table, Then},
         },
@@ -68,11 +69,16 @@ pub struct MenuCue {
 
 fn choices(saved: bool) -> Vec<Choice> {
     use Choice::*;
-    if saved {
-        vec![Continue, New, Mode, Options, Quit]
-    } else {
-        vec![New, Mode, Options, Quit]
-    }
+    // No navegador quem sai é a aba.
+    let quit = !cfg!(target_arch = "wasm32");
+    let all = [
+        (Continue, saved),
+        (New, true),
+        (Mode, true),
+        (Options, true),
+        (Quit, quit),
+    ];
+    all.into_iter().filter(|c| c.1).map(|c| c.0).collect()
 }
 
 fn title(
@@ -153,7 +159,8 @@ fn choose(
     mut focus: ResMut<Focus>,
     mut lobby: ResMut<Lobby>,
     mut cue: ResMut<MenuCue>,
-    pads: Query<&Gamepad>,
+    pads: Query<Entity, With<Gamepad>>,
+    hands: Res<Hands>,
     mut mode: ResMut<ControlMode>,
     progress: Res<Progress>,
     mut help: Single<&mut Text, (With<Help>, Without<ModeName>)>,
@@ -166,6 +173,11 @@ fn choose(
     mut opening: ResMut<Opening>,
 ) {
     let list = choices(lobby.saved);
+    // A dois, cada um precisa do próprio aparelho.
+    let alone = hands.devices(pads.iter()).len() < 2;
+    // Da vila em diante o jogo ainda é o antigo, sem toque: ali o par pede um controle.
+    let village = progress.tutorial;
+    let bare = hands.bare(pads.iter()) || lobby.coop && pads.is_empty();
     let mut pulsed = false;
     if focus.active(1) {
         let choice = list[focus.at(1).min(list.len() - 1)];
@@ -179,7 +191,7 @@ fn choose(
             pulsed = true;
         }
         let start = match choice {
-            Choice::Continue => press,
+            Choice::Continue => press && !(village && bare),
             Choice::New if press && lobby.saved && !lobby.sure => {
                 lobby.sure = true;
                 pulsed = true;
@@ -188,7 +200,7 @@ fn choose(
             Choice::New => press,
             _ => false,
         };
-        if start && !(lobby.coop && pads.is_empty()) {
+        if start && !(lobby.coop && alone) {
             *mode = if lobby.coop {
                 ControlMode::LocalCoop
             } else {
@@ -230,13 +242,18 @@ fn choose(
         choice: focused,
         coop: lobby.coop,
         sure: lobby.sure,
-        no_pad: pads.is_empty(),
+        no_pad: alone,
         pulse: cue.pulse + u32::from(pulsed),
     };
     if *cue != next_cue {
         *cue = next_cue;
     }
-    let state = (focus.at(1), lobby.coop, lobby.sure, pads.is_empty());
+    let state = (
+        focus.at(1),
+        lobby.coop,
+        lobby.sure,
+        alone || village && bare,
+    );
     if lobby.shown == Some(state) {
         return;
     }
@@ -248,13 +265,17 @@ fn choose(
     }
     .into();
     help.0 = match choices(lobby.saved)[focus.at(1).min(choices(lobby.saved).len() - 1)] {
-        _ if lobby.coop && pads.is_empty() => "Conecte um controle para jogar em dupla.",
+        _ if lobby.coop && alone => "Conecte um controle para jogar em dupla.",
+        Choice::Continue if village && bare => {
+            "A vila ainda precisa de um controle ligado. O prólogo se joga no toque."
+        }
         Choice::Continue if progress.tutorial => {
             "Volta para a vila com tudo que vocês já conquistaram."
         }
         Choice::Continue => "Volta para o começo da área em que vocês pararam.",
         Choice::New if lobby.sure => "Isso apaga o progresso atual. Confirme de novo.",
         Choice::New => "O prólogo, depois a vila e os quatro setores.",
+        Choice::Mode if lobby.coop && hands.touching => "Toque e controle, ou dois controles.",
         Choice::Mode if lobby.coop => "Teclado e controle, ou dois controles.",
         Choice::Mode => "Troque entre Rudeus e Mine a qualquer momento.",
         Choice::Options => "Gráficos, som e conforto visual.",

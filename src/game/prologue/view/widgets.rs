@@ -1,10 +1,13 @@
 //! Peças pequenas da interface do prólogo: teclas, textos com sombra e o pincel que
 //! muda o que já está na tela sem refazer nada à toa.
-use super::hands::{Gear, Hands};
+use super::{
+    hands::{Gear, Hands},
+    touch::Spot,
+};
 use crate::game::{
     prologue::game::Game,
     rules::{MINE, RUDEUS},
-    ui::{CREAM, INK, NAVY, Ui, rect},
+    ui::{CREAM, INK, NAVY, Screen, Ui, rect},
     visuals::art::color,
 };
 use bevy::{
@@ -142,6 +145,8 @@ pub enum Key {
     Right,
     /// Um desenho no lugar do nome, para os botões do PlayStation.
     Sign(&'static str),
+    /// Um botão que está na própria tela.
+    Spot(Spot),
 }
 
 /// O que cada tecla faz, para as dicas falarem a língua do aparelho em uso.
@@ -253,8 +258,39 @@ pub fn keys(deed: Deed, s: &Seat) -> Vec<Key> {
     }
     match s.gear {
         Gear::Keys => typed(deed, s),
+        Gear::Touch => tapped(deed, s),
         gear => padded(deed, s, gear == Gear::Sony),
     }
+}
+
+/// Os botões da tela. É também o que decide quais aparecem.
+fn tapped(deed: Deed, s: &Seat) -> Vec<Key> {
+    // A primeira magia de quem lança é o botão grande.
+    let spell = |i| if i == 0 { Spot::Main } else { Spot::Spell(i) };
+    let spot = match deed {
+        Deed::Walk | Deed::Sway => Spot::Stick,
+        Deed::Hammer => Spot::Main,
+        Deed::Guard => Spot::Shield,
+        Deed::Dodge => Spot::Dodge,
+        Deed::Cast(i) => spell(i),
+        // No volante não há martelo, e o botão grande sobra para o pedido.
+        Deed::Ask(i) if s.rides => spell(i),
+        Deed::Ask(i) => Spot::Spell(i),
+        Deed::Summon(i) => Spot::Machine(i),
+        Deed::Mount if s.rides => Spot::Dodge,
+        Deed::Mount => Spot::Board,
+        Deed::Swap => Spot::Mate,
+        Deed::Heal | Deed::HealAlly => Spot::Heal,
+        Deed::Bench => Spot::Book,
+        Deed::Skip => Spot::Talk,
+        Deed::Spin => Spot::Spin,
+        Deed::Cancel => Spot::Cancel,
+        Deed::See => Spot::Face,
+        Deed::Pause => Spot::Pause,
+        // Mira-se arrastando o botão, e a máquina se recolhe tocando na casa dela.
+        Deed::Aim | Deed::Pick | Deed::Next | Deed::Recall => return vec![],
+    };
+    vec![Key::Spot(spot)]
 }
 
 fn typed(deed: Deed, s: &Seat) -> Vec<Key> {
@@ -375,6 +411,31 @@ fn padded(deed: Deed, s: &Seat, sony: bool) -> Vec<Key> {
     knob(b, sony)
 }
 
+/// Uma ponta de dedo no lugar da tecla: toque aqui.
+fn dab(ui: &mut Ui, base: Entity, top: Entity, size: f32) -> Entity {
+    ui.cmd.entity(base).insert((
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(color(INK).with_alpha(0.5)),
+        BorderColor::all(color(CREAM)),
+    ));
+    ui.cmd.entity(top).insert(Node {
+        width: px(size * 0.42),
+        height: px(size * 0.42),
+        border_radius: BorderRadius::MAX,
+        ..default()
+    });
+    top
+}
+
 /// Tecla creme com a quina de baixo dourada. Devolve o topo, que afunda.
 pub fn cap(ui: &mut Ui, parent: Entity, key: Key, size: f32) -> Entity {
     let base = ui
@@ -422,6 +483,7 @@ pub fn cap(ui: &mut Ui, parent: Entity, key: Key, size: f32) -> Entity {
         Key::Left => "mouse_e",
         Key::Right => "mouse_d",
         Key::Sign(file) => file,
+        Key::Spot(_) => return dab(ui, base, top, size),
     };
     let node = Node {
         width: px(size
@@ -501,6 +563,15 @@ pub fn shadow() -> TextShadow {
 /// Tela de 1280 × 720 no meio da janela. Devolve o nó de fora, que é o que se apaga,
 /// e o de dentro, onde as coisas entram.
 pub fn sheet(ui: &mut Ui, z: i32) -> (Entity, Entity) {
+    layer(ui, z, px(1280), px(720))
+}
+
+/// O mesmo com a janela inteira por dentro, para o que se prende às bordas.
+pub fn wide(ui: &mut Ui, z: i32) -> (Entity, Entity) {
+    layer(ui, z, percent(100), percent(100))
+}
+
+fn layer(ui: &mut Ui, z: i32, width: Val, height: Val) -> (Entity, Entity) {
     let top = ui
         .cmd
         .spawn((
@@ -521,8 +592,8 @@ pub fn sheet(ui: &mut Ui, z: i32) -> (Entity, Entity) {
         .spawn((
             ChildOf(top),
             Node {
-                width: px(1280),
-                height: px(720),
+                width,
+                height,
                 flex_shrink: 0.,
                 ..default()
             },
@@ -532,7 +603,16 @@ pub fn sheet(ui: &mut Ui, z: i32) -> (Entity, Entity) {
     (top, inside)
 }
 
-/// Do mapa para a tela de 1280 × 720.
+/// Lugar no meio da largura, seja ela qual for.
+pub fn centered(y: f32, w: f32, h: f32) -> Node {
+    Node {
+        left: percent(50),
+        margin: UiRect::left(px(-w / 2.)),
+        ..rect(0., y, w, h)
+    }
+}
+
+/// Do mapa para a tela, em unidades da interface.
 pub struct Sight<'a> {
     pub camera: &'a Camera,
     pub eye: &'a GlobalTransform,
@@ -540,16 +620,11 @@ pub struct Sight<'a> {
 
 impl Sight<'_> {
     pub fn at(&self, p: Vec3) -> Vec2 {
-        let size = self
-            .camera
-            .logical_viewport_size()
-            .unwrap_or(Vec2::new(1280., 720.));
-        let k = (size.x / 1280.).min(size.y / 720.).max(0.01);
+        let size = self.camera.logical_viewport_size();
+        let zoom = Screen::zoom(size.unwrap_or(Screen::BOX));
         self.camera
             .world_to_viewport(self.eye, p)
-            .map_or(Vec2::splat(-9999.), |q| {
-                (q - size / 2.) / k + Vec2::new(640., 360.)
-            })
+            .map_or(Vec2::splat(-9999.), |q| q / zoom)
     }
 }
 
@@ -630,7 +705,7 @@ mod tests {
 
     #[test]
     fn no_button_does_two_things_at_once() {
-        for gear in [Gear::Keys, Gear::Xbox, Gear::Sony] {
+        for gear in [Gear::Keys, Gear::Xbox, Gear::Sony, Gear::Touch] {
             for s in seats(gear) {
                 let mut used: Vec<(Vec<Key>, Deed)> = vec![];
                 for d in deeds() {

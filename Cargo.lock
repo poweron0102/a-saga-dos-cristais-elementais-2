@@ -11,6 +11,7 @@ dependencies = [
  "leafwing-input-manager",
  "ron",
  "serde",
+ "wasm-bindgen",
 ]
 
 [[package]]

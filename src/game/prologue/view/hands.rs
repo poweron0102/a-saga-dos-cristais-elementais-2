@@ -12,6 +12,8 @@ pub enum Grip {
     #[default]
     Keys,
     Pad(Entity),
+    /// Os dedos na tela.
+    Touch,
 }
 
 impl Grip {
@@ -26,11 +28,15 @@ pub enum Gear {
     Keys,
     Xbox,
     Sony,
+    Touch,
 }
 
 impl Gear {
     pub fn pad(self) -> bool {
-        self != Self::Keys
+        matches!(self, Self::Xbox | Self::Sony)
+    }
+    pub fn touch(self) -> bool {
+        self == Self::Touch
     }
     pub fn of(pad: &Gamepad) -> Self {
         if pad.vendor_id() == Some(0x054c) {
@@ -43,6 +49,9 @@ impl Gear {
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct Hands {
+    /// O que existe além dos controles: teclado ou mouse, e tela de toque.
+    pub typing: bool,
+    pub touching: bool,
     /// A dois, o aparelho de cada herói, na ordem deles. Sozinho, nada.
     pub pair: Option<[Grip; 2]>,
     /// O último aparelho usado, por qualquer um.
@@ -58,6 +67,35 @@ pub struct Hands {
 }
 
 impl Hands {
+    pub fn new(fingers: bool) -> Self {
+        let last = if fingers { Grip::Touch } else { Grip::Keys };
+        Self {
+            typing: !fingers,
+            touching: fingers,
+            last,
+            last_gear: if fingers { Gear::Touch } else { Gear::Keys },
+            ..default()
+        }
+    }
+    /// Tudo com que dá para jogar agora, com os controles no fim.
+    pub fn devices(&self, pads: impl Iterator<Item = Entity>) -> Vec<Grip> {
+        let own = [(self.typing, Grip::Keys), (self.touching, Grip::Touch)];
+        let own = own.into_iter().filter(|g| g.0).map(|g| g.1);
+        own.chain(pads.map(Grip::Pad)).collect()
+    }
+    /// Só há o dedo para jogar? A vila e os setores, ainda antigos, não o aceitam.
+    pub fn bare(&self, pads: impl Iterator<Item = Entity>) -> bool {
+        self.devices(pads) == [Grip::Touch]
+    }
+    /// O aparelho que não é controle, para quem vai jogar com o Rudeus.
+    fn home(&self) -> Grip {
+        let shared = self.pair.is_some_and(|p| p.contains(&Grip::Touch));
+        if shared || self.touching && (self.last == Grip::Touch || !self.typing) {
+            Grip::Touch
+        } else {
+            Grip::Keys
+        }
+    }
     /// Com o que se joga com este herói.
     pub fn grip(&self, who: usize) -> Grip {
         self.pair.map_or(self.last, |p| p[who])
@@ -89,16 +127,17 @@ impl Hands {
         self.fell = false;
         self.name(pads);
     }
-    /// Dupla sem ninguém ter escolhido: teclado com o Rudeus, o primeiro controle com
-    /// a Mine.
-    pub fn guess(pads: &Query<(Entity, &Gamepad)>) -> [Grip; 2] {
+    /// Dupla sem ninguém ter escolhido: teclado ou toque com o Rudeus, o primeiro
+    /// controle com a Mine.
+    pub fn guess(&self, pads: &Query<(Entity, &Gamepad)>) -> [Grip; 2] {
         let first = pads.iter().map(|p| p.0).min();
-        [Grip::Keys, first.map_or(Grip::VACANT, Grip::Pad)]
+        [self.home(), first.map_or(Grip::VACANT, Grip::Pad)]
     }
     fn name(&mut self, pads: &Query<(Entity, &Gamepad)>) {
         // Controle desligado guarda o nome que tinha.
         let gear = |grip: Grip, old: Gear| match grip {
             Grip::Keys => Gear::Keys,
+            Grip::Touch => Gear::Touch,
             Grip::Pad(e) => match pads.get(e) {
                 Ok((_, pad)) => Gear::of(pad),
                 Err(_) if old.pad() => old,
@@ -125,17 +164,21 @@ fn tilted(pad: &Gamepad) -> bool {
 pub fn track(
     keys: Res<ButtonInput<KeyCode>>,
     clicks: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
     pads: Query<(Entity, &Gamepad)>,
     mut hands: ResMut<Hands>,
     mut leaning: Local<Vec<Entity>>,
 ) {
     let mut next = hands.clone();
     let there = |grip: Grip| match grip {
-        Grip::Keys => true,
+        Grip::Keys | Grip::Touch => true,
         Grip::Pad(e) => pads.contains(e),
     };
     let typed =
         keys.get_just_pressed().next().is_some() || clicks.get_just_pressed().next().is_some();
+    let touched = touches.any_just_pressed();
+    next.typing |= typed;
+    next.touching |= touched;
     let first = |on: &dyn Fn(Entity, &Gamepad) -> bool| {
         let used = pads.iter().filter(|p| on(p.0, p.1));
         used.map(|p| p.0).min()
@@ -146,13 +189,17 @@ pub fn track(
     let press = first(&|_, p| tapped(p));
     let lean = first(&|e, p| tilted(p) && !(both && leaning.contains(&e)));
     *leaning = pads.iter().filter(|p| tilted(p.1)).map(|p| p.0).collect();
-    let used = press.or(lean.filter(|_| !both || !typed));
+    let used = press.or(lean.filter(|_| !both || !typed && !touched));
     let gone = |grip: Grip| grip != Grip::VACANT && !there(grip);
     next.fell = next.pair.is_none() && gone(next.last);
     if let Some(e) = used {
         next.last = Grip::Pad(e);
-    } else if typed || !there(next.last) {
+    } else if touched {
+        next.last = Grip::Touch;
+    } else if typed {
         next.last = Grip::Keys;
+    } else if !there(next.last) {
+        next.last = next.home();
     }
     if let Some(pair) = &mut next.pair {
         // Outro controle, de ninguém, ocupa o lugar do que caiu ao apertar um botão.
@@ -181,7 +228,7 @@ pub fn track(
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Hands>()
+    app.insert_resource(Hands::new(crate::game::settings::handheld()))
         .add_systems(PreUpdate, track.after(InputSystems));
 }
 
@@ -192,9 +239,10 @@ mod tests {
 
     fn world() -> World {
         let mut w = World::new();
-        w.init_resource::<Hands>();
+        w.insert_resource(Hands::new(false));
         w.init_resource::<ButtonInput<KeyCode>>();
         w.init_resource::<ButtonInput<MouseButton>>();
+        w.init_resource::<Touches>();
         w
     }
     fn press(w: &mut World, e: Entity) {
@@ -277,6 +325,30 @@ mod tests {
         w.run_system_once(track).unwrap();
         assert_eq!(w.resource::<Hands>().grip(MINE), Grip::Pad(b));
         assert_eq!(w.resource::<Hands>().lost, None);
+    }
+
+    #[test]
+    fn only_a_finger_does_not_reach_the_village() {
+        let pad = [Entity::PLACEHOLDER];
+        assert!(Hands::new(true).bare([].into_iter()));
+        assert!(!Hands::new(true).bare(pad.into_iter()));
+        assert!(!Hands::new(false).bare([].into_iter()));
+    }
+
+    #[test]
+    fn when_the_pad_falls_the_menus_go_back_to_the_finger() {
+        let mut w = world();
+        let track = w.register_system(track);
+        let pad = w.spawn(Gamepad::default()).id();
+        w.resource_mut::<Hands>().pair = Some([Grip::Touch, Grip::Pad(pad)]);
+        press(&mut w, pad);
+        w.run_system(track).unwrap();
+        assert_eq!(w.resource::<Hands>().menu(), Gear::Xbox);
+        w.entity_mut(pad).despawn();
+        w.run_system(track).unwrap();
+        let h = w.resource::<Hands>();
+        assert!(h.fell && h.lost == Some(MINE));
+        assert_eq!(h.menu(), Gear::Touch);
     }
 
     #[test]

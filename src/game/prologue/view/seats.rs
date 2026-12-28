@@ -4,7 +4,7 @@ use super::{
     Opening,
     hands::{Gear, Grip, Hands},
     menus::{Act, Launch, tip, tips},
-    widgets::{Brush, Key, Knob, knob, sheet},
+    widgets::{Brush, Key, Knob, knob, sheet, word},
 };
 use crate::game::{
     GameState,
@@ -12,13 +12,16 @@ use crate::game::{
     rules::{MINE, RUDEUS},
     sound::Speaker,
     ui::{
-        CREAM, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, PINK, RED, Repeat, SELECTED, Ui, cross,
-        rect,
+        CREAM, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, PINK, RED, Repeat, SELECTED, Tap, Ui,
+        cross, rect,
     },
     visuals::art::color,
 };
 use bevy::{
-    picking::events::{PointerClick, PointerOut, PointerOver},
+    picking::{
+        events::{PointerClick, PointerOut, PointerOver},
+        pointer::PointerId,
+    },
     platform::collections::HashMap,
     prelude::*,
 };
@@ -68,8 +71,8 @@ pub struct Table {
     /// A última dupla, com que a tela já abre.
     pub past: Option<[Grip; 2]>,
     open: Option<Board>,
-    /// O mouse escolheu este herói, ou está em cima dele.
-    click: Option<usize>,
+    /// O mouse ou o dedo escolheu este herói, ou está em cima dele.
+    click: Option<(usize, Grip)>,
     over: Option<usize>,
 }
 
@@ -180,6 +183,7 @@ impl Board {
     fn name(&self, grip: Grip) -> String {
         match grip {
             Grip::Keys => "Teclado e mouse".into(),
+            Grip::Touch => "Toque na tela".into(),
             Grip::Pad(e) => {
                 let i = self.known.iter().position(|k| *k == e).unwrap_or(0);
                 format!("Controle {}", i + 1)
@@ -248,6 +252,7 @@ pub fn work(
     pads: Query<(Entity, &Gamepad)>,
     time: Res<Time>,
     mut focus: ResMut<Focus>,
+    mut taps: ResMut<Tap>,
     mut table: ResMut<Table>,
     mut hands: ResMut<Hands>,
     mut launch: ResMut<Launch>,
@@ -259,7 +264,7 @@ pub fn work(
     there.sort();
     if let Some(then) = table.ask.take() {
         let past = hands.pair.or(table.past);
-        let all = devices(&there);
+        let all = hands.devices(there.iter().copied());
         let mut board = build(&mut ui, then, Seats::new(past, &all), there);
         for (e, pad) in &pads {
             // Quem já segurava o direcional não escolhe sem querer.
@@ -270,6 +275,7 @@ pub fn work(
         deal(&mut ui, &mut board, &all, &pads);
         table.open = Some(board);
         (table.click, table.over) = (None, None);
+        *taps = Tap::default();
         focus.open(DEPTH, 1, 0);
         // Cada aparelho move a própria carta: os comandos comuns de menu não servem.
         focus.raw = true;
@@ -285,7 +291,7 @@ pub fn work(
         }
     }
     let on = board.known.iter().copied().filter(|e| pads.contains(*e));
-    let all = devices(&on.collect::<Vec<_>>());
+    let all = hands.devices(on);
     if board.cards.iter().map(|c| c.grip).ne(all.iter().copied()) {
         board.seats.keep(&all);
         deal(&mut ui, board, &all, &pads);
@@ -294,17 +300,29 @@ pub fn work(
     // ---------- o que cada um pediu ----------
     let clicked = table.click.take();
     let pushed = std::mem::take(&mut focus.bypass_change_detection().click);
+    let taps = std::mem::take(&mut *taps);
+    // O botão aceso e o de voltar são de quem mexeu por último: mouse ou dedo.
+    let pointer = match hands.last {
+        Grip::Touch => Grip::Touch,
+        _ if !hands.typing => Grip::Touch,
+        _ => Grip::Keys,
+    };
     for grip in all {
         let wish = match grip {
             Grip::Keys => typed(&keys),
+            Grip::Touch => Wish::default(),
             Grip::Pad(e) => match pads.get(e) {
                 Ok((_, pad)) => padded(pad, board.sticks.entry(e).or_default()),
                 Err(_) => continue,
             },
         };
-        let mouse = grip == Grip::Keys;
+        let wish = Wish {
+            back: wish.back || grip == pointer && taps.back,
+            ..wish
+        };
+        let mouse = grip == pointer;
         let want = match wish.side {
-            0 => clicked.filter(|_| mouse),
+            0 => clicked.filter(|c| c.1 == grip).map(|c| c.0),
             side => Some(if side < 0 { RUDEUS } else { MINE }),
         };
         if let Some(who) = want {
@@ -317,6 +335,7 @@ pub fn work(
                 Sit::Taken(by) => {
                     let name = match by {
                         Grip::Keys => "teclado".into(),
+                        Grip::Touch => "toque".into(),
                         by => board.name(by),
                     };
                     let why = format!("{} já é do {name}.", ["O Rudeus", "A Mine"][who]);
@@ -367,10 +386,13 @@ pub fn work(
     draw(&mut ui, &mut brush, board, table.over, dt);
 }
 
-/// O teclado e os controles ligados, na ordem das cartas.
-fn devices(pads: &[Entity]) -> Vec<Grip> {
-    let pads = pads.iter().copied().map(Grip::Pad);
-    std::iter::once(Grip::Keys).chain(pads).collect()
+/// De que aparelho veio um clique.
+fn source(id: PointerId) -> Grip {
+    if id.is_touch() {
+        Grip::Touch
+    } else {
+        Grip::Keys
+    }
 }
 
 fn typed(keys: &ButtonInput<KeyCode>) -> Wish {
@@ -409,11 +431,11 @@ fn build(ui: &mut Ui, then: Then, seats: Seats, known: Vec<Entity>) -> Board {
     ui.center(root, 68., "Quem é quem", 44., CREAM);
     let line = ui.center(root, 132., "", 19., MINT);
     let heroes = [RUDEUS, MINE].map(|i| hero(ui, root, i));
-    let go = ui.item(root, rect(480., 612., 320., 52.), DEPTH, 0);
+    let go = ui.item(root, rect(480., 594., 320., 52.), DEPTH, 0);
     ui.center(go, 13., then.word(), 19., CREAM);
     let node = Node {
         justify_content: JustifyContent::Center,
-        ..rect(0., 680., 1280., 26.)
+        ..rect(0., 674., 1280., 26.)
     };
     let list = [(Act::Back, "Largar o herói ou voltar")];
     tips(ui, root, node, &list);
@@ -440,7 +462,9 @@ fn hero(ui: &mut Ui, root: Entity, who: usize) -> [Entity; 2] {
     let plate = ui.plate(root, node, NAVY, LINE);
     ui.cmd
         .entity(plate)
-        .observe(move |_: On<PointerClick>, mut t: ResMut<Table>| t.click = Some(who))
+        .observe(move |e: On<PointerClick>, mut t: ResMut<Table>| {
+            t.click = Some((who, source(e.pointer.id)));
+        })
         .observe(move |_: On<PointerOver>, mut t: ResMut<Table>| t.over = Some(who))
         .observe(move |_: On<PointerOut>, mut t: ResMut<Table>| {
             if t.over == Some(who) {
@@ -481,6 +505,7 @@ fn deal(ui: &mut Ui, board: &mut Board, all: &[Grip], pads: &Query<(Entity, &Gam
         let home = home(i, all.len());
         let gear = match grip {
             Grip::Keys => Gear::Keys,
+            Grip::Touch => Gear::Touch,
             Grip::Pad(e) => pads.get(e).map_or(Gear::Xbox, |p| Gear::of(p.1)),
         };
         // A moldura muda de altura quando muda a conta. A carta, não: ela vai andando.
@@ -515,10 +540,11 @@ fn deal(ui: &mut Ui, board: &mut Board, all: &[Grip], pads: &Query<(Entity, &Gam
                 // A carta tapa o lugar do herói: clicar nela é clicar nele.
                 ui.cmd
                     .entity(root)
-                    .observe(move |_: On<PointerClick>, mut t: ResMut<Table>| {
-                        t.click = t.open.as_ref().and_then(|b| b.seats.at(grip));
+                    .observe(move |e: On<PointerClick>, mut t: ResMut<Table>| {
+                        let who = t.open.as_ref().and_then(|b| b.seats.at(grip));
+                        t.click = who.map(|w| (w, source(e.pointer.id)));
                     });
-                gadget(ui, root, grip != Grip::Keys, CREAM);
+                gadget(ui, root, gear, CREAM);
                 ui.label(root, 72., 12., board.name(grip), 18., CREAM);
                 let tips = ui
                     .cmd
@@ -570,7 +596,7 @@ fn draw(ui: &mut Ui, brush: &mut Brush, board: &mut Board, over: Option<usize>, 
         let fill = if over == Some(i) { SELECTED } else { NAVY };
         brush.fill(plate, color(fill).with_alpha(0.96));
     }
-    let word = board.then.word();
+    let go = board.then.word();
     let count = board.cards.len();
     for (i, c) in board.cards.iter_mut().enumerate() {
         let seat = board.seats.at(c.grip);
@@ -593,6 +619,16 @@ fn draw(ui: &mut Ui, brush: &mut Brush, board: &mut Board, over: Option<usize>, 
         }
         c.shown = Some((seat, ready));
         ui.cmd.entity(c.tips).despawn_related::<Children>();
+        if c.gear.touch() {
+            let text = match seat {
+                None => "Toque no herói que você quer".into(),
+                Some(_) if ready => format!("Toque em {go} para jogar"),
+                Some(_) => "Falta o outro escolher".into(),
+            };
+            let e = word(ui, c.tips, &text, 15., MUTED, false);
+            ui.cmd.entity(e).insert(Pickable::IGNORE);
+            continue;
+        }
         if seat.is_none() {
             let [a, b] = sides(c.gear);
             tip(ui, c.tips, vec![a], NAMES[RUDEUS]);
@@ -600,7 +636,7 @@ fn draw(ui: &mut Ui, brush: &mut Brush, board: &mut Board, over: Option<usize>, 
             continue;
         }
         if ready {
-            tip(ui, c.tips, Act::Ok.keys(c.gear), word);
+            tip(ui, c.tips, Act::Ok.keys(c.gear), go);
         }
         tip(ui, c.tips, Act::Back.keys(c.gear), "Largar");
     }
@@ -617,8 +653,10 @@ fn sides(gear: Gear) -> [Key; 2] {
     }
 }
 
-/// Um tecladinho ou um controle, desenhado com caixas, no canto esquerdo da carta.
-pub fn gadget(ui: &mut Ui, parent: Entity, pad: bool, ink: u32) -> Entity {
+/// Um tecladinho, um controle ou um celular, desenhado com caixas, no canto esquerdo da
+/// carta.
+pub fn gadget(ui: &mut Ui, parent: Entity, gear: Gear, ink: u32) -> Entity {
+    let pad = gear.pad();
     let hold = ui
         .cmd
         .spawn((ChildOf(parent), rect(16., 18., 44., 44.), Pickable::IGNORE))
@@ -632,7 +670,11 @@ pub fn gadget(ui: &mut Ui, parent: Entity, pad: bool, ink: u32) -> Entity {
         border_radius: BorderRadius::all(px(1.5)),
         ..rect(x, y, w, h)
     };
-    let (body, bits) = if pad {
+    let (body, bits) = if gear.touch() {
+        let mut node = dot(14., 5.5, 11., 11.);
+        node.border_radius = BorderRadius::MAX;
+        (shell(0., 9., 44., 27., 5.), vec![node])
+    } else if pad {
         let bits = vec![
             dot(7., 9.5, 10., 3.),
             dot(10.5, 6., 3., 10.),

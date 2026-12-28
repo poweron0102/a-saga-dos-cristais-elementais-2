@@ -22,6 +22,8 @@ mod sound;
 mod tutorial;
 pub mod ui;
 pub mod visuals;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 use bevy::prelude::*;
 

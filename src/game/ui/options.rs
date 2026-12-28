@@ -1,7 +1,10 @@
 //! Opções: gráficos, som e conforto. Tudo vale na hora, sem reiniciar.
 use super::*;
 use crate::game::{
-    prologue::view::menus::{Act, tips},
+    prologue::view::{
+        hands::Hands,
+        menus::{Act, tips},
+    },
     settings::{Preset, Settings},
 };
 
@@ -173,6 +176,7 @@ fn open(
     mut ui: Ui,
     open: Res<Open>,
     settings: Res<Settings>,
+    (hands, zoom): (Res<Hands>, Res<UiScale>),
     mut focus: ResMut<Focus>,
     old: Query<Entity, With<Screen>>,
 ) {
@@ -183,6 +187,9 @@ fn open(
     let root = ui.frame(Screen, 20);
     ui.veil(root, 1.);
     ui.label(root, 70., 34., "Opções", 40., CREAM);
+    if hands.menu().touch() || zoom.0 < super::Screen::SMALL {
+        return large(&mut ui, root, &settings, hands.menu().touch());
+    }
     for (i, (name, _)) in ROWS.into_iter().enumerate() {
         let gap = if i == ROWS.len() - 1 { 10. } else { 0. };
         let y = 96. + i as f32 * 34. + gap;
@@ -193,12 +200,7 @@ fn open(
         if i < ROWS.len() - 1 {
             for (x, sign, up) in [(312., "‹", false), (598., "›", true)] {
                 let b = ui.label(row, x, -1., sign, 24., GOLD);
-                ui.cmd.entity(b).observe(
-                    move |mut e: On<PointerClick>, mut s: ResMut<Settings>| {
-                        e.propagate(false);
-                        adjust(&mut s, i, up);
-                    },
-                );
+                turns(&mut ui, b, i, up);
             }
         }
     }
@@ -208,6 +210,55 @@ fn open(
     ui.cmd.entity(about).insert(About);
     let list = [(Act::Turn, "Mudar"), (Act::Back, "Voltar")];
     tips(&mut ui, root, rect(750., 638., 460., 26.), &list);
+}
+
+/// As mesmas linhas em duas colunas, da altura do dedo.
+fn large(ui: &mut Ui, root: Entity, settings: &Settings, touch: bool) {
+    let last = ROWS.len() - 1;
+    for (i, (name, _)) in ROWS.into_iter().enumerate() {
+        if i == last {
+            let row = ui.item(root, rect(70., 642., 150., 54.), DEPTH, i);
+            ui.label(row, 40., 13., name, 20., CREAM);
+            break;
+        }
+        let (x, y) = (70. + (i / 8) as f32 * 580., 96. + (i % 8) as f32 * 67.);
+        let row = ui.item(root, rect(x, y, 560., 58.), DEPTH, i);
+        ui.label(row, 20., 16., name, 19., CREAM);
+        // O valor fica no meio das duas setas.
+        let hold = ui.cmd.spawn((ChildOf(row), rect(306., 0., 192., 56.))).id();
+        ui.cmd.entity(hold).insert(Pickable::IGNORE);
+        let e = ui.center(hold, 17., value(settings, i), 18., MINT);
+        ui.cmd.entity(e).insert(Value(i));
+        for (x, sign, up) in [(246., "‹", false), (498., "›", true)] {
+            let node = Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..rect(x, 0., 60., 56.)
+            };
+            let b = ui.cmd.spawn((ChildOf(row), node)).id();
+            let text = ui.label(b, 0., 0., sign, 32., GOLD);
+            ui.cmd
+                .entity(text)
+                .insert((Node::default(), Pickable::IGNORE));
+            turns(ui, b, i, up);
+        }
+    }
+    let about = ui.block(root, (250., 646., 640.), ROWS[0].1, 18., MUTED);
+    ui.cmd.entity(about).insert(About);
+    if !touch {
+        let list = [(Act::Turn, "Mudar"), (Act::Back, "Voltar")];
+        tips(ui, root, rect(920., 656., 300., 26.), &list);
+    }
+}
+
+/// Tocar na seta muda a linha sem contar como toque nela.
+fn turns(ui: &mut Ui, e: Entity, row: usize, up: bool) {
+    ui.cmd
+        .entity(e)
+        .observe(move |mut e: On<PointerClick>, mut s: ResMut<Settings>| {
+            e.propagate(false);
+            adjust(&mut s, row, up);
+        });
 }
 
 #[allow(clippy::too_many_arguments)]

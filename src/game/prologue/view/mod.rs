@@ -16,6 +16,7 @@ pub mod menus;
 mod pics;
 mod rings;
 pub mod seats;
+pub mod touch;
 mod widgets;
 
 use super::{
@@ -108,6 +109,7 @@ impl Plugin for PrologueView {
                     .run_if(resource_exists::<Stage>),
             );
         hands::plugin(app);
+        touch::plugin(app);
         desk::plugin(app);
         menus::plugin(app);
         actors::plugin(app);
@@ -170,6 +172,8 @@ pub struct Stage {
     pub halted: bool,
     /// Quem está segurando o botão que mostra comandos e números.
     pub see: [bool; 2],
+    /// A magia que alguém está mirando com o dedo.
+    pub lead: Option<input::Lead>,
     /// Giro da câmera, que decide para onde é "cima" no direcional.
     pub turn: f32,
     /// Quanto a câmera já virou para trás, de 0 a 1, e o ponto que ela olha.
@@ -274,6 +278,8 @@ impl Stage {
                 (g.scene, g.world.immortal) = (false, true);
                 g.who = usize::from(*who == "mine");
             }
+            // fim: a tela do fim do prólogo.
+            ["fim"] => self.game().ended = true,
             // projetos: mais duas máquinas na mochila, e a segunda tem os dois bancos.
             ["projetos"] => {
                 use crate::game::rules::parts::{cart, duo_cart};
@@ -503,7 +509,7 @@ fn begin(
     // Sem a tela de quem é quem, a dois o teclado é do Rudeus.
     let pair = opening
         .coop
-        .then(|| hands.pair.unwrap_or_else(|| Hands::guess(&pads)));
+        .then(|| hands.pair.unwrap_or_else(|| hands.guess(&pads)));
     hands.seat(pair, &pads);
     // As regras daqui têm o próprio chão. Os colisores do jogo antigo descansam.
     physics.pause();
@@ -546,6 +552,7 @@ fn begin(
         terra: None,
         halted: false,
         see: [false; 2],
+        lead: None,
         turn: crate::game::camera::ANGLE,
         swing: 0.,
         eye: Vec3::ZERO,
