@@ -84,6 +84,8 @@
         "opcoes.volume.sobre": "Effects and music.",
         "opcoes.musica": "Music",
         "opcoes.musica.sobre": "Only the soundtrack.",
+        "opcoes.vozes": "Voices",
+        "opcoes.vozes.sobre": "Character and narrator lines.",
         "opcoes.voltar": "Back",
         "opcoes.voltar.sobre": "Your options are already saved.",
         "valor.ligado": "On",

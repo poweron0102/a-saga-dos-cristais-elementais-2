@@ -93,6 +93,8 @@
         "opcoes.volume.sobre": "Efeitos e música.",
         "opcoes.musica": "Música",
         "opcoes.musica.sobre": "Só a trilha.",
+        "opcoes.vozes": "Vozes",
+        "opcoes.vozes.sobre": "As falas dos personagens e do narrador.",
         "opcoes.voltar": "Voltar",
         "opcoes.voltar.sobre": "As opções já estão salvas.",
         // Os valores.

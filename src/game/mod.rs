@@ -23,6 +23,7 @@ mod sound;
 mod tutorial;
 pub mod ui;
 pub mod visuals;
+mod voice;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -92,6 +93,7 @@ impl Plugin for GamePlugin {
             visuals::VisualPlugin,
             prologue::view::PrologueView,
             sound::SoundPlugin,
+            voice::plugin,
             ui::InterfacePlugin,
         ));
     }

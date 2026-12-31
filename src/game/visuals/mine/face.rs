@@ -1,5 +1,6 @@
 //! O rosto da Mine: humores prontos, piscar, olhar e boca que acompanha o texto.
 //! Tudo aqui é conta sobre números, sem depender do modelo.
+use crate::game::voice::Take;
 use bevy::prelude::*;
 
 /// Nome do humor e quanto de cada forma do rosto ele usa.
@@ -372,6 +373,34 @@ impl Face {
         self.clock = 0.;
     }
 
+    /// Com voz gravada, cada letra cai na hora em que ela soa.
+    pub fn speak_with(&mut self, text: &str, take: &Take) {
+        self.speak(text);
+        let spans = take.spans(text);
+        for b in &mut self.beats {
+            let word = spans.iter().find(|s| b.letter < s.1).or(spans.last());
+            if let Some(&(from, to, a, z)) = word {
+                let k = b.letter.saturating_sub(from) as f32 / (to - from) as f32;
+                b.at = a + (z - a) * k.min(1.);
+            }
+        }
+        // Na pausa entre duas palavras a boca fecha.
+        for w in spans.windows(2).filter(|w| w[1].2 - w[0].3 > 0.12) {
+            self.beats.push(Beat {
+                at: w[0].3,
+                mouth: Mouth::Shut,
+                open: 0.,
+                letter: w[0].1,
+            });
+        }
+        self.beats.sort_by(|a, b| a.at.total_cmp(&b.at));
+    }
+
+    /// Acerta a boca pelo tempo da voz.
+    pub fn follow(&mut self, heard: f32) {
+        self.clock = heard;
+    }
+
     pub fn hush(&mut self) {
         self.beats.clear();
     }
@@ -588,6 +617,22 @@ mod tests {
         use Mouth::*;
         assert_eq!(shapes("que"), [E, Shut]);
         assert_eq!(shapes("quase"), [U, A, E, Shut]);
+    }
+
+    #[test]
+    fn com_voz_a_boca_segue_as_palavras() {
+        let take: Take = ron::from_str("(300, [(20, 60), (150, 280)])").unwrap();
+        let mut f = face("neutra");
+        f.speak_with("Oi, Mine", &take);
+        assert!(f.beats.windows(2).all(|w| w[0].at <= w[1].at));
+        let mut at = |t: f32| {
+            f.follow(t);
+            f.mouth().map(|m| m.0)
+        };
+        assert_eq!(at(0.2), Some(Mouth::O));
+        assert_eq!(at(1.), Some(Mouth::Shut), "na pausa");
+        assert_eq!(at(1.9), Some(Mouth::I));
+        assert_eq!(at(3.2), None);
     }
 
     #[test]

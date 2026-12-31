@@ -70,6 +70,7 @@ pub struct Settings {
     pub flashes: bool,
     pub volume: u32,
     pub music: u32,
+    pub voices: u32,
 }
 
 impl Default for Settings {
@@ -95,6 +96,7 @@ impl Default for Settings {
             flashes: true,
             volume: 80,
             music: 60,
+            voices: 100,
         };
         s.apply(Preset::Medio);
         s
@@ -183,6 +185,7 @@ impl Settings {
         self.lights = self.lights.min(12);
         self.volume = self.volume.min(100);
         self.music = self.music.min(100);
+        self.voices = self.voices.min(100);
         self
     }
 

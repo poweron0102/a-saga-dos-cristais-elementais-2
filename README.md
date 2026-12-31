@@ -174,6 +174,7 @@ Até o fim do prólogo, nenhum texto fica no código. Cada língua é uma tabela
 - **Texto novo.** Ponha a chave em todas as tabelas e peça com `t!("menu.sair")`. Se a frase tem um lugar a preencher, `t!("quem.controle", n = 2)` preenche o `{n}`.
 - **Conversa nova.** Ponha as falas na tabela e chame pelo nome no [roteiro](src/game/prologue/script.rs): `cx.say("chegada")`. Cada fala diz quem fala, o rosto e o gesto: `R grito/apontar: ...`.
 - **Língua nova.** Copie `pt.ron` com outro nome, traduza, e acrescente a linha dela em `FILES`, no começo de [src/game/lang.rs](src/game/lang.rs). Ela já aparece nas Opções. As fontes cobrem o alfabeto latino; outra escrita pede outra fonte.
+- **Vozes.** As gravações ficam em `assets/vozes/<língua>/`, feitas na ElevenLabs por [tools/dublagem.py](tools/dublagem.py) a partir da mesma tabela: o rosto da fala vira o tom da voz. Mudou um texto, rode `uv run --with numpy tools/dublagem.py --lingua pt`, que só refaz o que mudou; `--ver` mostra o custo antes e `--refazer chegada-0` pede outra tentativa. Fala sem gravação sai só no texto. `cargo test --features dev,lab voice` acha gravação de texto antigo.
 - **Conferir.** `cargo test --features dev,lab lang` lista o que falta traduzir, o que sobra, chave repetida e fala com rosto ou gesto que não existe. Enquanto uma tabela está incompleta, o que falta sai em português.
 - **Ver na tela.** No laboratório, `idioma en` troca a língua na hora.
 

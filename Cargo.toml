@@ -11,9 +11,17 @@ leafwing-input-manager = { version = "0.22", default-features = false, features 
 serde = { version = "1", features = ["derive"] }
 ron = "0.12"
 
+[lib]
+name = "a_saga_dos_cristais_elementais_2"
+crate-type = ["cdylib", "rlib"]
+
 # A mesma versão que o Bevy já usa na web.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
+
+# Entrada nativa do Android (NativeActivity) sem precisar de código Java.
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { version = "0.20", features = ["android-native-activity"] }
 
 [features]
 # Roteiros de captura e benchmark sem janela (src/game/lab.rs)

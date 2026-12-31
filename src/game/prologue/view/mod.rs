@@ -37,6 +37,7 @@ use crate::game::{
         dungeon, liquids, mine, outline, scenery,
         surfaces::{Gloss, Mood},
     },
+    voice::Booth,
 };
 use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::{
@@ -99,6 +100,7 @@ impl Plugin for PrologueView {
                         dungeon::flicker,
                         liquids::animate,
                         music,
+                        speak,
                     ),
                 )
                     .chain()
@@ -614,6 +616,27 @@ fn begin(
     });
 }
 
+/// A voz da fala no ar. Com o jogo parado ela espera.
+fn speak(time: Res<Time<Real>>, stage: Res<Stage>, mut booth: Booth) {
+    let mut g = stage.game();
+    g.voiced = booth.on();
+    let line = g
+        .recording()
+        .and(g.line.as_ref())
+        .map(|l| (l.serial, l.name()));
+    let Some((id, name)) = line else {
+        booth.hush();
+        return;
+    };
+    booth.say(id, &name);
+    booth.hold(stage.halted);
+    let next = g.upcoming();
+    booth.prepare(next.iter().map(String::as_str));
+    if !stage.halted && booth.started() {
+        g.hear(time.delta_secs());
+    }
+}
+
 fn music(stage: Res<Stage>, mut score: ResMut<Score>) {
     score.set_if_neq(Score(Some(stage.game().music)));
 }
@@ -621,6 +644,7 @@ fn music(stage: Res<Stage>, mut score: ResMut<Score>) {
 /// Devolve a tela como o resto do jogo espera.
 fn end(
     mut commands: Commands,
+    mut booth: Booth,
     stage: Option<Res<Stage>>,
     mut art: ResMut<Art>,
     mut materials: ResMut<Assets<Gloss>>,
@@ -631,6 +655,7 @@ fn end(
     mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
     mut hands: ResMut<Hands>,
 ) {
+    booth.hush();
     // Fora daqui ninguém tem aparelho marcado.
     hands.pair = None;
     physics.unpause();

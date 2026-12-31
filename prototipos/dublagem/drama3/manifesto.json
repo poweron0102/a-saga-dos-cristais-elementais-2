@@ -1,0 +1,1634 @@
+[
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "01_chegada",
+  "text": "Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha. Só pra deixar claro: eu vou na frente.",
+  "cue": "jovem brasileiro, voz clara e enérgica, herói de anime dublado",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.095,
+  "hz": 141,
+  "seconds": 9.01,
+  "heard": "Dois dias de subida e nenhum arranhão. Eu esperava mais dessa montanha. Só pra deixar claro, eu vou na frente.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/01_shonen_energetico/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "01_chegada",
+  "text": "Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha. Só pra deixar claro: eu vou na frente.",
+  "cue": "jovem brasileiro, voz quente e descontraída, charmoso e convencido",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.048,
+  "hz": 136,
+  "seconds": 8.29,
+  "heard": "Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha. Só para deixar claro, eu vou na frente.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/02_carismatico_malandro/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "01_chegada",
+  "text": "Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha. Só pra deixar claro: eu vou na frente.",
+  "cue": "homem brasileiro jovem, voz encorpada e firme, herói confiante",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 213,
+  "seconds": 9.52,
+  "heard": "Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha. Só pra deixar claro, eu vou na frente.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/03_heroico_encorpado/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "01_chegada",
+  "text": "Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha. Só pra deixar claro: eu vou na frente.",
+  "cue": "jovem brasileiro, voz leve e um pouco rouca, inventor empolgado e impulsivo",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.048,
+  "hz": 176,
+  "seconds": 8.89,
+  "heard": "Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha. Só para deixar claro, eu vou na frente.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/04_impulsivo_oficina/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "01_chegada",
+  "text": "Eu esperava menos conversa. Ótimo, vai na frente mesmo... assim você acha as armadilhas primeiro, artífice.",
+  "cue": "jovem brasileira, voz clara e elegante, irônica e controlada",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 239,
+  "seconds": 7.69,
+  "heard": "Eu esperava menos conversa. Ótimo, vai na frente mesmo. Assim você acha as armadilhas primeiro, artífice.",
+  "path": "prototipos/dublagem/drama3/pt/mine/01_ironica_elegante/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "01_chegada",
+  "text": "Eu esperava menos conversa. Ótimo, vai na frente mesmo... assim você acha as armadilhas primeiro, artífice.",
+  "cue": "jovem brasileira, voz viva e afiada, heroína tsundere de anime dublado",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 243,
+  "seconds": 7.57,
+  "heard": "Eu esperava menos conversa. Ótimo. Vai na frente mesmo. Assim você acha as armadilhas primeiro, artífice.",
+  "path": "prototipos/dublagem/drama3/pt/mine/02_tsundere_anime/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "01_chegada",
+  "text": "Eu esperava menos conversa. Ótimo, vai na frente mesmo... assim você acha as armadilhas primeiro, artífice.",
+  "cue": "mulher brasileira jovem, voz grave e calma, humor seco",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 234,
+  "seconds": 8.33,
+  "heard": "Eu esperava menos conversa. Ótimo. Vai na frente mesmo. Assim você acha as armadilhas primeiro, artífice.",
+  "path": "prototipos/dublagem/drama3/pt/mine/03_firme_madura/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "01_chegada",
+  "text": "Eu esperava menos conversa. Ótimo, vai na frente mesmo... assim você acha as armadilhas primeiro, artífice.",
+  "cue": "jovem brasileira, voz suave e delicada, orgulhosa e teimosa",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 254,
+  "seconds": 6.9,
+  "heard": "Eu esperava menos conversa. Ótimo, vai na frente mesmo. Assim você acha as armadilhas primeiro, artífice.",
+  "path": "prototipos/dublagem/drama3/pt/mine/04_suave_orgulhosa/01_chegada.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "01_cidade",
+  "text": "A Cidadela-Forja vive de quatro Veios: Fogo, Água, Terra e Ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "cue": "homem brasileiro, voz grave e profunda, narrador épico de cinema",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 151,
+  "seconds": 14.46,
+  "heard": "A Cidadela Forja vive de quatro veios, fogo, água, terra e ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/01_epico_grave/01_cidade.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "01_cidade",
+  "text": "A Cidadela-Forja vive de quatro Veios: Fogo, Água, Terra e Ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "cue": "senhor brasileiro, voz quente e rouca, contador de histórias à beira do fogo",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 135,
+  "seconds": 13.82,
+  "heard": "A Cidadela Forja vive de quatro veios, fogo, água, terra e ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/02_contador_caloroso/01_cidade.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "01_cidade",
+  "text": "A Cidadela-Forja vive de quatro Veios: Fogo, Água, Terra e Ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "cue": "homem brasileiro adulto, voz serena e firme, narrador de documentário",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 130,
+  "seconds": 12.83,
+  "heard": "A Cidadela Forja vive de quatro veios, fogo, água, terra e ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/03_sereno_firme/01_cidade.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "01_cidade",
+  "text": "A Cidadela-Forja vive de quatro Veios: Fogo, Água, Terra e Ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "cue": "mulher brasileira madura, voz aveludada e misteriosa, narradora de conto de fadas",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 190,
+  "seconds": 14.14,
+  "heard": "A Cidadela Forja vive de quatro veios, fogo, água, terra e ar. Eles acendem as ruas, movem as máquinas e alimentam a magia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/04_narradora_misteriosa/01_cidade.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "01_chegada",
+  "text": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear: I'm going first.",
+  "cue": "energetic young American man, bright tenor voice, anime hero",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 141,
+  "seconds": 8.25,
+  "heard": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear, I'm going first.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/01_shonen_energetico/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "01_chegada",
+  "text": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear: I'm going first.",
+  "cue": "relaxed young American man, warm baritone voice, charming and cocky",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 147,
+  "seconds": 8.07,
+  "heard": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear, I'm going first.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/02_carismatico_malandro/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "01_chegada",
+  "text": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear: I'm going first.",
+  "cue": "young man, rich medium-low voice, steady confident hero",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 91,
+  "seconds": 11.06,
+  "heard": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear, I'm going first.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/03_heroico_encorpado/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "01_chegada",
+  "text": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear: I'm going first.",
+  "cue": "young American man, light slightly raspy voice, excitable inventor",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 132,
+  "seconds": 8.57,
+  "heard": "two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear, I'm going first.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/04_impulsivo_oficina/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "01_chegada",
+  "text": "I expected less talking. Great, go ahead... that way you'll find the traps first, artificer.",
+  "cue": "young woman, clear elegant voice, dry irony, poised",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 206,
+  "seconds": 8.25,
+  "heard": "I expected less talking. Great, go ahead. That way you'll find the traps first, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/01_ironica_elegante/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "01_chegada",
+  "text": "I expected less talking. Great, go ahead... that way you'll find the traps first, artificer.",
+  "cue": "young American woman, bright sharp voice, tsundere anime heroine",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 252,
+  "seconds": 7.11,
+  "heard": "I expected less talking. Great, go ahead. That way you'll find the traps first, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/02_tsundere_anime/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "01_chegada",
+  "text": "I expected less talking. Great, go ahead... that way you'll find the traps first, artificer.",
+  "cue": "young woman, low calm alto voice, deadpan wit",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 205,
+  "seconds": 7.57,
+  "heard": "I expected less talking. Great, go ahead. That way you'll find the traps first, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/03_firme_madura/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "01_chegada",
+  "text": "I expected less talking. Great, go ahead... that way you'll find the traps first, artificer.",
+  "cue": "young woman, soft delicate voice, proud and stubborn",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 226,
+  "seconds": 7.44,
+  "heard": "I expected less talking. Great. Go ahead. That way you'll find the traps first, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/04_suave_orgulhosa/01_chegada.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "01_cidade",
+  "text": "The Forge Citadel lives off four Veins: Fire, Water, Earth and Air. They light the streets, drive the machines and feed the magic.",
+  "cue": "man, deep resonant voice, epic movie narrator",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 96,
+  "seconds": 12.05,
+  "heard": "The Forge Citadel lives off four veins, fire, water, earth, and air. They light the streets, drive the machines, and feed the magic.",
+  "path": "prototipos/dublagem/drama3/en/narrador/01_epico_grave/01_cidade.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "01_cidade",
+  "text": "The Forge Citadel lives off four Veins: Fire, Water, Earth and Air. They light the streets, drive the machines and feed the magic.",
+  "cue": "older man, warm husky voice, fireside storyteller",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 101,
+  "seconds": 13.32,
+  "heard": "The Forge Citadel lives off four veins, fire, water, earth, and air. They light the streets, drive the machines, and feed the magic.",
+  "path": "prototipos/dublagem/drama3/en/narrador/02_contador_caloroso/01_cidade.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "01_cidade",
+  "text": "The Forge Citadel lives off four Veins: Fire, Water, Earth and Air. They light the streets, drive the machines and feed the magic.",
+  "cue": "adult man, calm steady voice, documentary narrator",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 83,
+  "seconds": 11.84,
+  "heard": "The Forge Citadel lives off four veins, fire, water, earth, and air. They light the streets, drive the machines, and feed the magic.",
+  "path": "prototipos/dublagem/drama3/en/narrador/03_sereno_firme/01_cidade.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "01_cidade",
+  "text": "The Forge Citadel lives off four Veins: Fire, Water, Earth and Air. They light the streets, drive the machines and feed the magic.",
+  "cue": "mature woman, velvety mysterious voice, fairy tale narrator",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 216,
+  "seconds": 14.42,
+  "heard": "The Forge Citadel lives off four veins, fire, water, earth, and air. They light the streets, drive the machines, and feed the magic.",
+  "path": "prototipos/dublagem/drama3/en/narrador/04_narradora_misteriosa/01_cidade.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "02_fornalha",
+  "text": "Espera! Isso aqui é uma Fornalha das antigas! As minhas morreram com o Veio, mas essa tem brasa própria. Conserto é carinho, com martelo!",
+  "cue": "empolgado, maravilhado",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.083,
+  "hz": 201,
+  "seconds": 12.19,
+  "heard": "Espera, isso aqui é uma fornalha das antigas. As minhas morreram com o veio, mas essa tem brasa própria. Com certo é carinho, com martelo.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/01_shonen_energetico/02_fornalha.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "03_sincero",
+  "text": "Ela voltou para o lugar! Isso foi lindo! Você é assustadora... era elogio, viu?",
+  "cue": "admirado, sincero",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 172,
+  "seconds": 7.19,
+  "heard": "Ela voltou para o lugar, isso foi lindo, você é assustadora, era elogio, viu?",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/01_shonen_energetico/03_sincero.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "04_acao",
+  "text": "Mine! Segura o volante! Só enquanto eu martelo! É a Caldeira, ela existe!",
+  "cue": "gritando, com urgência",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 287,
+  "seconds": 6.5,
+  "heard": "Mine! Segura o volante! Só enquanto eu martelo! É a caldeira! Ela existe!",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/01_shonen_energetico/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "02_fornalha",
+  "text": "Espera! Isso aqui é uma Fornalha das antigas! As minhas morreram com o Veio, mas essa tem brasa própria. Conserto é carinho, com martelo!",
+  "cue": "empolgado, maravilhado",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.083,
+  "hz": 146,
+  "seconds": 11.73,
+  "heard": "Espera, isso aqui é uma fornalha das antigas, as minhas morreram com o veio, mas essa tem brasa própria, com certo é carinho, com martelo.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/02_carismatico_malandro/02_fornalha.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "03_sincero",
+  "text": "Ela voltou para o lugar! Isso foi lindo! Você é assustadora... era elogio, viu?",
+  "cue": "admirado, sincero",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 136,
+  "seconds": 7.13,
+  "heard": "Ela voltou para o lugar. Isso foi lindo. Você é assustadora. Era elogio, viu?",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/02_carismatico_malandro/03_sincero.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "04_acao",
+  "text": "Mine! Segura o volante! Só enquanto eu martelo! É a Caldeira, ela existe!",
+  "cue": "gritando, com urgência",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 234,
+  "seconds": 7.03,
+  "heard": "Mine! Segura o volante! Só enquanto eu martelo! É a caldeira! Ela existe!",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/02_carismatico_malandro/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "02_fornalha",
+  "text": "Espera! Isso aqui é uma Fornalha das antigas! As minhas morreram com o Veio, mas essa tem brasa própria. Conserto é carinho, com martelo!",
+  "cue": "empolgado, maravilhado",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.083,
+  "hz": 246,
+  "seconds": 13.11,
+  "heard": "Espera, isso aqui é uma fornalha das antigas, as minhas morreram com o veio, mas essa tem brasa própria, com certo é carinho, com martelo.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/03_heroico_encorpado/02_fornalha.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "03_sincero",
+  "text": "Ela voltou para o lugar! Isso foi lindo! Você é assustadora... era elogio, viu?",
+  "cue": "admirado, sincero",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 253,
+  "seconds": 8.03,
+  "heard": "Ela voltou para o lugar, isso foi lindo, você é assustadora, era elogio, viu?",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/03_heroico_encorpado/03_sincero.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "04_acao",
+  "text": "Mine! Segura o volante! Só enquanto eu martelo! É a Caldeira, ela existe!",
+  "cue": "gritando, com urgência",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 320,
+  "seconds": 7.15,
+  "heard": "Mine! Segura o volante! Só enquanto eu martelo! É a caldeira! Ela existe!",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/03_heroico_encorpado/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "02_fornalha",
+  "text": "Espera! Isso aqui é uma Fornalha das antigas! As minhas morreram com o Veio, mas essa tem brasa própria. Conserto é carinho, com martelo!",
+  "cue": "empolgado, maravilhado",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.083,
+  "hz": 244,
+  "seconds": 12.1,
+  "heard": "Espera! Isso aqui é uma fornalha das antigas. As minhas morreram com o veio, mas essa tem brasa própria. Com certo é carinho, com martelo.",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/04_impulsivo_oficina/02_fornalha.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "03_sincero",
+  "text": "Ela voltou para o lugar! Isso foi lindo! Você é assustadora... era elogio, viu?",
+  "cue": "admirado, sincero",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 211,
+  "seconds": 7.28,
+  "heard": "Ela voltou para o lugar! Isso foi lindo! Você é assustadora! Era elogio, viu?",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/04_impulsivo_oficina/03_sincero.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "04_acao",
+  "text": "Mine! Segura o volante! Só enquanto eu martelo! É a Caldeira, ela existe!",
+  "cue": "gritando, com urgência",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 308,
+  "seconds": 6.76,
+  "heard": "Mine! Segura o volante! Só enquanto eu martelo! É a caldeira! Ela existe!",
+  "path": "prototipos/dublagem/drama3/pt/rudeus/04_impulsivo_oficina/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "02_magia",
+  "text": "Dardo de Fogo. Água, terra, ar e fogo... agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "cue": "orgulhosa, satisfeita",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 238,
+  "seconds": 9.37,
+  "heard": "Dardo de fogo, água, terra, ar e fogo. Agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "path": "prototipos/dublagem/drama3/pt/mine/01_ironica_elegante/02_magia.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "03_tsundere",
+  "text": "Machucou? Por nada, você ia atrasar a gente. Foi um susto... não se acostuma, artífice.",
+  "cue": "disfarçando a preocupação, sem jeito",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 263,
+  "seconds": 7.38,
+  "heard": "Machucou? Por nada. Você ia atrasar a gente. Foi um susto. Não se acostuma, artífice.",
+  "path": "prototipos/dublagem/drama3/pt/mine/01_ironica_elegante/03_tsundere.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "04_acao",
+  "text": "Como assim, existe?! Isso explica muita coisa! Rudeus, parede! Rudeus, PAREDE!",
+  "cue": "em pânico, gritando",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 420,
+  "seconds": 7.64,
+  "heard": "Como assim existe? Isso explica muita coisa. Rudeus, parede! Rudeus, parede!",
+  "path": "prototipos/dublagem/drama3/pt/mine/01_ironica_elegante/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "02_magia",
+  "text": "Dardo de Fogo. Água, terra, ar e fogo... agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "cue": "orgulhosa, satisfeita",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 330,
+  "seconds": 8.78,
+  "heard": "Dardo de fogo, água, terra, ar e fogo. Agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "path": "prototipos/dublagem/drama3/pt/mine/02_tsundere_anime/02_magia.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "03_tsundere",
+  "text": "Machucou? Por nada, você ia atrasar a gente. Foi um susto... não se acostuma, artífice.",
+  "cue": "disfarçando a preocupação, sem jeito",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 358,
+  "seconds": 7.19,
+  "heard": "Machucou? Por nada! Você ia atrasar a gente! Foi um susto! Não se acostuma, artífice!",
+  "path": "prototipos/dublagem/drama3/pt/mine/02_tsundere_anime/03_tsundere.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "04_acao",
+  "text": "Como assim, existe?! Isso explica muita coisa! Rudeus, parede! Rudeus, PAREDE!",
+  "cue": "em pânico, gritando",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 357,
+  "seconds": 7.65,
+  "heard": "Como assim? Existe! Isso explica muita coisa! Rudeus, parede! Rudeus, parede!",
+  "path": "prototipos/dublagem/drama3/pt/mine/02_tsundere_anime/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "02_magia",
+  "text": "Dardo de Fogo. Água, terra, ar e fogo... agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "cue": "orgulhosa, satisfeita",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 230,
+  "seconds": 9.86,
+  "heard": "Dardo de fogo, água, terra, ar e fogo. Agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "path": "prototipos/dublagem/drama3/pt/mine/03_firme_madura/02_magia.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "03_tsundere",
+  "text": "Machucou? Por nada, você ia atrasar a gente. Foi um susto... não se acostuma, artífice.",
+  "cue": "disfarçando a preocupação, sem jeito",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 233,
+  "seconds": 7.89,
+  "heard": "Machucou? Por nada. Você ia atrasar a gente. Foi um susto. Não se acostuma, artífice.",
+  "path": "prototipos/dublagem/drama3/pt/mine/03_firme_madura/03_tsundere.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "04_acao",
+  "text": "Como assim, existe?! Isso explica muita coisa! Rudeus, parede! Rudeus, PAREDE!",
+  "cue": "em pânico, gritando",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 430,
+  "seconds": 7.93,
+  "heard": "Como assim existe? Isso explica muita coisa. Rudeus, parede! Rudeus, parede!",
+  "path": "prototipos/dublagem/drama3/pt/mine/03_firme_madura/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "02_magia",
+  "text": "Dardo de Fogo. Água, terra, ar e fogo... agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "cue": "orgulhosa, satisfeita",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 265,
+  "seconds": 8.55,
+  "heard": "Dardo de fogo, água, terra, ar e fogo. Agora eu tenho os quatro elementos de novo. Agora eu misturo.",
+  "path": "prototipos/dublagem/drama3/pt/mine/04_suave_orgulhosa/02_magia.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "03_tsundere",
+  "text": "Machucou? Por nada, você ia atrasar a gente. Foi um susto... não se acostuma, artífice.",
+  "cue": "disfarçando a preocupação, sem jeito",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 301,
+  "seconds": 6.72,
+  "heard": "Machucou? Por nada! Você ia atrasar a gente! Foi um susto! Não se acostuma, artífice!",
+  "path": "prototipos/dublagem/drama3/pt/mine/04_suave_orgulhosa/03_tsundere.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "04_acao",
+  "text": "Como assim, existe?! Isso explica muita coisa! Rudeus, parede! Rudeus, PAREDE!",
+  "cue": "em pânico, gritando",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 419,
+  "seconds": 7.19,
+  "heard": "Como assim existe? Isso explica muita coisa. Rudeus, parede! Rudeus, parede!",
+  "path": "prototipos/dublagem/drama3/pt/mine/04_suave_orgulhosa/04_acao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "02_brilho",
+  "text": "Um dia, no alto da montanha, a Forja Velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+  "cue": "misterioso",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 157,
+  "seconds": 15.33,
+  "heard": "Um dia, no alto da montanha, a forja velha acendeu. Estava apagada, havia trezentos anos. As duas guildas disseram que não era nada.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/01_epico_grave/02_brilho.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "03_catastrofe",
+  "text": "Semanas depois, numa única noite, os quatro Veios se apagaram. Os cristais racharam, as máquinas quebraram, e a cidade ficou no escuro.",
+  "cue": "sombrio, tenso",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 124,
+  "seconds": 14.59,
+  "heard": "Semanas depois, numa única noite, os quatro veios se apagaram, os cristais racharam, as máquinas quebraram e a cidade ficou no escuro.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/01_epico_grave/03_catastrofe.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "04_portao",
+  "text": "Só então mandaram alguém. A Ordem, seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "cue": "com uma ponta de ironia",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 169,
+  "seconds": 13.08,
+  "heard": "Só então mandaram alguém, a Ordem, seu melhor artífice, o Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/01_epico_grave/04_portao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "02_brilho",
+  "text": "Um dia, no alto da montanha, a Forja Velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+  "cue": "misterioso",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 129,
+  "seconds": 14.25,
+  "heard": "Um dia, no alto da montanha, a forja velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/02_contador_caloroso/02_brilho.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "03_catastrofe",
+  "text": "Semanas depois, numa única noite, os quatro Veios se apagaram. Os cristais racharam, as máquinas quebraram, e a cidade ficou no escuro.",
+  "cue": "sombrio, tenso",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 127,
+  "seconds": 14.14,
+  "heard": "Semanas depois, numa única noite, os quatro veios se apagaram. Os cristais racharam, as máquinas quebraram e a cidade ficou no escuro.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/02_contador_caloroso/03_catastrofe.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "04_portao",
+  "text": "Só então mandaram alguém. A Ordem, seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "cue": "com uma ponta de ironia",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 144,
+  "seconds": 12.6,
+  "heard": "Só então mandaram alguém, a Ordem, seu melhor artífice, o Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/02_contador_caloroso/04_portao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "02_brilho",
+  "text": "Um dia, no alto da montanha, a Forja Velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+  "cue": "misterioso",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 122,
+  "seconds": 13.29,
+  "heard": "Um dia, no alto da montanha, a forja velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/03_sereno_firme/02_brilho.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "03_catastrofe",
+  "text": "Semanas depois, numa única noite, os quatro Veios se apagaram. Os cristais racharam, as máquinas quebraram, e a cidade ficou no escuro.",
+  "cue": "sombrio, tenso",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 120,
+  "seconds": 13.03,
+  "heard": "Semanas depois, numa única noite, os quatro veios se apagaram. Os cristais racharam, as máquinas quebraram e a cidade ficou no escuro.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/03_sereno_firme/03_catastrofe.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "04_portao",
+  "text": "Só então mandaram alguém. A Ordem, seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "cue": "com uma ponta de ironia",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 138,
+  "seconds": 11.4,
+  "heard": "Só então mandaram alguém, a ordem, seu melhor artífice, o conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/03_sereno_firme/04_portao.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "02_brilho",
+  "text": "Um dia, no alto da montanha, a Forja Velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+  "cue": "misterioso",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 186,
+  "seconds": 13.93,
+  "heard": "Um dia, no alto da montanha, a forja velha acendeu. Estava apagada havia trezentos anos. As duas guildas disseram que não era nada.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/04_narradora_misteriosa/02_brilho.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "03_catastrofe",
+  "text": "Semanas depois, numa única noite, os quatro Veios se apagaram. Os cristais racharam, as máquinas quebraram, e a cidade ficou no escuro.",
+  "cue": "sombrio, tenso",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 184,
+  "seconds": 14.32,
+  "heard": "Semanas depois, numa única noite, os quatro veios se apagaram. Os cristais racharam, as máquinas quebraram e a cidade ficou no escuro.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/04_narradora_misteriosa/03_catastrofe.wav"
+ },
+ {
+  "lang": "pt",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "04_portao",
+  "text": "Só então mandaram alguém. A Ordem, seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "cue": "com uma ponta de ironia",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 202,
+  "seconds": 12.53,
+  "heard": "Só então mandaram alguém, a ordem, seu melhor artífice, o conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
+  "path": "prototipos/dublagem/drama3/pt/narrador/04_narradora_misteriosa/04_portao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "02_fornalha",
+  "text": "Hold on! This is one of the old Furnaces! My machines died with the Vein, but this one has her own embers. Fixing is petting, with a hammer!",
+  "cue": "excited, amazed",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 325,
+  "seconds": 11.4,
+  "heard": "Hold on, this is one of the old furnaces. My machines died with the vein, but this one has her own embers. Fixing is petting with a hammer.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/01_shonen_energetico/02_fornalha.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "03_sincero",
+  "text": "It went back into place! That was beautiful! You're terrifying... that was a compliment, you know.",
+  "cue": "in awe, sincere",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 133,
+  "seconds": 8.72,
+  "heard": "It went back into place. That was beautiful. You're terrifying. That was a compliment, you know.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/01_shonen_energetico/03_sincero.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "01_shonen_energetico",
+  "line": "04_acao",
+  "text": "Mine, take the wheel! Just while I hammer! It's the Boiler, she's real!",
+  "cue": "shouting, urgent",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 420,
+  "seconds": 6.65,
+  "heard": "Mine! Take the wheel! Just while I hammer! It's the boiler! She's real!",
+  "path": "prototipos/dublagem/drama3/en/rudeus/01_shonen_energetico/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "02_fornalha",
+  "text": "Hold on! This is one of the old Furnaces! My machines died with the Vein, but this one has her own embers. Fixing is petting, with a hammer!",
+  "cue": "excited, amazed",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 268,
+  "seconds": 13.25,
+  "heard": "Hold on, this is one of the old furnaces. My machines died with the vein, but this one has her own embers. Fixing is petting with a hammer.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/02_carismatico_malandro/02_fornalha.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "03_sincero",
+  "text": "It went back into place! That was beautiful! You're terrifying... that was a compliment, you know.",
+  "cue": "in awe, sincere",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 205,
+  "seconds": 8.12,
+  "heard": "It went back into place. That was beautiful. You're terrifying. That was a compliment, you know.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/02_carismatico_malandro/03_sincero.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "02_carismatico_malandro",
+  "line": "04_acao",
+  "text": "Mine, take the wheel! Just while I hammer! It's the Boiler, she's real!",
+  "cue": "shouting, urgent",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 408,
+  "seconds": 6.51,
+  "heard": "Mine! Take the wheel! Just while I hammer! It's the boiler! She's real!",
+  "path": "prototipos/dublagem/drama3/en/rudeus/02_carismatico_malandro/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "02_fornalha",
+  "text": "Hold on! This is one of the old Furnaces! My machines died with the Vein, but this one has her own embers. Fixing is petting, with a hammer!",
+  "cue": "excited, amazed",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 156,
+  "seconds": 15.12,
+  "heard": "Hold on, this is one of the old furnaces. My machines died with the vein, but this one has her own embers. Fixing is petting with a hammer.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/03_heroico_encorpado/02_fornalha.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "03_sincero",
+  "text": "It went back into place! That was beautiful! You're terrifying... that was a compliment, you know.",
+  "cue": "in awe, sincere",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 119,
+  "seconds": 11.05,
+  "heard": "It went back into place. That was beautiful. You're terrifying. That was a compliment, you know.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/03_heroico_encorpado/03_sincero.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "03_heroico_encorpado",
+  "line": "04_acao",
+  "text": "Mine, take the wheel! Just while I hammer! It's the Boiler, she's real!",
+  "cue": "shouting, urgent",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 379,
+  "seconds": 7.45,
+  "heard": "Mine! Take the wheel! Just while I hammer! It's the boiler! She's real!",
+  "path": "prototipos/dublagem/drama3/en/rudeus/03_heroico_encorpado/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "02_fornalha",
+  "text": "Hold on! This is one of the old Furnaces! My machines died with the Vein, but this one has her own embers. Fixing is petting, with a hammer!",
+  "cue": "excited, amazed",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 284,
+  "seconds": 12.79,
+  "heard": "Hold on, this is one of the old furnaces. My machines died with the vein, but this one has her own embers. Fixing is petting with a hammer.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/04_impulsivo_oficina/02_fornalha.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "03_sincero",
+  "text": "It went back into place! That was beautiful! You're terrifying... that was a compliment, you know.",
+  "cue": "in awe, sincere",
+  "pitch": [
+   85,
+   215
+  ],
+  "wer": 0.0,
+  "hz": 143,
+  "seconds": 8.9,
+  "heard": "It went back into place. That was beautiful. You're terrifying. That was a compliment, you know.",
+  "path": "prototipos/dublagem/drama3/en/rudeus/04_impulsivo_oficina/03_sincero.wav"
+ },
+ {
+  "lang": "en",
+  "who": "rudeus",
+  "style": "04_impulsivo_oficina",
+  "line": "04_acao",
+  "text": "Mine, take the wheel! Just while I hammer! It's the Boiler, she's real!",
+  "cue": "shouting, urgent",
+  "pitch": [
+   85,
+   322.5
+  ],
+  "wer": 0.0,
+  "hz": 322,
+  "seconds": 6.83,
+  "heard": "Mine! Take the wheel! Just while I hammer! It's the boiler! She's real!",
+  "path": "prototipos/dublagem/drama3/en/rudeus/04_impulsivo_oficina/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "02_magia",
+  "text": "Fire Dart. Water, earth, air and fire... now I have all four elements again. Now I mix them.",
+  "cue": "proud, satisfied",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 244,
+  "seconds": 10.25,
+  "heard": "Fire dart. Water, earth, air, and fire. Now I have all four elements again. Now I mix them.",
+  "path": "prototipos/dublagem/drama3/en/mine/01_ironica_elegante/02_magia.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "03_tsundere",
+  "text": "Are you hurt? No reason, you'd slow us down. I was startled... don't get used to it, artificer.",
+  "cue": "hiding concern, flustered",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 277,
+  "seconds": 8.82,
+  "heard": "Are you hurt? No reason. You'd slow us down. I was startled. Don't get used to it, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/01_ironica_elegante/03_tsundere.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "01_ironica_elegante",
+  "line": "04_acao",
+  "text": "What do you mean, real?! That explains a lot! Rudeus, wall! Rudeus, WALL!",
+  "cue": "panicking, shouting",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 338,
+  "seconds": 8.59,
+  "heard": "What do you mean, real? That explains a lot! Rudeus, wall! Rudeus, wall!",
+  "path": "prototipos/dublagem/drama3/en/mine/01_ironica_elegante/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "02_magia",
+  "text": "Fire Dart. Water, earth, air and fire... now I have all four elements again. Now I mix them.",
+  "cue": "proud, satisfied",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 292,
+  "seconds": 10.01,
+  "heard": "Fire dart. Water, earth, air, and fire. Now I have all four elements again. Now I mix them.",
+  "path": "prototipos/dublagem/drama3/en/mine/02_tsundere_anime/02_magia.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "03_tsundere",
+  "text": "Are you hurt? No reason, you'd slow us down. I was startled... don't get used to it, artificer.",
+  "cue": "hiding concern, flustered",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 311,
+  "seconds": 8.08,
+  "heard": "Are you hurt? No reason. You'd slow us down. I was startled. Don't get used to it, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/02_tsundere_anime/03_tsundere.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "02_tsundere_anime",
+  "line": "04_acao",
+  "text": "What do you mean, real?! That explains a lot! Rudeus, wall! Rudeus, WALL!",
+  "cue": "panicking, shouting",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 304,
+  "seconds": 7.45,
+  "heard": "What do you mean, real? That explains a lot! Rudeus, wall! Rudeus, wall!",
+  "path": "prototipos/dublagem/drama3/en/mine/02_tsundere_anime/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "02_magia",
+  "text": "Fire Dart. Water, earth, air and fire... now I have all four elements again. Now I mix them.",
+  "cue": "proud, satisfied",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 234,
+  "seconds": 10.75,
+  "heard": "Fire dart. Water, earth, air, and fire. Now I have all four elements again. Now I mix them.",
+  "path": "prototipos/dublagem/drama3/en/mine/03_firme_madura/02_magia.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "03_tsundere",
+  "text": "Are you hurt? No reason, you'd slow us down. I was startled... don't get used to it, artificer.",
+  "cue": "hiding concern, flustered",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 254,
+  "seconds": 8.44,
+  "heard": "Are you hurt? No reason. You'd slow us down. I was startled. Don't get used to it, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/03_firme_madura/03_tsundere.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "03_firme_madura",
+  "line": "04_acao",
+  "text": "What do you mean, real?! That explains a lot! Rudeus, wall! Rudeus, WALL!",
+  "cue": "panicking, shouting",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 418,
+  "seconds": 7.42,
+  "heard": "What do you mean, real? That explains a lot! Rudeus, wall! Rudeus, wall!",
+  "path": "prototipos/dublagem/drama3/en/mine/03_firme_madura/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "02_magia",
+  "text": "Fire Dart. Water, earth, air and fire... now I have all four elements again. Now I mix them.",
+  "cue": "proud, satisfied",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 236,
+  "seconds": 9.98,
+  "heard": "Fire dart. Water, earth, air, and fire. Now I have all four elements again. Now I mix them.",
+  "path": "prototipos/dublagem/drama3/en/mine/04_suave_orgulhosa/02_magia.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "03_tsundere",
+  "text": "Are you hurt? No reason, you'd slow us down. I was startled... don't get used to it, artificer.",
+  "cue": "hiding concern, flustered",
+  "pitch": [
+   160,
+   400
+  ],
+  "wer": 0.0,
+  "hz": 302,
+  "seconds": 8.2,
+  "heard": "Are you hurt? No reason. You'd slow us down. I was startled. Don't get used to it, artificer.",
+  "path": "prototipos/dublagem/drama3/en/mine/04_suave_orgulhosa/03_tsundere.wav"
+ },
+ {
+  "lang": "en",
+  "who": "mine",
+  "style": "04_suave_orgulhosa",
+  "line": "04_acao",
+  "text": "What do you mean, real?! That explains a lot! Rudeus, wall! Rudeus, WALL!",
+  "cue": "panicking, shouting",
+  "pitch": [
+   160,
+   600.0
+  ],
+  "wer": 0.0,
+  "hz": 383,
+  "seconds": 7.63,
+  "heard": "What do you mean, real? That explains a lot. Rudeus, wall! Rudeus, wall!",
+  "path": "prototipos/dublagem/drama3/en/mine/04_suave_orgulhosa/04_acao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "02_brilho",
+  "text": "One day, high on the mountain, the Old Forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "cue": "mysterious",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 100,
+  "seconds": 11.22,
+  "heard": "One day, high on the mountain, the old forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "path": "prototipos/dublagem/drama3/en/narrador/01_epico_grave/02_brilho.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "03_catastrofe",
+  "text": "Weeks later, in a single night, all four Veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "cue": "dark, tense",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 85,
+  "seconds": 13.77,
+  "heard": "Weeks later, in a single night, all four veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "path": "prototipos/dublagem/drama3/en/narrador/01_epico_grave/03_catastrofe.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "01_epico_grave",
+  "line": "04_portao",
+  "text": "Only then did they send someone. The Order, its finest artificer. The Conclave, its finest weaver. Neither of them asked for company.",
+  "cue": "with a hint of irony",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 77,
+  "seconds": 12.92,
+  "heard": "Only then did they send someone. The Order, its finest artificer. The Conclave, its finest weaver. Neither of them asked for company.",
+  "path": "prototipos/dublagem/drama3/en/narrador/01_epico_grave/04_portao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "02_brilho",
+  "text": "One day, high on the mountain, the Old Forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "cue": "mysterious",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 104,
+  "seconds": 13.9,
+  "heard": "One day, high on the mountain, the old forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "path": "prototipos/dublagem/drama3/en/narrador/02_contador_caloroso/02_brilho.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "03_catastrofe",
+  "text": "Weeks later, in a single night, all four Veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "cue": "dark, tense",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 81,
+  "seconds": 16.2,
+  "heard": "Weeks later, in a single night, all four veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "path": "prototipos/dublagem/drama3/en/narrador/02_contador_caloroso/03_catastrofe.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "02_contador_caloroso",
+  "line": "04_portao",
+  "text": "Only then did they send someone. The Order, its finest artificer. The Conclave, its finest weaver. Neither of them asked for company.",
+  "cue": "with a hint of irony",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 90,
+  "seconds": 15.75,
+  "heard": "Only then did they send someone. The Order, its finest artificer. The Conclave, its finest weaver. Neither of them asked for company.",
+  "path": "prototipos/dublagem/drama3/en/narrador/02_contador_caloroso/04_portao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "02_brilho",
+  "text": "One day, high on the mountain, the Old Forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "cue": "mysterious",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 85,
+  "seconds": 11.64,
+  "heard": "One day, high on the mountain, the old forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "path": "prototipos/dublagem/drama3/en/narrador/03_sereno_firme/02_brilho.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "03_catastrofe",
+  "text": "Weeks later, in a single night, all four Veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "cue": "dark, tense",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 70,
+  "seconds": 12.6,
+  "heard": "Weeks later, in a single night, all four veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "path": "prototipos/dublagem/drama3/en/narrador/03_sereno_firme/03_catastrofe.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "03_sereno_firme",
+  "line": "04_portao",
+  "text": "Only then did they send someone. The Order, its finest artificer. The Conclave, its finest weaver. Neither of them asked for company.",
+  "cue": "with a hint of irony",
+  "pitch": [
+   60,
+   170
+  ],
+  "wer": 0.0,
+  "hz": 91,
+  "seconds": 12.92,
+  "heard": "Only then did they send someone. The Order, its finest artificer. The Conclave, its finest weaver. Neither of them asked for company.",
+  "path": "prototipos/dublagem/drama3/en/narrador/03_sereno_firme/04_portao.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "02_brilho",
+  "text": "One day, high on the mountain, the Old Forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "cue": "mysterious",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 210,
+  "seconds": 12.98,
+  "heard": "One day, high on the mountain, the old forge lit up. It had been cold for three hundred years. Both guilds said it was nothing.",
+  "path": "prototipos/dublagem/drama3/en/narrador/04_narradora_misteriosa/02_brilho.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "03_catastrofe",
+  "text": "Weeks later, in a single night, all four Veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "cue": "dark, tense",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 190,
+  "seconds": 16.51,
+  "heard": "Weeks later, in a single night, all four veins went out. The crystals cracked, the machines broke down, and the city was left in the dark.",
+  "path": "prototipos/dublagem/drama3/en/narrador/04_narradora_misteriosa/03_catastrofe.wav"
+ },
+ {
+  "lang": "en",
+  "who": "narrador",
+  "style": "04_narradora_misteriosa",
+  "line": "04_portao",
+  "text": "Only then did they send someone. The Order, its finest artificer. The Conclave, its finest weaver. Neither of them asked for company.",
+  "cue": "with a hint of irony",
+  "pitch": [
+   140,
+   300
+  ],
+  "wer": 0.0,
+  "hz": 200,
+  "seconds": 14.64,
+  "heard": "Only then did they send someone, the order, its finest artificer, the conclave, its finest weaver. Neither of them asked for company.",
+  "path": "prototipos/dublagem/drama3/en/narrador/04_narradora_misteriosa/04_portao.wav"
+ }
+]

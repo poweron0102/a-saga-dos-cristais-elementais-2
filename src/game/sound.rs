@@ -178,8 +178,14 @@ fn fade(
     mut commands: Commands,
     time: Res<Time<Real>>,
     settings: Res<Settings>,
+    speech: Query<&AudioSink, (With<super::voice::Speech>, Without<Track>)>,
+    mut under: Local<f32>,
     mut tracks: Query<(Entity, &mut Track, Option<&mut AudioSink>)>,
 ) {
+    // A trilha abaixa enquanto alguém fala.
+    let talking = speech.iter().any(|s| !s.is_paused());
+    let to = if talking { 1. } else { 0. };
+    *under += (to - *under) * (1. - (-5. * time.delta_secs()).exp());
     let step = time.delta_secs().min(0.1) / 1.4;
     for (e, mut t, sink) in &mut tracks {
         t.level = (t.level + if t.leaving { -step } else { step }).clamp(0., 1.);
@@ -189,7 +195,9 @@ fn fade(
         }
         if let Some(mut sink) = sink {
             let master = settings.volume as f32 * settings.music as f32 / 10000.;
-            sink.set_volume(Volume::Linear(0.42 * t.level * master));
+            sink.set_volume(Volume::Linear(
+                0.42 * t.level * master * (1. - 0.45 * *under),
+            ));
         }
     }
 }

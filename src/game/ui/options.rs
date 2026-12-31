@@ -53,10 +53,11 @@ enum Row {
     Flashes,
     Volume,
     Music,
+    Voices,
     Back,
 }
 
-const ROWS: [Row; 18] = [
+const ROWS: [Row; 19] = [
     Row::Language,
     Row::Quality,
     Row::Scale,
@@ -74,6 +75,7 @@ const ROWS: [Row; 18] = [
     Row::Flashes,
     Row::Volume,
     Row::Music,
+    Row::Voices,
     Row::Back,
 ];
 
@@ -97,6 +99,7 @@ impl Row {
             Self::Flashes => "opcoes.claroes",
             Self::Volume => "opcoes.volume",
             Self::Music => "opcoes.musica",
+            Self::Voices => "opcoes.vozes",
             Self::Back => "opcoes.voltar",
         })
     }
@@ -119,6 +122,7 @@ impl Row {
             Self::Flashes => "opcoes.claroes.sobre",
             Self::Volume => "opcoes.volume.sobre",
             Self::Music => "opcoes.musica.sobre",
+            Self::Voices => "opcoes.vozes.sobre",
             Self::Back => "opcoes.voltar.sobre",
         })
     }
@@ -177,6 +181,7 @@ fn value(s: &Settings, row: Row) -> String {
         Row::Flashes => yes(s.flashes),
         Row::Volume => format!("{} %", s.volume),
         Row::Music => format!("{} %", s.music),
+        Row::Voices => format!("{} %", s.voices),
         Row::Back => String::new(),
     }
 }
@@ -231,6 +236,7 @@ fn adjust(s: &mut Settings, row: Row, up: bool) {
         Row::Flashes => s.flashes = !s.flashes,
         Row::Volume => s.volume = step(&LEVELS, s.volume.div_ceil(10) * 10, up),
         Row::Music => s.music = step(&LEVELS, s.music.div_ceil(10) * 10, up),
+        Row::Voices => s.voices = step(&LEVELS, s.voices.div_ceil(10) * 10, up),
         Row::Back => {}
     }
     // Escolha manual encerra o ajuste automático.
@@ -268,8 +274,8 @@ fn open(
     for (i, line) in ROWS.into_iter().enumerate() {
         let last = line == Row::Back;
         let gap = if last { 10. } else { 0. };
-        let y = 94. + i as f32 * 32. + gap;
-        let row = ui.item(root, rect(70., y, 640., 29.), DEPTH, i);
+        let y = 94. + i as f32 * 30.5 + gap;
+        let row = ui.item(root, rect(70., y, 640., 28.), DEPTH, i);
         ui.label(row, 18., 4., line.name(), 17., CREAM);
         let e = ui.label(row, 360., 4., value(&settings, line), 17., MINT);
         ui.cmd.entity(e).insert(Value(line));
@@ -306,14 +312,14 @@ fn large(ui: &mut Ui, root: Entity, settings: &Settings, at: usize, touch: bool)
             }
             Row::Language => (650., 24.),
             _ => (
-                70. + ((i - 1) / 8) as f32 * 580.,
-                96. + ((i - 1) % 8) as f32 * 67.,
+                70. + ((i - 1) / 9) as f32 * 580.,
+                96. + ((i - 1) % 9) as f32 * 60.,
             ),
         };
-        let row = ui.item(root, rect(x, y, 560., 58.), DEPTH, i);
-        ui.label(row, 20., 16., line.name(), 19., CREAM);
+        let row = ui.item(root, rect(x, y, 560., 54.), DEPTH, i);
+        ui.label(row, 20., 14., line.name(), 19., CREAM);
         // O valor fica no meio das duas setas.
-        let hold = ui.cmd.spawn((ChildOf(row), rect(306., 0., 192., 56.))).id();
+        let hold = ui.cmd.spawn((ChildOf(row), rect(306., 0., 192., 52.))).id();
         ui.cmd.entity(hold).insert(Pickable::IGNORE);
         let e = ui.center(hold, 17., value(settings, line), 18., MINT);
         ui.cmd.entity(e).insert(Value(line));
@@ -321,7 +327,7 @@ fn large(ui: &mut Ui, root: Entity, settings: &Settings, at: usize, touch: bool)
             let node = Node {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                ..rect(x, 0., 60., 56.)
+                ..rect(x, 0., 60., 52.)
             };
             let b = ui.cmd.spawn((ChildOf(row), node)).id();
             let text = ui.label(b, 0., 0., sign, 32., GOLD);

@@ -15,6 +15,7 @@ use crate::game::{
         parts::{Part, Plan},
         spell::{Circle, Spell},
     },
+    voice::{self, Take},
 };
 use bevy::prelude::*;
 use std::{
@@ -79,6 +80,8 @@ pub struct Line {
     /// Letras já ditas.
     pub shown: f32,
     left: f32,
+    /// Há quanto tempo a voz está no ar.
+    pub heard: f32,
     /// Muda a cada fala, para a tela saber que é outra.
     pub serial: u32,
 }
@@ -87,6 +90,10 @@ impl Line {
     /// O que se diz. Vem da tabela a cada vez, porque a língua pode mudar na pausa.
     pub fn text(&self) -> &'static str {
         lang::talk(&self.talk).get(self.at).map_or("", |l| cue(l).3)
+    }
+    /// O nome do arquivo da voz.
+    pub fn name(&self) -> String {
+        format!("{}-{}", self.talk, self.at)
     }
 }
 
@@ -315,6 +322,8 @@ pub struct Game {
     /// De quem é o aviso, para ele aparecer em cima de quem errou.
     pub told: usize,
     pub sounds: Vec<(&'static str, f32)>,
+    /// Quem joga ouve as falas. A tela é que sabe.
+    pub voiced: bool,
     pub music: Option<&'static str>,
     pub guards: Vec<Guard>,
     pub fight: Option<Fight>,
@@ -385,6 +394,7 @@ impl Game {
             notice: None,
             told: RUDEUS,
             sounds: vec![],
+            voiced: false,
             music: None,
             guards: vec![],
             fight: None,
@@ -588,6 +598,7 @@ impl Game {
                 talk: id.into(),
                 at,
                 shown: 0.,
+                heard: 0.,
                 left: (0.7 + text.split(' ').count() as f32 * 0.3).max(1.5),
                 serial: self.serials,
             });
@@ -621,10 +632,34 @@ impl Game {
         }
         true
     }
+    /// A gravação da fala no ar, para quem ouve as vozes.
+    pub fn recording(&self) -> Option<&'static Take> {
+        let l = self.line.as_ref().filter(|_| self.voiced)?;
+        voice::take(&l.name())
+    }
+    /// Os nomes das próximas falas.
+    pub fn upcoming(&self) -> Vec<String> {
+        self.lines.iter().take(2).map(Line::name).collect()
+    }
+    /// A voz andou: o texto vai com ela, e a fala acaba quando ela acaba.
+    pub fn hear(&mut self, dt: f32) {
+        let Some(take) = self.recording() else { return };
+        let rest = if self.lines.is_empty() { 0.7 } else { 0.25 };
+        let Some(l) = &mut self.line else { return };
+        l.heard += dt;
+        l.shown = l.shown.max(take.letters(l.text(), l.heard));
+        if l.heard >= take.seconds() + rest {
+            self.line = None;
+        }
+    }
     fn talk(&mut self, dt: f32) {
         const PACE: f32 = 46.;
         if self.line.is_none() {
             self.line = self.lines.pop_front();
+        }
+        // Com voz, quem conta o tempo é ela, em `hear`.
+        if self.recording().is_some() {
+            return;
         }
         let more = !self.lines.is_empty();
         let Some(l) = &mut self.line else { return };

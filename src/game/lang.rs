@@ -127,6 +127,24 @@ fn look<T: ?Sized>(find: impl Fn(&'static Table) -> Option<&'static T>) -> Optio
     find(&all[NOW.load(Ordering::Relaxed)]).or_else(|| find(&all[0]))
 }
 
+/// O código da língua de agora.
+pub fn code() -> &'static str {
+    Lang(NOW.load(Ordering::Relaxed)).code()
+}
+
+#[cfg(test)]
+fn table_of(code: &str) -> &'static Table {
+    &tables()[Lang::find(code).unwrap().0]
+}
+#[cfg(test)]
+pub fn talks_of(code: &str) -> &'static HashMap<String, Vec<String>> {
+    &table_of(code).talks
+}
+#[cfg(test)]
+pub fn text_of(code: &str, key: &str) -> &'static str {
+    &table_of(code).texts[key]
+}
+
 pub fn text(key: &str) -> &'static str {
     #[cfg(test)]
     tests::SEEN.with_borrow_mut(|s| s.insert(key.to_owned()));

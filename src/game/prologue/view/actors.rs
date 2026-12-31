@@ -775,10 +775,14 @@ pub fn heroes(
             let key = line.map(|l| l.serial as usize);
             if face.line != key {
                 face.line = key;
-                match line {
-                    Some(l) => face.speak(l.text()),
-                    None => face.hush(),
+                match (line, g.recording()) {
+                    (Some(l), Some(take)) => face.speak_with(l.text(), take),
+                    (Some(l), None) => face.speak(l.text()),
+                    _ => face.hush(),
                 }
+            }
+            if let Some(l) = line.filter(|_| g.recording().is_some()) {
+                face.follow(l.heard);
             }
             // De que lado está o outro, no espaço do boneco.
             let other = Pose {

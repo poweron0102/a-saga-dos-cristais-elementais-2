@@ -23,6 +23,7 @@ use crate::game::{
         spaced, stopwatch,
     },
     visuals::art::color,
+    voice::{self, Booth},
 };
 use bevy::{picking::events::PointerClick, prelude::*, ui::UiSystems};
 
@@ -41,6 +42,9 @@ const SCENES: [(&str, &str); 4] = [
 fn reading(text: &str) -> f32 {
     3. + text.chars().count() as f32 * 0.062
 }
+
+/// O narrador espera a imagem aparecer.
+const VOICE_AT: f32 = 0.6;
 
 #[derive(Resource, Default)]
 struct Intro {
@@ -374,6 +378,7 @@ fn scenes(
     mut turns: Query<&mut UiTransform>,
     mut inks: Query<&mut TextColor>,
     mut pics: Query<&mut ImageNode>,
+    mut booth: Booth,
 ) {
     let (coop, level) = (intro.coop, intro.level);
     let Some((i, t, top, picture, text)) = &mut intro.scene else {
@@ -392,11 +397,24 @@ fn scenes(
         ink.0 = color(CREAM).with_alpha(((*t - 0.4) / 0.5).clamp(0., 1.));
     }
     let click = mouse.just_pressed(MouseButton::Left);
-    let read = *t > reading(t!(SCENES[*i].1));
+    let name = |i: usize| format!("abertura-{}", i + 1);
+    let voice = voice::take(&name(*i)).filter(|_| booth.on());
+    if fresh {
+        booth.prepare(
+            [name(*i), name(*i + 1)]
+                .iter()
+                .map(String::as_str)
+                .take(SCENES.len() - *i),
+        );
+    } else if voice.is_some() && *t > VOICE_AT {
+        booth.say(*i as u32, &name(*i));
+    }
+    let read = *t > voice.map_or(reading(t!(SCENES[*i].1)), |v| VOICE_AT + v.seconds() + 1.1);
     if fresh || !(nav.ok || nav.back || click || read) {
         return;
     }
     let (n, old) = (*i + 1, *top);
+    booth.hush();
     ui.cmd.entity(old).despawn();
     if n < SCENES.len() && !nav.back {
         intro.scene = Some(open(&mut ui, n));
