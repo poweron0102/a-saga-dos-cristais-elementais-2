@@ -2,13 +2,14 @@
 //! com os olhos, cabeça e corpo, reagem às opções do menu e espantam o cursor
 //! quando clicados.
 use super::{
-    art::{AQUA, DAY, GLOW, GOLD, PINK, Painter, Shape::*, v, yaw},
+    art::{AQUA, GLOW, GOLD, PINK, Painter, Shape::*, yaw},
     buckler,
     mine::{
         self, Skin, Wardrobe,
         face::{self, Face, Mask},
     },
     scene::Title,
+    title,
 };
 use crate::game::{
     GameState,
@@ -45,6 +46,17 @@ pub struct PointerTrack {
     world: Option<Vec3>,
     ray: Option<Ray3d>,
     just_clicked: bool,
+    /// Pontos da janela em cada unidade da interface.
+    zoom: f32,
+}
+
+impl PointerTrack {
+    /// Para que lado do meio da tela o mouse está, de -1 a 1. Sem mouse, no meio.
+    pub fn lean(&self, screen: Vec2) -> Vec2 {
+        let zoom = self.zoom.max(0.01);
+        let at = self.cursor.map_or(Vec2::splat(0.5), |c| c / zoom / screen);
+        ((at - 0.5) * 2.).clamp(Vec2::NEG_ONE, Vec2::ONE)
+    }
 }
 
 /// Acompanha mudanças nas opções do menu para disparar gestos pontuais.
@@ -129,6 +141,11 @@ impl TitleHero {
             glare_timer: 0.,
             act: None,
         }
+    }
+
+    /// Já vestido e com os movimentos prontos.
+    pub fn ready(&self) -> bool {
+        self.player.is_some()
     }
 
     fn is_swatting(&self) -> bool {
@@ -219,7 +236,7 @@ fn reset_menu_cast(
     *director = TitleDirector::default();
     // Ao voltar do prólogo escuro, devolve a luz do menu para os materiais com ossos.
     for (_, skin) in skins.iter_mut() {
-        skin.mood = DAY;
+        skin.mood = title::light();
         skin.shadows = settings.shadows > 0;
     }
 }
@@ -280,7 +297,7 @@ fn dress_hero(
         return;
     };
     let lit = Vec4::new(0., 0., 0., 0.08);
-    let (player, face) = wardrobe.dress(scene.entity, Some(outer), DAY, lit);
+    let (player, face) = wardrobe.dress(scene.entity, Some(outer), title::light(), lit);
     for e in wardrobe.children.iter_descendants(scene.entity) {
         let Ok(name) = bones.get(e) else {
             continue;
@@ -315,8 +332,10 @@ fn track_pointer(
     mouse: Res<ButtonInput<MouseButton>>,
     mut pointers: MessageReader<PointerInput>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    scale: Res<UiScale>,
     mut track: ResMut<PointerTrack>,
 ) {
+    track.zoom = scale.0;
     let mut clicked = mouse.just_pressed(MouseButton::Left);
     let mut from_pointer = None;
     for ev in pointers.read() {
@@ -583,12 +602,15 @@ fn direct_heroes(
                             hero.trigger("apontar", "alegre", 0.95, 1.);
                         }
                     }
-                    MenuChoice::Options => {
-                        if hero.id == HeroId::Mine {
-                            hero.trigger("abrir_livro", "pensativa", 0.6, 1.);
+                    MenuChoice::Controls => {
+                        if hero.id == HeroId::Rudeus {
+                            hero.trigger("apontar", "confiante", 1., 1.);
                         } else {
-                            hero.act = None;
+                            hero.trigger("abrir_livro", "alegre", 0.6, 1.);
                         }
+                    }
+                    MenuChoice::Options if hero.id == HeroId::Mine => {
+                        hero.trigger("abrir_livro", "pensativa", 0.6, 1.);
                     }
                     _ => {
                         hero.act = None;
@@ -618,6 +640,11 @@ fn base_pose(hero: &TitleHero, cue: &MenuCue) -> (&'static str, &'static str) {
         MenuChoice::New if cue.sure => match hero.id {
             HeroId::Rudeus => ("pensar", "medo"),
             HeroId::Mine => ("triste", "medo"),
+        },
+        // Ele ensina, ela confere no manual.
+        MenuChoice::Controls => match hero.id {
+            HeroId::Rudeus => ("conversa", "confiante"),
+            HeroId::Mine => ("ler_livro", "alegre"),
         },
         MenuChoice::Options => match hero.id {
             HeroId::Rudeus => ("pensar", "pensativa"),
@@ -668,10 +695,6 @@ fn animate_heroes(
     mut faces: Query<(&mut MorphWeights, &mut Face)>,
 ) {
     let dt = time.delta_secs().min(0.08);
-    let homes: [(HeroId, Vec3); 2] = [
-        (HeroId::Rudeus, v(-0.4, 0., 0.14)),
-        (HeroId::Mine, v(1.34, 0., 0.14)),
-    ];
 
     for (mut hero, mut tr) in &mut heroes {
         // Avança ação temporária.
@@ -747,11 +770,10 @@ fn animate_heroes(
         }
 
         // Calcula alvo do olhar: o parceiro, o mouse ou para a frente.
-        let partner_home = homes
+        let partner_home = title::HOMES
             .iter()
-            .find(|(id, _)| *id != hero.id)
-            .map(|(_, pos)| *pos)
-            .unwrap_or(hero.home);
+            .find(|h| h.0 != hero.id)
+            .map_or(hero.home, |h| h.1);
         let eye_pos = hero.home + hero.cur_offset + Vec3::Y * 1.85;
         let target = if look_partner {
             Some(partner_home + Vec3::Y * 1.85)

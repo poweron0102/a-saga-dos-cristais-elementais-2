@@ -174,6 +174,7 @@ fn blocks(texel: vec3<f32>, in: Varying) -> vec3<f32> {
 }
 
 // ---------- cidade ----------
+// Com a cidade viva, parte das janelas acende e os cristais têm luz própria.
 fn city(p: vec3<f32>, n: vec3<f32>, tint: vec4<f32>, uv: vec2<f32>, blur: f32, clear: f32) -> vec3<f32> {
     let q = vec2<f32>(dot(p, hour.right.xyz), dot(p, hour.ahead.xyz));
     let stuff = u32(round(tint.a * 4.0));
@@ -181,6 +182,7 @@ fn city(p: vec3<f32>, n: vec3<f32>, tint: vec4<f32>, uv: vec2<f32>, blur: f32, c
     let grime = puffs(vec2<f32>(q.x * 0.21 + q.y * 0.13, p.y * 0.16));
     var c = tint.rgb * (0.72 + 0.56 * grime);
     var shine = 0.0;
+    var ember = vec3<f32>(0.0);
     if stuff <= 1u {
         // Fiadas de pedra, com as juntas desencontradas.
         let row = floor(uv.y / 1.5);
@@ -201,6 +203,9 @@ fn city(p: vec3<f32>, n: vec3<f32>, tint: vec4<f32>, uv: vec2<f32>, blur: f32, c
         let sill = (1.0 - smoothstep(0.26, 0.3, abs(f.x))) * (1.0 - smoothstep(0.03, 0.06, abs(f.y - 0.33)));
         c = mix(c, c * 1.35, sill * there * sharp);
         c = mix(c, vec3<f32>(0.035, 0.04, 0.06), hole * there * 0.88);
+        let awake = step(0.36, hash(cell * 1.7 + floor(tint.g * 700.0)));
+        ember = vec3<f32>(1.5, 0.82, 0.3) * hole * there * awake * hour.part.y
+            * (0.75 + 0.5 * hash(cell + 3.0));
     } else if stuff == 2u {
         // Telhas em fiadas, com uma ou outra faltando.
         let row = uv.y / 0.95;
@@ -213,6 +218,8 @@ fn city(p: vec3<f32>, n: vec3<f32>, tint: vec4<f32>, uv: vec2<f32>, blur: f32, c
         c = mix(c * 0.5, c * 1.35, smoothstep(0.3, 0.7, cut));
         c = mix(c, vec3<f32>(0.03, 0.03, 0.05), (1.0 - smoothstep(0.0, 0.022, abs(cut - 0.5))) * 0.75);
         shine = 0.34;
+        let beat = 0.86 + 0.14 * sin(view_bindings::globals.time * 0.9 + tint.r * 31.0 + tint.b * 17.0);
+        ember = tint.rgb * (0.55 + 0.75 * smoothstep(0.32, 0.68, cut)) * beat * 1.25 * hour.part.y;
     } else if stuff == 4u {
         shine = 0.16;
     }
@@ -222,7 +229,7 @@ fn city(p: vec3<f32>, n: vec3<f32>, tint: vec4<f32>, uv: vec2<f32>, blur: f32, c
     let back = reflect(normalize(p), n);
     let rim = pow(clamp(dot(back, hour.source.xyz), 0.0, 1.0), 10.0);
     out += (heaven(vec2<f32>(0.3, 0.3)) * 0.22 + hour.sun.rgb * rim) * shine;
-    return out;
+    return out + ember;
 }
 
 struct Varying {
@@ -278,6 +285,15 @@ fn fragment(in: Varying) -> @location(0) vec4<f32> {
         color = vec4<f32>(mix(c, in.haze.rgb, in.haze.a), 1.0);
     } else if part == 2u {
         color = vec4<f32>(sky(normalize(p)), 1.0);
+    } else if part == 4u {
+        // O clarão é redondo. A luz que sobe é um risco que se desfaz no alto.
+        let beat = 0.88 + 0.12 * sin(view_bindings::globals.time * 0.9 + in.color.r * 31.0 + in.color.b * 17.0);
+        let r = length(in.uv);
+        let up = in.uv.y - 2.0;
+        let ball = pow(max(1.0 - r, 0.0), 2.2);
+        let ray = exp(-in.uv.x * in.uv.x * 7.0) * (1.0 - abs(in.uv.x)) * pow(max(1.0 - up, 0.0), 1.5)
+            * smoothstep(0.0, 0.08, up);
+        color = vec4<f32>(in.color.rgb * 1.5, select(ball, ray, in.uv.y >= 2.0) * in.color.a * beat);
     } else {
         let drift = vec2<f32>(0.022, 0.009) * view_bindings::globals.time;
         let puff = puffs(in.uv + drift + noise(in.uv * 0.8 - drift) * 0.7);

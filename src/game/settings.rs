@@ -37,10 +37,41 @@ impl Preset {
     }
 }
 
+/// De que controle são os botões que o jogo mostra.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Buttons {
+    /// Os da marca do controle ligado.
+    #[default]
+    Auto,
+    Xbox,
+    PlayStation,
+    Nintendo,
+}
+
+impl Buttons {
+    pub const ALL: [Self; 4] = [Self::Auto, Self::Xbox, Self::PlayStation, Self::Nintendo];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => t!("botoes.auto"),
+            Self::Xbox => "Xbox",
+            Self::PlayStation => "PlayStation",
+            Self::Nintendo => "Nintendo",
+        }
+    }
+    /// O próximo da lista, ou o anterior, dando a volta.
+    pub fn turn(self, next: bool) -> Self {
+        let i = Self::ALL.iter().position(|b| *b == self).unwrap_or(0);
+        let by = if next { 1 } else { Self::ALL.len() - 1 };
+        Self::ALL[(i + by) % Self::ALL.len()]
+    }
+}
+
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub language: Lang,
+    pub buttons: Buttons,
     pub preset: Preset,
     /// Falso até a primeira medição automática.
     pub measured: bool,
@@ -77,6 +108,7 @@ impl Default for Settings {
     fn default() -> Self {
         let mut s = Self {
             language: Lang::default(),
+            buttons: Buttons::Auto,
             preset: Preset::Medio,
             measured: false,
             scale: 100,

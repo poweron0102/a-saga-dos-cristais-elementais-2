@@ -3,6 +3,7 @@
 use crate::game::{
     prologue::game::Game,
     rules::{MINE, RUDEUS},
+    settings::{Buttons, Settings},
 };
 use bevy::{input::InputSystems, prelude::*};
 
@@ -28,21 +29,50 @@ pub enum Gear {
     Keys,
     Xbox,
     Sony,
+    Nintendo,
     Touch,
 }
 
 impl Gear {
     pub fn pad(self) -> bool {
-        matches!(self, Self::Xbox | Self::Sony)
+        matches!(self, Self::Xbox | Self::Sony | Self::Nintendo)
     }
     pub fn touch(self) -> bool {
         self == Self::Touch
     }
-    pub fn of(pad: &Gamepad) -> Self {
-        if pad.vendor_id() == Some(0x054c) {
-            Self::Sony
+    /// O botão que confirma nos menus. No Nintendo o A fica à direita, e não embaixo.
+    pub fn ok(self) -> GamepadButton {
+        if self == Self::Nintendo {
+            GamepadButton::East
         } else {
-            Self::Xbox
+            GamepadButton::South
+        }
+    }
+    pub fn back(self) -> GamepadButton {
+        if self == Self::Nintendo {
+            GamepadButton::South
+        } else {
+            GamepadButton::East
+        }
+    }
+}
+
+impl Buttons {
+    /// Os botões que se mostram para este controle: os escolhidos nas opções ou, no
+    /// automático, os da marca dele.
+    pub fn of(self, pad: &Gamepad) -> Gear {
+        self.chosen().unwrap_or(match pad.vendor_id() {
+            Some(0x054c) => Gear::Sony,
+            Some(0x057e) => Gear::Nintendo,
+            _ => Gear::Xbox,
+        })
+    }
+    pub fn chosen(self) -> Option<Gear> {
+        match self {
+            Self::Auto => None,
+            Self::Xbox => Some(Gear::Xbox),
+            Self::PlayStation => Some(Gear::Sony),
+            Self::Nintendo => Some(Gear::Nintendo),
         }
     }
 }
@@ -58,6 +88,9 @@ pub struct Hands {
     pub last: Grip,
     last_gear: Gear,
     gears: [Gear; 2],
+    /// A escolha das opções, e os botões do controle que alguém usou por último.
+    buttons: Buttons,
+    pad_gear: Option<Gear>,
     /// Um controle em uso sumiu neste quadro: hora de pausar.
     pub fell: bool,
     /// A dois, de quem é o controle que está desligado.
@@ -111,6 +144,15 @@ impl Hands {
     pub fn menu(&self) -> Gear {
         self.last_gear
     }
+    /// Os botões do controle ligado, mesmo com o teclado em uso. Sem nenhum, os do Xbox.
+    pub fn pad(&self) -> Gear {
+        let other = self.buttons.chosen().or(self.pad_gear);
+        other.unwrap_or(Gear::Xbox)
+    }
+    /// Os botões deste controle.
+    pub fn brand(&self, pad: &Gamepad) -> Gear {
+        self.buttons.of(pad)
+    }
     /// A dois, de quem é este aparelho.
     pub fn owner(&self, grip: Grip) -> Option<usize> {
         self.pair?.iter().position(|g| *g == grip)
@@ -135,16 +177,22 @@ impl Hands {
     }
     fn name(&mut self, pads: &Query<(Entity, &Gamepad)>) {
         // Controle desligado guarda o nome que tinha.
+        let buttons = self.buttons;
         let gear = |grip: Grip, old: Gear| match grip {
             Grip::Keys => Gear::Keys,
             Grip::Touch => Gear::Touch,
             Grip::Pad(e) => match pads.get(e) {
-                Ok((_, pad)) => Gear::of(pad),
-                Err(_) if old.pad() => old,
-                Err(_) => Gear::Xbox,
+                Ok((_, pad)) => buttons.of(pad),
+                Err(_) if old.pad() => buttons.chosen().unwrap_or(old),
+                Err(_) => buttons.chosen().unwrap_or(Gear::Xbox),
             },
         };
         self.last_gear = gear(self.last, self.last_gear);
+        let first = || pads.iter().min_by_key(|p| p.0).map(|p| buttons.of(p.1));
+        self.pad_gear = match self.last {
+            Grip::Pad(_) => Some(self.last_gear),
+            _ => first().or(self.pad_gear),
+        };
         if let Some(pair) = self.pair {
             self.gears = [0, 1].map(|i| gear(pair[i], self.gears[i]));
         }
@@ -166,10 +214,12 @@ pub fn track(
     clicks: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
     pads: Query<(Entity, &Gamepad)>,
+    settings: Option<Res<Settings>>,
     mut hands: ResMut<Hands>,
     mut leaning: Local<Vec<Entity>>,
 ) {
     let mut next = hands.clone();
+    next.buttons = settings.map_or(default(), |s| s.buttons);
     let there = |grip: Grip| match grip {
         Grip::Keys | Grip::Touch => true,
         Grip::Pad(e) => pads.contains(e),
@@ -269,6 +319,30 @@ mod tests {
             .press(KeyCode::KeyW);
         w.run_system_once(track).unwrap();
         assert_eq!(w.resource::<Hands>().grip(RUDEUS), Grip::Keys);
+    }
+
+    #[test]
+    fn the_buttons_follow_the_brand_or_the_choice() {
+        let mut w = world();
+        let pad = w.spawn(Gamepad::default()).id();
+        press(&mut w, pad);
+        w.run_system_once(track).unwrap();
+        assert_eq!(w.resource::<Hands>().menu(), Gear::Xbox);
+        w.insert_resource(Settings {
+            buttons: Buttons::Nintendo,
+            ..default()
+        });
+        w.run_system_once(track).unwrap();
+        let h = w.resource::<Hands>();
+        assert_eq!((h.menu(), h.pad()), (Gear::Nintendo, Gear::Nintendo));
+        // Quem volta ao teclado vê teclas, e o controle continua com os botões dele.
+        rest(&mut w, pad);
+        w.resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        w.resource_mut::<Settings>().buttons = Buttons::PlayStation;
+        w.run_system_once(track).unwrap();
+        let h = w.resource::<Hands>();
+        assert_eq!((h.menu(), h.pad()), (Gear::Keys, Gear::Sony));
     }
 
     #[test]

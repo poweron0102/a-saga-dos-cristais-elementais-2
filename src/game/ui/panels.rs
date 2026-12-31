@@ -29,9 +29,9 @@ fn open(
     counter: Res<Counter>,
     progress: Res<Progress>,
     focus: ResMut<Focus>,
-    device: Res<Device>,
+    hands: Res<Hands>,
 ) {
-    draw(ui, counter.0, &progress, focus, device.0, None);
+    draw(ui, counter.0, &progress, focus, hands.menu(), None);
 }
 
 fn draw(
@@ -39,7 +39,7 @@ fn draw(
     after: After,
     progress: &Progress,
     mut focus: ResMut<Focus>,
-    pad: bool,
+    gear: Gear,
     keep: Option<usize>,
 ) {
     let root = ui.frame((Screen, DespawnOnExit(PlayState::Panel)), 7);
@@ -64,13 +64,9 @@ fn draw(
             return;
         }
     }
-    let keys: [(&str, &str); 2] = if pad {
-        [("A", "Confirmar"), ("B", "Voltar")]
-    } else {
-        [("Enter", "Confirmar"), ("Esc", "Voltar")]
-    };
     ui.shade(root, rect(20., 656., 460., 46.), 0.9);
-    ui.hints(root, 92., 666., &keys);
+    let keys = ["{Enter|ok} Confirmar", "{Esc|voltar} Voltar"];
+    ui.hints(root, 92., 666., gear, &keys);
 }
 
 fn shop(ui: &mut Ui, root: Entity, u: Upgrade, progress: &Progress) {
@@ -274,7 +270,7 @@ fn choose(
     mut ui: Ui,
     nav: Res<Nav>,
     counter: Res<Counter>,
-    device: Res<Device>,
+    hands: Res<Hands>,
     mut focus: ResMut<Focus>,
     mut progress: ResMut<Progress>,
     mut run: ResMut<Run>,
@@ -291,7 +287,7 @@ fn choose(
                     for (e, _) in &screen {
                         ui.cmd.entity(e).despawn();
                     }
-                    draw(ui, counter.0, &progress, focus, device.0, Some(0));
+                    draw(ui, counter.0, &progress, focus, hands.menu(), Some(0));
                 }
                 return;
             }

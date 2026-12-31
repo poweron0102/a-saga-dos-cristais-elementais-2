@@ -20,7 +20,11 @@ Execute o comando na raiz do projeto. A primeira compilação pode levar mais de
 
 ## Jogar o prólogo
 
-**Novo jogo** pede a dificuldade (Leve, Normal ou Difícil, que dá para trocar na pausa) e conta a abertura. Segurar **Q**, ou o direcional para cima no controle, mostra os comandos e números na tela. Os botões que aparecem são sempre os do aparelho em uso.
+**Novo jogo** pede a dificuldade (Leve, Normal ou Difícil, que dá para trocar na pausa) e conta a abertura. Segurar **Q**, ou o direcional para cima no controle, mostra os números e o botão de cada ação em cima dela. Os botões que aparecem são sempre os do aparelho em uso, com o desenho de cada marca: Xbox, PlayStation ou Nintendo.
+
+A lista completa está em **Controles**, no menu principal, na pausa e nas opções: um desenho do controle ou do teclado, que acende conforme você aperta, com o que cada botão faz. Para sair dela com o controle, segure o botão de voltar.
+
+Na tabela, os botões do controle são os do Xbox.
 
 | Ação | Teclado e mouse | Controle |
 |---|---|---|
@@ -37,7 +41,7 @@ Execute o comando na raiz do projeto. A primeira compilação pode levar mais de
 | Trocar de herói (solo) | F | Y |
 | Oficina e Grimório, até no meio da luta | Tab | Select |
 | Passar a fala | Enter | ↓ |
-| Ver os comandos | Segurar Q | Segurar ↑ |
+| Ver os botões e os números | Segurar Q | Segurar ↑ |
 | Pausa | Esc | Start |
 
 ### No celular
@@ -76,7 +80,7 @@ O prólogo se joga com os dedos, na versão web aberta no celular. Os botões ap
 - **Solo.** Alterne entre os heróis com F ou L3. A IA assume o parceiro: ela desvia, responde aos chefes, segura placas e se levanta sozinha depois de 12 s.
 - **Cooperação local.** Com um controle conectado, Rudeus usa teclado e mouse e Mine usa o controle. Com dois controles, cada pessoa usa um.
 
-Nos menus, use W/S, setas, direcional ou mouse. Confirme com Enter, Espaço ou A.
+Nos menus, use W/S, setas, direcional ou mouse. Confirme com Enter, Espaço ou A. No controle do Nintendo, quem confirma é o botão da direita, que lá é o A, e o de baixo volta.
 
 | Ação | Teclado e mouse | Controle |
 |---|---|---|
@@ -92,7 +96,7 @@ Nos menus, use W/S, setas, direcional ou mouse. Confirme com Enter, Espaço ou A
 | Fogo, Água, Terra, Ar | 1, 2, 3, 4 | A, B, X, Y |
 | Trocar de herói (solo) | F | L3 |
 | Oficina e Grimório, fora de combate | Tab | Select |
-| Pausa, comandos e opções | Esc ou F1 | Start |
+| Pausa, controles e opções | Esc ou F1 | Start |
 
 **Ordens para a IA.** Z pede um ataque no ponto indicado, inclusive num totem. X pede construção ou proteção. V pede infusão ou apoio com balista. B chama o parceiro de volta. No controle, segure R3 e pressione RT, LT, RB ou o botão de esquiva.
 
@@ -136,7 +140,7 @@ Tab abre a tela fora de combate. No solo, cada lado ocupa a tela inteira e G tro
 
 ## Desempenho e opções
 
-Na primeira execução o jogo mede a máquina e escolhe um dos cinco níveis: Mínimo, Baixo, Médio, Alto ou Ultra. No celular ele já começa no Baixo. Tudo pode ser ajustado em **Opções**, no menu ou na pausa: idioma, resolução do 3D (a interface continua nítida), sombras, antisserrilhado, brilho, partículas, luzes de magia, sincronia vertical, limite de quadros, tela cheia, contador de quadros, tremor, clarões e volumes.
+Na primeira execução o jogo mede a máquina e escolhe um dos cinco níveis: Mínimo, Baixo, Médio, Alto ou Ultra. No celular ele já começa no Baixo. Tudo pode ser ajustado em **Opções**, no menu ou na pausa, em quatro abas: idioma, de que marca são os botões do controle (automático, Xbox, PlayStation ou Nintendo), resolução do 3D (a interface continua nítida), sombras, antisserrilhado, brilho, partículas, luzes de magia, sincronia vertical, limite de quadros, tela cheia, contador de quadros, tremor, clarões e volumes.
 
 Com o **Ajuste automático** ligado, a resolução do 3D baixa por conta própria quando o ritmo cai, por exemplo quando o notebook esquenta. Se ainda travar, reduza as **Sombras** e ponha a energia do sistema em modo de desempenho.
 
@@ -164,6 +168,7 @@ cargo build --release
 - **Robô do prólogo.** `cargo test --features dev bot::tests` joga o mapa inteiro do começo ao fim nas três dificuldades. Com `-- --ignored outras_sortes`, joga mais 80 partidas com sortes diferentes, para achar quem trava no caminho.
 - **Mapa gigante.** `CRISTAIS_BENCH=5 cargo run --release` abre o jogo num campo aberto com o prólogo inteiro repetido cinco vezes, sem mexer no save. No laboratório, `prologo bench 5` abre o mesmo mapa e `filma passeio 20` leva a dupla por ele a 20 blocos por segundo, para o `bench` medir o cenário entrando e saindo da memória. O mapa está em [src/game/prologue/bench.rs](src/game/prologue/bench.rs).
 - **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
+- **Menus e botões.** `python3 tools/menus.py` refaz as peças dos menus em `assets/ui/menu`, e `python3 tools/controles.py`, os controles e a folha de botões em `assets/ui/controles` (precisam de Pillow e do Rsvg, que o Ubuntu já traz). Um texto do jogo cita um botão com `{E|RB}`: antes da barra o do teclado, depois o do controle, que sai com o desenho da marca certa.
 - **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
 
 ### Textos e idiomas

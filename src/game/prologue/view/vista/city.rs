@@ -3,7 +3,7 @@
 //! cristais partidos, o muro e o aqueduto por cima do rio.
 use super::{
     Scene,
-    clay::{Clay, Paint, Stuff},
+    clay::{Clay, Corner, Paint, Stuff},
     dice, ink, smooth,
 };
 use crate::game::visuals::art::{pitch, roll, yaw};
@@ -62,6 +62,42 @@ impl Scene {
         town.houses();
         town.aqueduct();
         town.outskirts();
+    }
+}
+
+/// Altura de um cristal inteiro.
+const TALL: f32 = 58.;
+
+impl Scene {
+    /// O clarão de cada cristal vivo e a luz que sobe dele até o céu. São folhas viradas
+    /// para o olho: na cor vai o tom, e em `a` a força. Na folha alta `uv.y` passa de 1.
+    pub fn shine(&self, clay: &mut Clay) {
+        for (x, z, hue, _) in SHARDS {
+            let p = self.city + Vec2::new(x, -z);
+            let foot = Vec3::new(p.x, self.hill(p) - self.drop, -p.y);
+            let aside = Vec3::new(p.y, 0., p.x).normalize();
+            let toward = -foot.normalize() * 14.;
+            let tone = ink(hue).lerp(Vec3::ONE, 0.12);
+            let mut sheet = |low: f32, high: f32, wide: f32, tall: f32, force: f32| {
+                let corner = |sx: f32, sy: f32| Corner {
+                    at: foot
+                        + toward
+                        + aside * sx * wide
+                        + Vec3::Y * (low + (high - low) * (sy * 0.5 + 0.5)),
+                    normal: Vec3::Y,
+                    tint: tone.extend(force),
+                    uv: Vec2::new(sx, if tall > 0. { 2. + sy * 0.5 + 0.5 } else { sy }),
+                };
+                clay.quad([
+                    corner(-1., -1.),
+                    corner(1., -1.),
+                    corner(1., 1.),
+                    corner(-1., 1.),
+                ]);
+            };
+            sheet(TALL * 0.5 - 62., TALL * 0.5 + 62., 62., 0., 0.62);
+            sheet(TALL * 0.55, TALL * 0.55 + 330., 13., 1., 0.42);
+        }
     }
 }
 
@@ -314,6 +350,9 @@ impl Town<'_> {
     /// Os quatro cristais, um em cada bairro: o corpo rachado, a ponta caída e os menores
     /// em volta.
     fn crystals(&mut self) {
+        if self.scene.alive {
+            return self.whole();
+        }
         for (k, (x, z, hue, lean)) in SHARDS.into_iter().enumerate() {
             let gray = ink(0x8f8d99);
             let c = gray.lerp(ink(hue), 0.55);
@@ -351,6 +390,33 @@ impl Town<'_> {
                 let at = self.at(x + dx, 0., z + dz);
                 let tilt = roll(more) * yaw(n as f32);
                 self.clay.lathe(at, tilt, 6, &small, glass);
+            }
+        }
+    }
+
+    /// Os quatro cristais como eram: inteiros, em pé e da cor do Veio de cada um.
+    fn whole(&mut self) {
+        for (k, (x, z, hue, lean)) in SHARDS.into_iter().enumerate() {
+            let glass = |k: f32| Paint(ink(hue) * k, Stuff::Crystal);
+            let foot = self.at(x, -3., z);
+            let turn = yaw(k as f32 * 0.7 + 0.3);
+            let tilt = roll(lean * 0.35) * turn;
+            let tall = TALL + 5. * dice(k as i32, 3);
+            let body = [(5.8, -3.), (9.4, 10.), (8.6, tall - 14.), (0., tall)];
+            self.clay.lathe(foot, tilt, 6, &body, glass(1.));
+            for (n, (dx, dz, size, more)) in [
+                (9., 5., 0.62, -0.42),
+                (-8., 6., 0.5, 0.36),
+                (2., 8., 0.36, 0.1),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let small = [(3.6, -3.), (5., 6.), (4.2, 24.), (0., 33.)];
+                let small = small.map(|(r, y)| (r * size * 1.3, y * size));
+                let at = self.at(x + dx, 0., z + dz);
+                let tilt = roll(more) * yaw(n as f32);
+                self.clay.lathe(at, tilt, 6, &small, glass(0.85));
             }
         }
     }

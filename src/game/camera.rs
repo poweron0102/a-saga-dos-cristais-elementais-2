@@ -263,10 +263,7 @@ pub(super) fn quality(
 }
 
 fn title(mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>) {
-    let target = Vec3::new(-1.56, 1.44, 0.);
-    *camera.0 =
-        Transform::from_translation(target + Vec3::new(0., 3.2, 10.)).looking_at(target, Vec3::Y);
-    *camera.1 = ortho(5.25);
+    (*camera.0, *camera.1) = super::visuals::title::camera();
 }
 
 pub fn position(at: Vec2) -> Transform {

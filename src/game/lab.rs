@@ -427,8 +427,8 @@ fn advance(world: &mut World) {
                 }
                 script.wait = 2;
             }
-            // controle [sony]: liga mais um controle de mentira. O primeiro é o 0.
-            // desliga [n] e religa [n] [sony]: tira e devolve o controle n.
+            // controle [sony|nintendo]: liga mais um controle de mentira. O primeiro é o 0.
+            // desliga [n] e religa [n] [sony|nintendo]: tira e devolve o controle n.
             "controle" | "desliga" | "religa" => {
                 use bevy::input::gamepad::{GamepadConnection, GamepadConnectionEvent};
                 let e = if name == "controle" {
@@ -443,12 +443,34 @@ fn advance(world: &mut World) {
                 } else {
                     GamepadConnection::Connected {
                         name: "Laboratório".into(),
-                        vendor_id: arg.contains("sony").then_some(0x054c),
+                        vendor_id: match arg.split(' ').next_back() {
+                            Some("sony") => Some(0x054c),
+                            Some("nintendo") => Some(0x057e),
+                            _ => None,
+                        },
                         product_id: None,
                     }
                 };
                 world.write_message(GamepadConnectionEvent::new(e, connection));
                 script.wait = 3;
+            }
+            // guia [vila|dupla]: abre a tela de controles.
+            "guia" => {
+                use super::ui::guide::{Book, Open};
+                world.resource_mut::<Open>().0 = Some(match arg {
+                    "vila" => Book::Village,
+                    arg => Book::Prologue {
+                        coop: arg == "dupla",
+                    },
+                });
+                script.wait = 6;
+            }
+            // botoes <0..3>: de que controle são os botões: automático, Xbox, PlayStation
+            // e Nintendo.
+            "botoes" => {
+                let n: usize = arg.parse().unwrap_or(0);
+                world.resource_mut::<super::settings::Settings>().buttons =
+                    super::settings::Buttons::ALL[n.min(3)];
             }
             // botao <nome> [n]: um toque no controle n. aperta e larga: segurar e soltar.
             "botao" | "aperta" | "larga" => {

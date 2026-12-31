@@ -1,5 +1,6 @@
 //! Peças pequenas da interface do prólogo: teclas, textos com sombra e o pincel que
 //! muda o que já está na tela sem refazer nada à toa.
+pub use super::glyphs::{Key, Knob, cap, knob};
 use super::{
     hands::{Gear, Hands},
     touch::Spot,
@@ -8,7 +9,7 @@ use crate::game::{
     lang::t,
     prologue::game::Game,
     rules::{MINE, RUDEUS},
-    ui::{CREAM, INK, NAVY, Screen, Ui, rect},
+    ui::{INK, Screen, Ui, rect},
     visuals::art::color,
 };
 use bevy::{
@@ -138,18 +139,6 @@ pub fn pie(start: f32, stops: &[(f32, Color)]) -> ConicGradient {
 }
 
 // ---------- teclas ----------
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Key {
-    Cap(&'static str),
-    /// Os botões do mouse.
-    Left,
-    Right,
-    /// Um desenho no lugar do nome, para os botões do PlayStation.
-    Sign(&'static str),
-    /// Um botão que está na própria tela.
-    Spot(Spot),
-}
-
 /// O que cada tecla faz, para as dicas falarem a língua do aparelho em uso.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Deed {
@@ -260,7 +249,7 @@ pub fn keys(deed: Deed, s: &Seat) -> Vec<Key> {
     match s.gear {
         Gear::Keys => typed(deed, s),
         Gear::Touch => tapped(deed, s),
-        gear => padded(deed, s, gear == Gear::Sony),
+        _ => padded(deed, s),
     }
 }
 
@@ -308,7 +297,8 @@ fn typed(deed: Deed, s: &Seat) -> Vec<Key> {
     match deed {
         Deed::Walk => all(&["W", "A", "S", "D"]),
         Deed::Sway => all(&["A", "D"]),
-        Deed::Aim | Deed::Pick | Deed::Next => vec![],
+        Deed::Aim => vec![Point],
+        Deed::Pick | Deed::Next => vec![],
         Deed::Hammer => vec![Left],
         Deed::Guard | Deed::Cancel => vec![Right],
         Deed::Dodge => all(&[t!("tecla.espaco")]),
@@ -329,56 +319,7 @@ fn typed(deed: Deed, s: &Seat) -> Vec<Key> {
     }
 }
 
-/// Os botões do controle, com o nome que têm em cada um.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Knob {
-    A,
-    B,
-    X,
-    Y,
-    Lb,
-    Rb,
-    Lt,
-    Rt,
-    Up,
-    Down,
-    Side,
-    Select,
-    Start,
-    LeftStick,
-    RightStick,
-}
-
-pub fn knob(b: Knob, sony: bool) -> Vec<Key> {
-    use Knob::*;
-    let name = |xbox, other| vec![Key::Cap(if sony { other } else { xbox })];
-    let face = |xbox, file| {
-        vec![if sony {
-            Key::Sign(file)
-        } else {
-            Key::Cap(xbox)
-        }]
-    };
-    match b {
-        A => face("A", "ps_xis"),
-        B => face("B", "ps_bola"),
-        X => face("X", "ps_quadrado"),
-        Y => face("Y", "ps_triangulo"),
-        Lb => name("LB", "L1"),
-        Rb => name("RB", "R1"),
-        Lt => name("LT", "L2"),
-        Rt => name("RT", "R2"),
-        Up => name("↑", "↑"),
-        Down => name("↓", "↓"),
-        Side => vec![Key::Cap("←"), Key::Cap("→")],
-        Select => name("Select", "Create"),
-        Start => name("Start", "Options"),
-        LeftStick => name("LS", "L"),
-        RightStick => name("RS", "R"),
-    }
-}
-
-fn padded(deed: Deed, s: &Seat, sony: bool) -> Vec<Key> {
+fn padded(deed: Deed, s: &Seat) -> Vec<Key> {
     use Knob::*;
     let spells = [Rt, Lt, Rb, Lb];
     let b = match deed {
@@ -409,101 +350,7 @@ fn padded(deed: Deed, s: &Seat, sony: bool) -> Vec<Key> {
         Deed::See => Up,
         Deed::Pause => Start,
     };
-    knob(b, sony)
-}
-
-/// Uma ponta de dedo no lugar da tecla: toque aqui.
-fn dab(ui: &mut Ui, base: Entity, top: Entity, size: f32) -> Entity {
-    ui.cmd.entity(base).insert((
-        Node {
-            width: px(size),
-            height: px(size),
-            flex_shrink: 0.,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::MAX,
-            ..default()
-        },
-        BackgroundColor(color(INK).with_alpha(0.5)),
-        BorderColor::all(color(CREAM)),
-    ));
-    ui.cmd.entity(top).insert(Node {
-        width: px(size * 0.42),
-        height: px(size * 0.42),
-        border_radius: BorderRadius::MAX,
-        ..default()
-    });
-    top
-}
-
-/// Tecla creme com a quina de baixo dourada. Devolve o topo, que afunda.
-pub fn cap(ui: &mut Ui, parent: Entity, key: Key, size: f32) -> Entity {
-    let base = ui
-        .cmd
-        .spawn((
-            ChildOf(parent),
-            Node {
-                height: px(size + 3.),
-                min_width: px(size),
-                flex_shrink: 0.,
-                padding: UiRect::bottom(px(3)),
-                border: UiRect::all(px(1.5)),
-                border_radius: BorderRadius::all(px(size * 0.26)),
-                ..default()
-            },
-            BackgroundColor(color(0xb98d4c)),
-            BorderColor::all(color(NAVY)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let top = ui
-        .cmd
-        .spawn((
-            ChildOf(base),
-            Node {
-                flex_grow: 1.,
-                min_width: px(size - 3.),
-                height: percent(100),
-                padding: UiRect::horizontal(px(size * 0.24)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(size * 0.2)),
-                ..default()
-            },
-            BackgroundColor(color(CREAM)),
-        ))
-        .id();
-    let file = match key {
-        Key::Cap(text) => {
-            let e = ui.label(top, 0., 0., text, size * 0.55, NAVY);
-            let font = ui.font(16.).with_font_size(size * 0.55);
-            ui.cmd.entity(e).insert((Node::default(), font));
-            return top;
-        }
-        Key::Left => "mouse_e",
-        Key::Right => "mouse_d",
-        Key::Sign(file) => file,
-        Key::Spot(_) => return dab(ui, base, top, size),
-    };
-    let node = Node {
-        width: px(size
-            * if matches!(key, Key::Sign(_)) {
-                0.62
-            } else {
-                0.58
-            }),
-        height: px(size
-            * if matches!(key, Key::Sign(_)) {
-                0.62
-            } else {
-                0.76
-            }),
-        ..default()
-    };
-    let image = ImageNode::new(ui.assets.load(format!("ui/hud/{file}.png")));
-    ui.cmd.spawn((ChildOf(top), node, image, Pickable::IGNORE));
-    top
+    knob(b, s.gear)
 }
 
 /// Fileira que se ajeita ao conteúdo, para ícones e teclas lado a lado.
@@ -706,7 +553,13 @@ mod tests {
 
     #[test]
     fn no_button_does_two_things_at_once() {
-        for gear in [Gear::Keys, Gear::Xbox, Gear::Sony, Gear::Touch] {
+        for gear in [
+            Gear::Keys,
+            Gear::Xbox,
+            Gear::Sony,
+            Gear::Nintendo,
+            Gear::Touch,
+        ] {
             for s in seats(gear) {
                 let mut used: Vec<(Vec<Key>, Deed)> = vec![];
                 for d in deeds() {
@@ -750,11 +603,11 @@ mod tests {
         none(Deed::Cast(0), &at(RUDEUS, true, true, false));
         // Sozinho no controle, só o escolhido tem botão.
         let him = at(RUDEUS, false, false, false);
-        assert_eq!(keys(Deed::Ask(2), &him), vec![Key::Cap("↓")]);
+        assert_eq!(keys(Deed::Ask(2), &him), knob(Knob::Down, Gear::Xbox));
         none(Deed::Ask(0), &him);
-        assert_eq!(keys(Deed::Summon(1), &him), vec![Key::Cap("RB")]);
+        assert_eq!(keys(Deed::Summon(1), &him), knob(Knob::Rb, Gear::Xbox));
         let her = at(MINE, false, false, false);
-        assert_eq!(keys(Deed::Summon(1), &her), vec![Key::Cap("↓")]);
+        assert_eq!(keys(Deed::Summon(1), &her), knob(Knob::Down, Gear::Xbox));
         // No carro, os dois têm os mesmos botões.
         for i in 0..4 {
             let k = [RUDEUS, MINE].map(|w| keys(Deed::Cast(i), &at(w, false, true, true)));

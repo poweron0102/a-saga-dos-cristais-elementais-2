@@ -769,10 +769,10 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
         if k.turns != turns {
             ui.cmd.entity(k.turn).despawn_related::<Children>();
             for key in &turns {
-                cap(ui, k.turn, *key, 20.);
+                cap(ui, k.turn, *key, key.tall(20.));
             }
-            // Um botão só vai sempre para a frente.
-            if turns.len() == 1 {
+            // O do Rudeus vai sempre para a frente. O direcional já mostra os dois lados.
+            if !turns.is_empty() && seat.who == RUDEUS && left {
                 let node = Node {
                     width: px(9),
                     height: px(11),
@@ -782,7 +782,7 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
             }
             k.turns = turns;
         }
-        // Com as quatro casas ele fica onde o custo aparece, e a lista já o mostra.
+        // Com as quatro casas ele fica onde o custo aparece.
         let hidden = left && see && k.slots.len() == 4;
         b.show(k.turn, !k.turns.is_empty() && on && !hidden);
         // As teclas não encolhem com o kit, senão não dá para ler.
@@ -933,7 +933,7 @@ pub fn draw(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
             if s.keys != keys {
                 ui.cmd.entity(s.cap).despawn_related::<Children>();
                 for key in &keys {
-                    cap(ui, s.cap, *key, 20.);
+                    cap(ui, s.cap, *key, key.tall(20.));
                 }
                 s.keys = keys;
             }

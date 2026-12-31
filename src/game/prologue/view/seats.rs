@@ -5,7 +5,7 @@ use super::{
     hands::{Gear, Grip, Hands},
     hud::NAMES,
     menus::{Act, Launch, tip, tips},
-    widgets::{Brush, Key, Knob, knob, sheet, word},
+    widgets::{Brush, Key, Knob, sheet, word},
 };
 use crate::game::{
     GameState,
@@ -13,10 +13,7 @@ use crate::game::{
     prologue::kit::Kit,
     rules::{MINE, RUDEUS},
     sound::Speaker,
-    ui::{
-        CREAM, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, PINK, RED, Repeat, SELECTED, Tap, Ui,
-        cross, rect, spaced,
-    },
+    ui::{CREAM, Focus, GOLD, INK, LINE, MINT, MUTED, PINK, RED, Repeat, Tap, Ui, cross, rect},
     visuals::art::color,
 };
 use bevy::{
@@ -167,7 +164,7 @@ struct Board {
     top: Entity,
     root: Entity,
     cards: Vec<Card>,
-    /// A chapa de cada herói e o lugar vazio nela.
+    /// A moldura acesa de cada herói e o lugar vazio na placa dele.
     heroes: [[Entity; 2]; 2],
     /// Tempo do sinal vermelho em cada herói.
     flash: [f32; 2],
@@ -268,7 +265,7 @@ pub fn work(
             stick.hush(way(&stick, pad));
             board.sticks.insert(e, stick);
         }
-        deal(&mut ui, &mut board, &all, &pads);
+        deal(&mut ui, &mut board, &all, &pads, &hands);
         table.open = Some(board);
         (table.click, table.over) = (None, None);
         *taps = Tap::default();
@@ -290,7 +287,7 @@ pub fn work(
     let all = hands.devices(on);
     if board.cards.iter().map(|c| c.grip).ne(all.iter().copied()) {
         board.seats.keep(&all);
-        deal(&mut ui, board, &all, &pads);
+        deal(&mut ui, board, &all, &pads, &hands);
     }
 
     // ---------- o que cada um pediu ----------
@@ -308,7 +305,7 @@ pub fn work(
             Grip::Keys => typed(&keys),
             Grip::Touch => Wish::default(),
             Grip::Pad(e) => match pads.get(e) {
-                Ok((_, pad)) => padded(pad, board.sticks.entry(e).or_default()),
+                Ok((_, pad)) => padded(pad, hands.brand(pad), board.sticks.entry(e).or_default()),
                 Err(_) => continue,
             },
         };
@@ -410,26 +407,26 @@ fn way(stick: &Repeat, pad: &Gamepad) -> IVec2 {
     }
 }
 
-fn padded(pad: &Gamepad, stick: &mut Repeat) -> Wish {
+fn padded(pad: &Gamepad, gear: Gear, stick: &mut Repeat) -> Wish {
     let now = way(stick, pad);
     Wish {
         // Sem o relógio, segurar não repete: cada toque é uma escolha.
         side: stick.step(now, 0.).x,
-        ok: pad.just_pressed(GamepadButton::South),
-        back: pad.just_pressed(GamepadButton::East),
+        ok: pad.just_pressed(gear.ok()),
+        back: pad.just_pressed(gear.back()),
     }
 }
 
 // ---------- desenho ----------
 fn build(ui: &mut Ui, then: Then, seats: Seats, known: Vec<Entity>) -> Board {
     let (top, root) = sheet(ui, 16);
-    ui.veil(root, 1.);
-    ui.center(root, 40., spaced(t!("prologo.nome")), 17., MINT);
-    ui.center(root, 68., t!("quem.titulo"), 44., CREAM);
-    let line = ui.center(root, 132., "", 19., MINT);
+    ui.veil(root, 0.93);
+    ui.dusk(root, 0.8);
+    ui.banner(root, 26., t!("prologo.nome"), t!("quem.titulo"), CREAM);
+    let line = ui.center(root, 134., "", 19., MINT);
     let heroes = [RUDEUS, MINE].map(|i| hero(ui, root, i));
-    let go = ui.item(root, rect(480., 594., 320., 52.), DEPTH, 0);
-    ui.center(go, 13., then.word(), 19., CREAM);
+    let go = ui.card(root, rect(470., 594., 340., 60.), DEPTH, 0);
+    ui.center(go, 18., then.word(), 20., CREAM);
     let node = Node {
         justify_content: JustifyContent::Center,
         ..rect(0., 674., 1280., 26.)
@@ -456,9 +453,17 @@ fn build(ui: &mut Ui, then: Then, seats: Seats, known: Vec<Entity>) -> Board {
 fn hero(ui: &mut Ui, root: Entity, who: usize) -> [Entity; 2] {
     let place = PLACES[who];
     let node = rect(place.x - 14., 176., CARD.x + 28., 400.);
-    let plate = ui.plate(root, node, NAVY, LINE);
+    let plate = ui.slab(root, node, "placa");
+    let all = Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        ..default()
+    };
+    let lit = ui.slab(plate, all, "placa_viva");
     ui.cmd
         .entity(plate)
+        .remove::<Pickable>()
         .observe(move |e: On<PointerClick>, mut t: ResMut<Table>| {
             t.click = Some((who, source(e.pointer.id)));
         })
@@ -484,17 +489,24 @@ fn hero(ui: &mut Ui, root: Entity, who: usize) -> [Entity; 2] {
     ui.panel(plate, round(19.), 0x16233a, 1.);
     for (file, node) in [(face, round(25.)), (ring, round(tight))] {
         let image = ImageNode::new(ui.assets.load(file));
-        ui.cmd.spawn((ChildOf(plate), node, image));
+        ui.cmd
+            .spawn((ChildOf(plate), node, image, Pickable::IGNORE));
     }
     ui.center(plate, 172., t!(NAMES[who]), 34., INKS[who]);
     ui.center(plate, 224., t!(CRAFT[who]), 15.5, MUTED);
     let slot = ui.plate(plate, rect(13., 305., CARD.x, CARD.y), INK, LINE);
     ui.center(slot, 28., t!("quem.ninguem"), 16., 0x6b7a90);
-    [plate, slot]
+    [lit, slot]
 }
 
 /// Põe na tela as cartas que faltam e tira as de quem foi desligado.
-fn deal(ui: &mut Ui, board: &mut Board, all: &[Grip], pads: &Query<(Entity, &Gamepad)>) {
+fn deal(
+    ui: &mut Ui,
+    board: &mut Board,
+    all: &[Grip],
+    pads: &Query<(Entity, &Gamepad)>,
+    hands: &Hands,
+) {
     let mut old = std::mem::take(&mut board.cards);
     for (i, &grip) in all.iter().enumerate() {
         let kept = old.iter().position(|c| c.grip == grip);
@@ -503,7 +515,7 @@ fn deal(ui: &mut Ui, board: &mut Board, all: &[Grip], pads: &Query<(Entity, &Gam
         let gear = match grip {
             Grip::Keys => Gear::Keys,
             Grip::Touch => Gear::Touch,
-            Grip::Pad(e) => pads.get(e).map_or(Gear::Xbox, |p| Gear::of(p.1)),
+            Grip::Pad(e) => pads.get(e).map_or(hands.pad(), |p| hands.brand(p.1)),
         };
         // A moldura muda de altura quando muda a conta. A carta, não: ela vai andando.
         if let Some(c) = &card {
@@ -541,16 +553,16 @@ fn deal(ui: &mut Ui, board: &mut Board, all: &[Grip], pads: &Query<(Entity, &Gam
                         let who = t.open.as_ref().and_then(|b| b.seats.at(grip));
                         t.click = who.map(|w| (w, source(e.pointer.id)));
                     });
-                gadget(ui, root, gear, CREAM);
-                ui.label(root, 72., 12., board.name(grip), 18., CREAM);
+                gadget(ui, root, rect(8., 13., 81., 54.), gear);
+                ui.label(root, 100., 12., board.name(grip), 18., CREAM);
                 let tips = ui
                     .cmd
                     .spawn((
                         ChildOf(root),
                         Node {
                             align_items: AlignItems::Center,
-                            column_gap: px(18),
-                            ..rect(72., 42., 240., 28.)
+                            column_gap: px(16),
+                            ..rect(100., 42., 216., 28.)
                         },
                     ))
                     .id();
@@ -580,18 +592,17 @@ fn draw(ui: &mut Ui, brush: &mut Brush, board: &mut Board, over: Option<usize>, 
     brush.ink(board.line, color(ink));
     let ready = board.seats.ready().is_some();
     brush.show(board.go, ready);
-    for (i, [plate, slot]) in board.heroes.into_iter().enumerate() {
+    for (i, [lit, slot]) in board.heroes.into_iter().enumerate() {
         board.flash[i] = (board.flash[i] - dt).max(0.);
         let taken = board.seats.0[i].is_some();
-        let edge = match () {
-            () if board.flash[i] > 0. => RED,
-            () if taken || over == Some(i) => INKS[i],
-            () => LINE,
+        // A moldura acesa já é dourada: a cor do herói só a tinge.
+        let (edge, k) = match () {
+            () if board.flash[i] > 0. => (RED, 1.),
+            () if taken || over == Some(i) => (INKS[i], 1.),
+            () => (LINE, 0.),
         };
-        brush.border(plate, color(edge));
+        brush.tint(lit, color(edge).mix(&Color::WHITE, 0.35).with_alpha(k));
         brush.border(slot, color(edge));
-        let fill = if over == Some(i) { SELECTED } else { NAVY };
-        brush.fill(plate, color(fill).with_alpha(0.96));
     }
     let go = board.then.word();
     let count = board.cards.len();
@@ -643,55 +654,29 @@ fn draw(ui: &mut Ui, brush: &mut Brush, board: &mut Board, over: Option<usize>, 
 fn sides(gear: Gear) -> [Key; 2] {
     match gear {
         Gear::Keys => [Key::Cap("A"), Key::Cap("D")],
-        _ => {
-            let k = knob(Knob::Side, gear == Gear::Sony);
-            [k[0], k[1]]
-        }
+        _ => [Knob::West, Knob::East].map(|k| Key::Pad(k, gear)),
     }
 }
 
-/// Um tecladinho, um controle ou um celular, desenhado com caixas, no canto esquerdo da
-/// carta.
-pub fn gadget(ui: &mut Ui, parent: Entity, gear: Gear, ink: u32) -> Entity {
-    let pad = gear.pad();
-    let hold = ui
-        .cmd
-        .spawn((ChildOf(parent), rect(16., 18., 44., 44.), Pickable::IGNORE))
-        .id();
-    let shell = |x: f32, y: f32, w: f32, h: f32, r: f32| Node {
-        border: UiRect::all(px(2.5)),
-        border_radius: BorderRadius::all(px(r)),
-        ..rect(x, y, w, h)
+/// O aparelho em miniatura: o controle da marca certa, um teclado ou um celular. O lugar
+/// tem a proporção de 3 para 2 do desenho.
+pub fn gadget(ui: &mut Ui, parent: Entity, node: Node, gear: Gear) -> Entity {
+    let i = match gear {
+        Gear::Xbox => 0.,
+        Gear::Sony => 1.,
+        Gear::Nintendo => 2.,
+        Gear::Keys => 3.,
+        Gear::Touch => 4.,
     };
-    let dot = |x: f32, y: f32, w: f32, h: f32| Node {
-        border_radius: BorderRadius::all(px(1.5)),
-        ..rect(x, y, w, h)
+    let cell = Vec2::new(192., 128.);
+    let from = Vec2::new(cell.x * i, 0.);
+    let image = ImageNode {
+        rect: Some(Rect::from_corners(from, from + cell)),
+        ..ImageNode::new(ui.assets.load("ui/controles/aparelhos.png"))
     };
-    let (body, bits) = if gear.touch() {
-        let mut node = dot(14., 5.5, 11., 11.);
-        node.border_radius = BorderRadius::MAX;
-        (shell(0., 9., 44., 27., 5.), vec![node])
-    } else if pad {
-        let bits = vec![
-            dot(7., 9.5, 10., 3.),
-            dot(10.5, 6., 3., 10.),
-            dot(29., 6., 4., 4.),
-            dot(25., 10., 4., 4.),
-        ];
-        (shell(0., 9., 44., 27., 12.), bits)
-    } else {
-        let mut bits: Vec<Node> = (0..10)
-            .map(|i| dot(4. + (i % 5) as f32 * 6.7, 3.5 + (i / 5) as f32 * 6., 4., 4.))
-            .collect();
-        bits.push(dot(10.7, 15.5, 17.5, 3.5));
-        (shell(0., 9., 44., 27., 5.), bits)
-    };
-    let e = ui.panel(hold, body, NAVY, 1.);
-    ui.cmd.entity(e).insert(BorderColor::all(color(ink)));
-    for bit in bits {
-        ui.panel(e, bit, ink, 1.);
-    }
-    hold
+    ui.cmd
+        .spawn((ChildOf(parent), node, image, Pickable::IGNORE))
+        .id()
 }
 
 #[cfg(test)]
@@ -768,18 +753,18 @@ mod tests {
         let mut pad = Gamepad::default();
         let mut stick = Repeat::default();
         pad.digital_mut().press(GamepadButton::DPadLeft);
-        assert_eq!(padded(&pad, &mut stick).side, -1);
+        assert_eq!(padded(&pad, Gear::Xbox, &mut stick).side, -1);
         for _ in 0..200 {
-            assert_eq!(padded(&pad, &mut stick).side, 0);
+            assert_eq!(padded(&pad, Gear::Xbox, &mut stick).side, 0);
         }
         pad.digital_mut().release(GamepadButton::DPadLeft);
-        assert_eq!(padded(&pad, &mut stick).side, 0);
+        assert_eq!(padded(&pad, Gear::Xbox, &mut stick).side, 0);
         pad.analog_mut().set(GamepadAxis::LeftStickX, 0.9);
-        assert_eq!(padded(&pad, &mut stick).side, 1);
+        assert_eq!(padded(&pad, Gear::Xbox, &mut stick).side, 1);
         // Quem já vinha andando quando a tela abriu não escolhe.
         let mut stick = Repeat::default();
         stick.hush(way(&stick, &pad));
-        assert_eq!(padded(&pad, &mut stick).side, 0);
+        assert_eq!(padded(&pad, Gear::Xbox, &mut stick).side, 0);
     }
 
     #[test]

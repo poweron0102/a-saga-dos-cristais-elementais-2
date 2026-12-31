@@ -17,10 +17,11 @@ pub mod outline;
 mod props;
 #[cfg(feature = "lab")]
 pub mod relief;
-mod scene;
+pub mod scene;
 pub mod scenery;
 pub mod surfaces;
-mod title_cast;
+pub mod title;
+pub mod title_cast;
 mod village;
 
 use super::{
@@ -44,13 +45,26 @@ pub struct VisualPlugin;
 impl Plugin for VisualPlugin {
     fn build(&self, app: &mut App) {
         #[cfg(feature = "lab")]
-        app.add_systems(Update, gallery::show.run_if(in_state(GameState::MainMenu)));
+        app.add_systems(
+            Update,
+            gallery::show
+                .after(title::sway)
+                .run_if(in_state(GameState::MainMenu)),
+        );
         app.add_plugins((surfaces::plugin, title_cast::plugin, buckler::plugin))
             .init_resource::<Lamps>()
             .add_systems(PostUpdate, (light_actors, apply_looks, wear_looks).chain())
             .add_systems(
                 OnEnter(GameState::MainMenu),
-                (art::setup.run_if(run_once), scene::title).chain(),
+                (art::setup.run_if(run_once), title::title).chain(),
+            )
+            .add_systems(OnExit(GameState::MainMenu), title::leave)
+            .add_systems(
+                Update,
+                // A vitrine do laboratório tira o cenário e fica com a câmera.
+                title::sway.run_if(
+                    in_state(GameState::MainMenu).and_then(any_with_component::<scene::Title>),
+                ),
             )
             .add_systems(
                 Update,

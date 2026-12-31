@@ -2,7 +2,6 @@
 //! de baixo, que entra na luta e sai sozinho. O resto aparece onde acontece. A dois,
 //! cada um só vê as teclas do próprio aparelho.
 mod kits;
-mod list;
 mod thumbs;
 mod tips;
 
@@ -45,7 +44,7 @@ struct Now<'a> {
     studio: &'a Studio,
     /// O lugar de quem joga com cada herói.
     seats: [Seat; 2],
-    /// Quem segura o botão de ver os comandos.
+    /// Quem segura o botão de ver as teclas e os números.
     see: [bool; 2],
     screen: Vec2,
     /// Os botões da tela de toque: onde estão e o que os dedos fazem neles.
@@ -190,9 +189,6 @@ pub struct Hud {
     /// O retrato dela em camadas, na mesma ordem dos quartos. O corpo é o último.
     layers: Vec<Entity>,
     drained: [f32; 4],
-    /// A lista de comandos de cada um, e o que está escrito nela.
-    lists: [Entity; 2],
-    listed: [Vec<list::Line>; 2],
     pointers: Vec<Pointer>,
     prompts: [Prompt; 2],
     numbers: Vec<Entity>,
@@ -281,7 +277,6 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
             Pickable::IGNORE,
         ))
         .id();
-    let lists = [RUDEUS, MINE].map(|who| list::build(&mut ui, root, who));
     let curtain = ui.panel(root, all, 0x05080f, 1.);
     ui.cmd.entity(curtain).insert(GlobalZIndex(30));
     ui.cmd.insert_resource(Hud {
@@ -307,8 +302,6 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         limbs: vec![],
         layers: vec![],
         drained: [1.; 4],
-        lists,
-        listed: default(),
         pointers,
         prompts,
         numbers,
@@ -449,7 +442,6 @@ pub fn refresh(
     tips::draw(hud, &mut ui, &mut b, &now);
     found(hud, &mut ui, &mut b, &studio, g, spoken.0);
     limbs(hud, &mut ui, &mut b, &now);
-    list::draw(hud, &mut ui, &mut b, &now);
     around(hud, &ui, &mut b, &stage, &now, &sight);
     tips::boarding(hud, &mut ui, &mut b, &now, &sight);
     signal(hud, &mut ui, &mut b, &stage, &now, &sight);
@@ -494,10 +486,7 @@ fn screens(hud: &mut Hud, b: &mut Brush, now: &Now) {
     hud.title_at.1 += dt;
     let t = hud.title_at.1;
     let total = 0.3 + TITLE;
-    let mut alpha = (t / 0.3).min(1.).min((total + 0.5 - t) / 0.5).max(0.);
-    if now.see.contains(&true) {
-        alpha = 0.;
-    }
+    let alpha = (t / 0.3).min(1.).min((total + 0.5 - t) / 0.5).max(0.);
     let [shade, hold, over, name, line] = hud.title;
     let on = alpha > 0.002 && g.title.is_some();
     b.show(shade, on);
@@ -677,7 +666,7 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
     if t.keys != keys {
         ui.cmd.entity(t.skip).despawn_related::<Children>();
         for key in &keys {
-            cap(ui, t.skip, *key, 16.);
+            cap(ui, t.skip, *key, key.tall(16.));
         }
         t.keys = keys;
     }
@@ -792,14 +781,6 @@ fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     // O nome dela vem antes. A barra espera o título sair.
     let titled = g.title.is_some() && hud.title_at.1 < TITLE + 0.6;
     b.show(hud.parts, boss.is_some() && !titled);
-    // A lista de comandos abre no alto, e a barra dá lugar a ela.
-    let (side, size) = match now.see {
-        // No toque não há lista, só os números.
-        _ if w.fleeing || now.touch() => (0., 1.),
-        [true, true] => (0., 0.68),
-        [him, her] => (102. * (f32::from(him) - f32::from(her)), 1.),
-    };
-    b.place(hud.parts, Vec2::new(side, 0.), size, 0.);
     let Some(boss) = boss else {
         hud.drained = [1.; 4];
         return;
@@ -1207,8 +1188,82 @@ mod tests {
             rooms,
             view::hands::Gear,
         },
-        rules::parts,
+        rules::{Land, World, parts},
     };
+
+    const GEARS: [Gear; 4] = [Gear::Keys, Gear::Xbox, Gear::Sony, Gear::Nintendo];
+
+    /// A dupla com três magias e duas máquinas, num chão vazio.
+    fn game(coop: bool) -> Game {
+        let mut g = Game::new(Bag::arriving(rooms::GARAGE, Level::Normal), coop);
+        g.kit.plans[1] = parts::duo_cart();
+        g.world = World::new(Land::empty(40, 40), Level::Normal.rigor());
+        for (i, h) in g.world.heroes.iter_mut().enumerate() {
+            h.place(Vec2::new(18. + i as f32, 18.), 0.);
+        }
+        g.hush();
+        g
+    }
+    fn board(g: &mut Game, who: &[usize]) {
+        let at = g.world.heroes[RUDEUS].at + Vec2::Y * 3.;
+        let id = g.world.summon(&parts::duo_cart(), at, 0., Some(1), 0.);
+        let id = id.unwrap();
+        g.world.machine_mut(id).unwrap().phase = Phase::Live;
+        for i in who {
+            assert!(g.world.mount(*i, id));
+        }
+    }
+    /// Este comando aparece para quem joga com este herói?
+    fn has(g: &Game, who: usize, gear: Gear, deed: Deed) -> bool {
+        let seat = Seat {
+            gear,
+            ..Seat::of(g, &Hands::default(), who)
+        };
+        !usable(g, deed, &seat).is_empty()
+    }
+
+    #[test]
+    fn together_nobody_sees_what_is_of_the_other() {
+        use Deed::*;
+        for gear in GEARS {
+            let mut g = game(true);
+            let him = |g: &Game, d| has(g, RUDEUS, gear, d);
+            let her = |g: &Game, d| has(g, MINE, gear, d);
+            for d in [Ask(0), Swap] {
+                assert!(!him(&g, d) && !her(&g, d), "{gear:?} {d:?}");
+            }
+            assert!(him(&g, Summon(0)) && !him(&g, Cast(0)));
+            assert!(her(&g, Cast(0)) && !her(&g, Summon(0)));
+            board(&mut g, &[RUDEUS, MINE]);
+            // Um só dirige, e a outra só lança.
+            assert!(him(&g, Walk) && !him(&g, Cast(0)) && !him(&g, Aim));
+            assert!(her(&g, Cast(0)) && !her(&g, Walk));
+            g.world.fleeing = true;
+            assert!(him(&g, Sway) && her(&g, Cast(0)) && !her(&g, Sway));
+            for d in [Mount, Recall, Bench, Swap] {
+                assert!(!him(&g, d) && !her(&g, d), "{gear:?} {d:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_missing_does_not_show() {
+        use Deed::*;
+        for gear in GEARS {
+            let mut g = game(false);
+            assert!(has(&g, RUDEUS, gear, Summon(0)) && has(&g, RUDEUS, gear, Bench));
+            // Com ele no volante, ninguém chama máquina.
+            board(&mut g, &[RUDEUS]);
+            g.who = MINE;
+            assert!(!has(&g, MINE, gear, Summon(0)) && has(&g, MINE, gear, Cast(0)));
+            // Antes da Oficina e do Grimório, nada de máquina nem de menu.
+            let mut g = game(false);
+            (g.kit.bench, g.kit.book) = (false, false);
+            for d in [Summon(0), Mount, Recall, Bench] {
+                assert!(!has(&g, RUDEUS, gear, d), "{gear:?} {d:?}");
+            }
+        }
+    }
 
     #[test]
     fn the_ghost_only_teaches_what_works() {
@@ -1221,15 +1276,16 @@ mod tests {
             let all = handling(g, 0, &at(g, who, gear));
             all.into_iter().map(|a| a.1).collect::<Vec<_>>()
         };
-        let [x, b, rb, down] = ["X", "B", "RB", "↓"].map(|k| vec![Key::Cap(k)]);
+        let [x, b, rb, down] =
+            [Knob::X, Knob::B, Knob::Rb, Knob::Down].map(|k| knob(k, Gear::Xbox));
         // Com uma máquina só, o direcional do Rudeus escolhe magia, e não máquina.
         assert_eq!(words(&g, RUDEUS, Gear::Xbox), [&x, &b, &rb].map(Vec::clone));
         assert_eq!(words(&g, RUDEUS, Gear::Keys).len(), 2);
         g.kit.plans[1] = parts::cart();
-        let lb = vec![Key::Cap("LB")];
+        let lb = knob(Knob::Lb, Gear::Xbox);
         assert_eq!(words(&g, RUDEUS, Gear::Xbox)[2], lb);
         g.who = MINE;
-        let sides = vec![Key::Cap("←"), Key::Cap("→")];
+        let sides = knob(Knob::Side, Gear::Xbox);
         assert_eq!(words(&g, MINE, Gear::Xbox)[2..], [sides, down]);
     }
 }

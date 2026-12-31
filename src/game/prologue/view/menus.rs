@@ -19,8 +19,8 @@ use crate::game::{
     },
     rules::{MINE, RUDEUS},
     ui::{
-        CREAM, Cover, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, Nav, RED, Tap, Ui, options, rect,
-        spaced, stopwatch,
+        CREAM, Cover, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, Nav, RED, Tap, Ui, guide, options,
+        rect, stopwatch,
     },
     visuals::art::color,
     voice::{self, Booth},
@@ -109,26 +109,35 @@ pub enum Act {
     Turn,
     Ok,
     Back,
-    /// Ver os comandos durante o jogo.
+    /// Mudar de aba.
+    Page,
+    /// Para os lados e para cima e baixo só com as setas, que as letras fazem outra coisa.
+    Aside,
+    Along,
+    /// Ver os botões e os números durante o jogo.
     See,
 }
 
 impl Act {
     pub fn keys(self, gear: Gear) -> Vec<Key> {
         let typed = |list: &[&'static str]| list.iter().copied().map(Key::Cap).collect();
-        let pad = |b| knob(b, gear == Gear::Sony);
+        let pad = |b| knob(b, gear);
         match self {
             // No toque se escolhe tocando, e o que sobra vira botão.
             _ if gear.touch() => vec![],
             Self::See => keys(Deed::See, &Seat { gear, ..default() }),
-            Self::Choose if gear.pad() => [pad(Knob::Up), pad(Knob::Down)].concat(),
-            Self::Turn if gear.pad() => pad(Knob::Side),
-            Self::Ok if gear.pad() => pad(Knob::A),
-            Self::Back if gear.pad() => pad(Knob::B),
+            Self::Choose | Self::Along if gear.pad() => pad(Knob::Tall),
+            Self::Turn | Self::Aside if gear.pad() => pad(Knob::Side),
+            Self::Ok if gear.pad() => pad(Knob::Ok),
+            Self::Back if gear.pad() => pad(Knob::Back),
+            Self::Page if gear.pad() => [Knob::Lb, Knob::Rb].map(pad).concat(),
             Self::Choose => typed(&["W", "S"]),
             Self::Turn => typed(&["A", "D"]),
+            Self::Aside => typed(&["←", "→"]),
+            Self::Along => typed(&["↑", "↓"]),
             Self::Ok => typed(&["Enter"]),
             Self::Back => typed(&["Esc"]),
+            Self::Page => typed(&["Tab"]),
         }
     }
 }
@@ -240,24 +249,33 @@ fn levels(
 ) {
     const DEPTH: usize = 2;
     if let Some(coop) = launch.0.take() {
+        // Fica no lugar do menu, com o vale e a dupla ainda à vista.
         let (top, root) = sheet(&mut ui, 9);
-        ui.veil(root, 0.965);
-        ui.center(root, 150., spaced(t!("prologo.nome")), 17., MINT);
-        ui.center(root, 184., t!("nivel.titulo"), 44., CREAM);
+        ui.page(root);
+        ui.heading(root, (80., 84.), t!("prologo.nome"), t!("nivel.titulo"));
         for (i, level) in Level::ALL.into_iter().enumerate() {
-            let y = 282. + i as f32 * 88.;
-            let row = ui.item(root, rect(360., y, 560., 74.), DEPTH, i);
-            ui.diamond(row, 24., 30., 11., GOLD);
-            ui.label(row, 58., 12., level.name(), 21., CREAM);
-            ui.label(row, 58., 41., level.about(), 14.5, MUTED);
+            let y = 196. + i as f32 * 112.;
+            let row = ui.card(root, rect(76., y, 500., 98.), DEPTH, i);
+            ui.label(row, 28., 14., level.name(), 25., CREAM);
+            ui.block(row, (28., 47., 448.), level.about(), 15.5, MUTED);
+            // Uma gema para o leve, três para o difícil.
+            for k in 0..=i {
+                let node = rect(454. - k as f32 * 21., 20., 17., 23.);
+                let gem = ui.art(row, node, "gema");
+                let image = ImageNode {
+                    color: color([MINT, GOLD, RED][i]),
+                    ..ImageNode::new(ui.assets.load("ui/menu/gema.png"))
+                };
+                ui.cmd.entity(gem).insert(image);
+            }
         }
-        ui.center(root, 566., t!("nivel.nota"), 15.5, MUTED);
+        ui.label(root, 90., 548., t!("nivel.nota"), 15.5, MUTED);
         let list = [
             (Act::Choose, t!("rodape.selecionar")),
             (Act::Ok, t!("rodape.confirmar")),
             (Act::Back, t!("rodape.voltar")),
         ];
-        tips(&mut ui, root, middle(628.), &list);
+        tips(&mut ui, root, rect(90., 664., 600., 26.), &list);
         focus.open(DEPTH, 3, 1);
         intro.levels = Some(top);
         intro.coop = coop;
@@ -432,16 +450,18 @@ enum Pick {
     Go,
     Seats,
     Level,
+    Controls,
     Options,
     Restart,
     Quit,
 }
 
 /// As linhas da pausa, com o nome na tabela de textos.
-const PAUSE: [(Pick, &str); 6] = [
+const PAUSE: [(Pick, &str); 7] = [
     (Pick::Go, "pausa.continuar"),
     (Pick::Seats, "quem.titulo"),
     (Pick::Level, "pausa.dificuldade"),
+    (Pick::Controls, "menu.controles"),
     (Pick::Options, "opcoes.titulo"),
     (Pick::Restart, "pausa.recomecar"),
     (Pick::Quit, "pausa.menu"),
@@ -484,7 +504,7 @@ fn pause(
     mut stage: ResMut<Stage>,
     desk: Res<Desk>,
     mut texts: Query<&mut Text>,
-    mut options: ResMut<options::Open>,
+    (mut options, mut guide): (ResMut<options::Open>, ResMut<guide::Open>),
     mut table: ResMut<Table>,
     hands: Res<Hands>,
     spoken: Res<Spoken>,
@@ -555,6 +575,11 @@ fn pause(
             options.0 = true;
             return;
         }
+        Pick::Controls => {
+            let coop = stage.game().coop;
+            guide.0 = Some(guide::Book::Prologue { coop });
+            return;
+        }
         Pick::Seats => {
             table.ask = Some(Then::Pause);
             return;
@@ -569,58 +594,64 @@ fn pause(
     state.thaw = true;
 }
 
-/// Escreve a pausa inteira.
+/// Escreve a pausa inteira. O jogo parado continua à vista, à direita.
 fn board(ui: &mut Ui, g: &Game, touch: bool, state: &mut Pause) {
     let (top, root) = sheet(ui, 14);
-    ui.veil(root, 0.84);
-    ui.label(root, 440., 92., t!("pausa.titulo"), 42., CREAM);
+    ui.veil(root, 0.42);
+    ui.page(root);
     let name = crate::game::prologue::rooms::name(g.room);
-    ui.label(root, 442., 146., name, 17., MINT);
+    ui.heading(root, (80., 60.), name, t!("pausa.titulo"));
     let list = picks(g.coop);
-    let pitch = if g.coop { 56. } else { 62. };
+    let pitch = if g.coop { 48. } else { 53. };
     for (i, (pick, name)) in list.iter().enumerate() {
-        let node = rect(440., 194. + i as f32 * pitch, 400., pitch - 10.);
-        let row = ui.item(root, node, 1, i);
-        let y = pitch / 2. - 18.;
-        ui.diamond(row, 22., y + 7., 10., GOLD);
-        ui.label(row, 52., y, t!(name), 19., CREAM);
+        let node = rect(72., 158. + i as f32 * pitch, 500., pitch - 5.);
+        let row = ui.ribbon(root, node, 1, i);
+        let y = pitch / 2. - 16.;
+        ui.label(row, 46., y, t!(name), 21., CREAM);
         if *pick == Pick::Level {
             let text = format!("‹  {}  ›", g.kit.level.name());
-            state.level = Some(ui.label(row, 252., y + 2., text, 16., GOLD));
+            state.level = Some(ui.label(row, 262., y + 3., text, 17., GOLD));
         }
     }
-    let y = 214. + list.len() as f32 * pitch;
+    let plate = ui.slab(root, rect(80., 516., 470., 82.), "placa");
     let facts = [
-        stopwatch(g.kit.seconds as u32),
-        t!("pausa.quedas", n = g.kit.falls),
-        t!(
-            "pausa.segredos",
-            n = g.kit.secrets.len(),
-            total = SECRETS.len()
+        (t!("fim.tempo"), stopwatch(g.kit.seconds as u32)),
+        (t!("fim.quedas"), g.kit.falls.to_string()),
+        (
+            t!("fim.segredos"),
+            t!(
+                "fim.segredos_de",
+                n = g.kit.secrets.len(),
+                total = SECRETS.len()
+            ),
         ),
     ];
-    ui.label(root, 442., y, facts.join("        "), 15.5, MUTED);
-    help(ui, root, y + 30., g.coop, touch);
+    for (i, (name, value)) in facts.into_iter().enumerate() {
+        let x = [30., 212., 324.][i];
+        ui.label(plate, x, 17., name, 14.5, MUTED);
+        ui.label(plate, x, 38., value, 20., GOLD);
+    }
+    help(ui, root, 614., g.coop, touch);
     let list = [
         (Act::Choose, t!("rodape.selecionar")),
         (Act::Ok, t!("rodape.confirmar")),
         (Act::Back, t!("pausa.voltar")),
     ];
-    tips(ui, root, rect(442., 650., 600., 26.), &list);
+    tips(ui, root, rect(90., 664., 600., 26.), &list);
     state.alarm = Some(alert(ui, root));
     state.root = Some(top);
 }
 
-/// Como ver os comandos durante o jogo. A dois, cada um com a própria tecla.
+/// Como ver os botões e os números durante o jogo. A dois, cada um com a própria tecla.
 fn help(ui: &mut Ui, root: Entity, y: f32, coop: bool, touch: bool) {
     if touch {
-        ui.label(root, 442., y, t!("pausa.retrato"), 16., MUTED);
+        ui.label(root, 90., y, t!("pausa.retrato"), 16., MUTED);
         return;
     }
     let node = Node {
         align_items: AlignItems::Center,
         column_gap: px(if coop { 14. } else { 8. }),
-        ..rect(442., y, 600., 26.)
+        ..rect(90., y, 600., 26.)
     };
     let line = ui.cmd.spawn((ChildOf(root), node)).id();
     if coop {
@@ -640,10 +671,9 @@ fn help(ui: &mut Ui, root: Entity, y: f32, coop: bool, touch: bool) {
 fn alert(ui: &mut Ui, root: Entity) -> [Entity; 3] {
     let plate = ui.plate(root, rect(300., 16., 680., 62.), 0x2a1722, RED);
     ui.cmd.entity(plate).insert(Visibility::Hidden);
-    let icon = seats::gadget(ui, plate, Gear::Xbox, RED);
-    ui.cmd.entity(icon).insert(rect(16., 8., 44., 44.));
-    let head = ui.label(plate, 76., 9., "", 17., CREAM);
-    let body = ui.label(plate, 76., 33., "", 15., MUTED);
+    seats::gadget(ui, plate, rect(12., 6., 72., 48.), Gear::Xbox);
+    let head = ui.label(plate, 98., 9., "", 17., CREAM);
+    let body = ui.label(plate, 98., 33., "", 15., MUTED);
     [plate, head, body]
 }
 
@@ -709,12 +739,12 @@ fn end(
     progress.save();
     Kit::erase();
     let (top, root) = sheet(&mut ui, 40);
-    // Atrás do papel continuam os dois, no mirante, com a cidade ao longe.
-    let veil = color(INK).with_alpha(0.62);
+    // Atrás continuam os dois, no mirante, com a cidade ao longe.
+    let veil = color(INK).with_alpha(0.5);
     ui.cmd.entity(top).insert(BackgroundColor(veil));
-    ui.center(root, 96., spaced(t!("fim.selo")), 17., MINT);
-    ui.center(root, 130., t!("fim.titulo"), 54., GOLD);
-    let panel = ui.plate(root, rect(400., 228., 480., 214.), NAVY, LINE);
+    ui.dusk(root, 0.7);
+    ui.banner(root, 62., t!("fim.selo"), t!("fim.titulo"), GOLD);
+    let panel = ui.slab(root, rect(380., 196., 520., 232.), "placa");
     let seen = LATER.iter().filter(|l| kit.seen.contains(l.0));
     let mut later = seen.map(|l| t!(l.1)).collect::<Vec<_>>().join(", ");
     if later.is_empty() {
@@ -732,23 +762,23 @@ fn end(
         (t!("fim.outro_dia"), later),
     ];
     for (i, (name, value)) in facts.into_iter().enumerate() {
-        let y = 18. + i as f32 * 37.;
-        ui.label(panel, 24., y, name, 16., MUTED);
-        ui.block(panel, (212., y, 250.), value, 16., CREAM);
+        let y = 26. + i as f32 * 37.;
+        ui.label(panel, 34., y, name, 16., MUTED);
+        ui.block(panel, (232., y, 262.), value, 16., CREAM);
     }
     drop(g);
     state.bare = hands.bare(pads.iter());
     let ways: &[&str] = if state.bare {
-        ui.center(root, 556., t!("fim.sem_controle"), 17., MUTED);
+        ui.center(root, 540., t!("fim.sem_controle"), 17., MUTED);
         &["pausa.menu"]
     } else {
         &["fim.vila", "pausa.menu"]
     };
     focus.open(1, ways.len(), 0);
     for (i, name) in ways.iter().enumerate() {
-        let node = rect(450., 474. + i as f32 * 64., 380., 54.);
-        let row = ui.item(root, node, 1, i);
-        ui.center(row, 14., t!(name), 19., CREAM);
+        let node = rect(440., 452. + i as f32 * 72., 400., 62.);
+        let row = ui.card(root, node, 1, i);
+        ui.center(row, 19., t!(name), 20., CREAM);
     }
     let list = [
         (Act::Choose, t!("rodape.selecionar")),
@@ -823,19 +853,34 @@ mod tests {
 
     #[test]
     fn who_is_who_only_shows_up_together() {
-        assert_eq!(picks(true).len(), 6);
+        assert_eq!(picks(true).len(), PAUSE.len());
         assert!(picks(false).iter().all(|p| p.0 != Pick::Seats));
     }
 
     #[test]
     fn every_menu_command_has_a_key_on_every_device() {
-        for gear in [Gear::Keys, Gear::Xbox, Gear::Sony] {
-            for act in [Act::Choose, Act::Turn, Act::Ok, Act::Back, Act::See] {
+        for gear in [Gear::Keys, Gear::Xbox, Gear::Sony, Gear::Nintendo] {
+            for act in [
+                Act::Choose,
+                Act::Turn,
+                Act::Ok,
+                Act::Back,
+                Act::Page,
+                Act::Aside,
+                Act::Along,
+                Act::See,
+            ] {
                 assert!(!act.keys(gear).is_empty(), "{act:?} em {gear:?}");
             }
         }
         // No toque não há tecla: voltar é um botão, e o resto é tocar no item.
         assert!(Act::Back.keys(Gear::Touch).is_empty());
-        assert_eq!(Act::Ok.keys(Gear::Sony), vec![Key::Sign("ps_xis")]);
+        assert_eq!(
+            Act::Ok.keys(Gear::Sony),
+            vec![Key::Pad(Knob::A, Gear::Sony)]
+        );
+        // O A do Nintendo fica à direita.
+        let ok = Act::Ok.keys(Gear::Nintendo);
+        assert_eq!(ok, vec![Key::Pad(Knob::B, Gear::Nintendo)]);
     }
 }

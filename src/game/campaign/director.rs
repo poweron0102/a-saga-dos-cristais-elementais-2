@@ -81,7 +81,7 @@ fn advance(
         if matches!(step.goal, Goal::Locks(_))
             && !gear.advanced.iter().any(|g| g.has(BlockKind::CrystalPrism))
         {
-            run.notify("Falta um prisma   •   Oficina (Tab / Select), modelo Prisma");
+            run.notify("Falta um prisma   •   {Tab|select} Oficina, modelo Prisma");
         }
         // Ponto de retorno: onde a dupla estava, se for chão firme.
         if run.step > 0

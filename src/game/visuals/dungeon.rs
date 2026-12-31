@@ -505,7 +505,7 @@ fn paint(p: &mut Painter, entity: Entity, terrain: &Terrain, theme: &Theme) {
         portal(p, root, theme, terrain.gate);
     }
     let count = 84 * p.settings.particles as i32 / 100;
-    scene::sparks(p, entity, count, half + 3.);
+    scene::sparks(p, entity, count, half + 3., &[0xff983c]);
 }
 
 fn bridge(p: &mut Painter, root: At, terrain: &Terrain, theme: &Theme, pos: Vec2) {
@@ -767,10 +767,37 @@ pub fn pillar(p: &mut Painter, root: At, at: Vec3, stone: u32, h: f32) {
     }
 }
 
+/// Cano de latão com cintas de ferro.
+fn pipe(p: &mut Painter, root: At, at: Vec3, height: f32, d: f32) {
+    p.piece(
+        root,
+        Column,
+        BRASS,
+        at + Vec3::Y * (height * 0.5),
+        v(d, height, d),
+    );
+    for k in [0.14, 0.64, 0.9, 1.] {
+        p.piece(
+            root,
+            Column,
+            IRON,
+            at + Vec3::Y * (height * k),
+            v(d * 1.24, 0.16, d * 1.24),
+        );
+    }
+    p.piece(
+        root,
+        Column,
+        ORANGE | GLOW,
+        at + Vec3::Y * (height - 0.12),
+        v(d * 1.08, 0.084, d * 1.08),
+    );
+}
+
 /// Topo das muralhas, com variações por bioma.
 fn rampart(p: &mut Painter, root: At, top: Vec3, theme: &Theme, seed: u32) {
     match theme.biome {
-        Biome::Foundry => scene::pipe(p, root, top, 1.1 + ((seed >> 3) % 11) as f32 * 0.18, 0.96),
+        Biome::Foundry => pipe(p, root, top, 1.1 + ((seed >> 3) % 11) as f32 * 0.18, 0.96),
         Biome::Court => meadow(p, root, top, seed),
         Biome::Village => {
             p.piece(
@@ -791,7 +818,7 @@ fn rampart(p: &mut Painter, root: At, top: Vec3, theme: &Theme, seed: u32) {
             }
         }
         Biome::Embers if seed.is_multiple_of(4) => {
-            scene::pipe(p, root, top, 1.2 + ((seed >> 3) % 9) as f32 * 0.16, 0.8);
+            pipe(p, root, top, 1.2 + ((seed >> 3) % 9) as f32 * 0.16, 0.8);
         }
         Biome::Tide => {
             p.piece(

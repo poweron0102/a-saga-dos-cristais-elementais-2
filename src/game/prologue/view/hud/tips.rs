@@ -229,7 +229,12 @@ fn lesson(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
     let t = (hud.clock / 2.4).fract();
     let held = (0.14..0.56).contains(&t);
     b.place(l.cap, Vec2::new(0., if held { 3. } else { 0. }), 1., 0.);
-    b.fill(l.cap, color(if held { 0xa8ffcf } else { CREAM }));
+    // Tecla muda de cor. Botão de controle acende.
+    if !matches!(l.key, Key::Pad(..)) {
+        b.fill(l.cap, color(if held { 0xa8ffcf } else { CREAM }));
+    }
+    let lit = Color::srgb(1.7, 1.6, 1.3);
+    b.tint(l.cap, if held { lit } else { Color::WHITE });
     b.show(l.aim, held);
     b.show(l.car, (0.56..0.98).contains(&t));
     let pop = ((t - 0.56) / 0.08).clamp(0., 1.);
@@ -444,23 +449,24 @@ mod tests {
             h.ride = Some(1);
         }
         let him = shown(&g, Hint::Flee, RUDEUS, Gear::Xbox);
-        assert_eq!(him, [[Key::Cap("LS")]]);
+        assert_eq!(him, [knob(Knob::LeftStick, Gear::Xbox)]);
         let her = shown(&g, Hint::Flee, MINE, Gear::Sony);
-        assert_eq!(her, [[Key::Cap("R2")]]);
+        assert_eq!(her, [knob(Knob::Rt, Gear::Sony)]);
         // Sozinho, um jogador só aprende as duas.
         g.coop = false;
         for who in [RUDEUS, MINE] {
             let all = shown(&g, Hint::Flee, who, Gear::Xbox);
-            assert_eq!(all, [[Key::Cap("LS")], [Key::Cap("RT")]]);
+            let want = [Knob::LeftStick, Knob::Rt].map(|b| knob(b, Gear::Xbox));
+            assert_eq!(all, want);
         }
     }
 
     #[test]
     fn asking_teaches_to_choose_and_waits_for_the_talk() {
         let mut g = game(false);
-        let pick = vec![Key::Cap("←"), Key::Cap("→")];
+        let [pick, down] = [Knob::Side, Knob::Down].map(|b| knob(b, Gear::Xbox));
         let ask = |g: &Game, gear| shown(g, Hint::Ask, RUDEUS, gear);
-        assert_eq!(ask(&g, Gear::Xbox), [pick, vec![Key::Cap("↓")]]);
+        assert_eq!(ask(&g, Gear::Xbox), [pick, down.clone()]);
         // A terceira magia no direcional continua no mesmo botão.
         g.pick[MINE] = 2;
         assert_eq!(ask(&g, Gear::Xbox).len(), 2);
@@ -469,14 +475,14 @@ mod tests {
             c.clear();
         }
         (g.spells, g.pick[MINE]) = (g.kit.spells(), 0);
-        assert_eq!(ask(&g, Gear::Xbox), [[Key::Cap("↓")]]);
+        assert_eq!(ask(&g, Gear::Xbox), [down]);
         g.say("chegada");
         assert!(ask(&g, Gear::Xbox).is_empty());
         assert_eq!(ask(&g, Gear::Keys).len(), 1);
         // Quem passou para a Mine vê como se lança, com conversa ou sem.
         g.who = MINE;
         let cast = shown(&g, Hint::Ask, MINE, Gear::Xbox);
-        assert_eq!(cast, [[Key::Cap("RT")]]);
+        assert_eq!(cast, [knob(Knob::Rt, Gear::Xbox)]);
     }
 
     #[test]
@@ -499,7 +505,7 @@ mod tests {
     #[test]
     fn a_hint_of_the_other_shows_nothing() {
         let g = game(false);
-        for gear in [Gear::Keys, Gear::Xbox] {
+        for gear in [Gear::Keys, Gear::Nintendo] {
             assert!(shown(&g, Hint::Guard, MINE, gear).is_empty());
             assert_eq!(shown(&g, Hint::Melee, MINE, gear).len(), 1);
             // A pé, a dica de dirigir não vale.

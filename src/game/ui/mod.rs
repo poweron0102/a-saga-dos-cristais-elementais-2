@@ -2,14 +2,26 @@
 //! 1280 × 720 e escalada para a janela. O que sobra dela é de quem se prende às bordas
 //! ([`Screen`]).
 mod config;
+pub mod guide;
 mod hud;
+mod kit;
 pub mod menu;
 pub mod options;
 mod panels;
 mod story;
 use super::{
-    GameState, PlayState, heroes::HeroId, intent::ControlMode, lang::t, persistence::Loadout,
-    tutorial::Run, visuals::art::color,
+    GameState, PlayState,
+    heroes::HeroId,
+    intent::ControlMode,
+    lang::t,
+    persistence::Loadout,
+    prologue::view::{
+        glyphs::{Rich, rich},
+        hands::{Gear, Hands},
+    },
+    settings::Settings,
+    tutorial::Run,
+    visuals::art::color,
 };
 use bevy::{
     ecs::system::SystemParam, input::InputSystems, platform::collections::HashMap, prelude::*,
@@ -32,7 +44,6 @@ impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Focus>()
             .init_resource::<Nav>()
-            .init_resource::<Device>()
             .init_resource::<Tap>()
             .init_resource::<Screen>()
             .insert_resource(Loadout::load())
@@ -42,6 +53,8 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, hud::refresh.run_if(in_state(GameState::Playing)))
             .add_plugins((
                 config::ConfigPlugin,
+                guide::plugin,
+                kit::plugin,
                 menu::plugin,
                 options::plugin,
                 panels::plugin,
@@ -130,10 +143,6 @@ pub struct Tap {
     pub back: bool,
 }
 
-/// Verdadeiro quando o último comando veio de um controle.
-#[derive(Resource, Default, PartialEq)]
-pub struct Device(pub bool);
-
 /// Item em foco em cada tela aberta. Só a de cima recebe comandos.
 #[derive(Resource, Default)]
 pub struct Focus {
@@ -159,6 +168,10 @@ impl Focus {
     }
     pub fn at(&self, depth: usize) -> usize {
         self.levels.get(depth - 1).map_or(0, |l| l.0)
+    }
+    /// Quantas telas estão abertas, uma por cima da outra.
+    pub fn depth(&self) -> usize {
+        self.levels.len()
     }
     pub fn active(&self, depth: usize) -> bool {
         self.levels.len() == depth
@@ -226,19 +239,24 @@ pub fn cross(pad: &Gamepad) -> IVec2 {
 #[allow(clippy::too_many_arguments)]
 fn navigate(
     keys: Res<ButtonInput<KeyCode>>,
-    clicks: Res<ButtonInput<MouseButton>>,
     pads: Query<(Entity, &Gamepad)>,
+    settings: Option<Res<Settings>>,
     state: Option<Res<State<GameState>>>,
     time: Res<Time<Real>>,
     mut held: Local<(HashMap<Entity, Repeat>, usize)>,
     mut nav: ResMut<Nav>,
     mut focus: ResMut<Focus>,
-    mut device: ResMut<Device>,
     mut taps: ResMut<Tap>,
 ) {
     use GamepadButton as B;
     use KeyCode as K;
     let pad = |b| pads.iter().any(|p| p.1.just_pressed(b));
+    // Confirmar e voltar ficam onde a marca do controle manda.
+    let buttons = settings.map_or(default(), |s| s.buttons);
+    let own = |b: fn(Gear) -> B| {
+        let mut all = pads.iter();
+        all.any(|p| p.1.just_pressed(b(buttons.of(p.1))))
+    };
     // Na vila só vale o toque no direcional. No resto, a alavanca também anda e segurar
     // repete.
     let village = state.is_some_and(|s| *s.get() == GameState::Playing);
@@ -285,18 +303,12 @@ fn navigate(
         down: keys.any_just_pressed([K::KeyS, K::ArrowDown]) || way.y > 0,
         left: keys.any_just_pressed([K::KeyA, K::ArrowLeft]) || way.x < 0,
         right: keys.any_just_pressed([K::KeyD, K::ArrowRight]) || way.x > 0,
-        ok: keys.any_just_pressed([K::Enter, K::Space, K::KeyE]) || pad(B::South) || tap.ok,
-        back: keys.just_pressed(K::Escape) || pad(B::East) || tap.back,
+        ok: keys.any_just_pressed([K::Enter, K::Space, K::KeyE]) || own(Gear::ok) || tap.ok,
+        back: keys.just_pressed(K::Escape) || own(Gear::back) || tap.back,
         again: again && way != IVec2::ZERO,
     };
     let next = if focus.raw { Nav::default() } else { next };
     nav.set_if_neq(next);
-    if pads.iter().any(|p| p.1.get_just_pressed().next().is_some()) {
-        device.set_if_neq(Device(true));
-    } else if keys.get_just_pressed().next().is_some() || clicks.get_just_pressed().next().is_some()
-    {
-        device.set_if_neq(Device(false));
-    }
     if next.up != next.down
         && let Some((at, count)) = focus.levels.last_mut()
     {
@@ -306,7 +318,12 @@ fn navigate(
 
 type Row<'a> = (&'a Item, &'a mut BackgroundColor, &'a mut BorderColor);
 
-fn highlight(focus: Res<Focus>, mut rows: Query<Row>, fresh: Query<(), Added<Item>>) {
+/// Os itens de caixa. Os de faixa acendem em [`kit`].
+fn highlight(
+    focus: Res<Focus>,
+    mut rows: Query<Row, Without<kit::Glow>>,
+    fresh: Query<(), Added<Item>>,
+) {
     if !focus.is_changed() && fresh.is_empty() {
         return;
     }
@@ -506,6 +523,12 @@ impl Ui<'_, '_> {
     /// Botão que participa do foco. O clique vale como confirmar.
     pub fn item(&mut self, parent: Entity, node: Node, depth: usize, index: usize) -> Entity {
         let e = self.plate(parent, node, NAVY, LINE);
+        self.focusable(e, depth, index);
+        e
+    }
+
+    /// Faz de um nó um item: o mouse por cima dá o foco, e o clique confirma.
+    fn focusable(&mut self, e: Entity, depth: usize, index: usize) {
         self.cmd
             .entity(e)
             .insert(Item(depth, index))
@@ -520,17 +543,28 @@ impl Ui<'_, '_> {
                     f.click = true;
                 }
             });
-        e
     }
 
-    /// Dicas de teclas no rodapé, conforme o último aparelho usado.
-    pub fn hints(&mut self, parent: Entity, x: f32, y: f32, list: &[(&str, &str)]) {
-        let mut x = x;
-        for (key, action) in list {
-            let w = 18. + key.chars().count() as f32 * 9.;
-            self.key(parent, x, y, w, key);
-            self.label(parent, x + w + 9., y + 1., *action, 16., MUTED);
-            x += w + 9. + action.chars().count() as f32 * 9.2 + 30.;
+    /// Dicas no rodapé, uma por frase com botões: `{Enter|ok} Confirmar`. As teclas são
+    /// as do aparelho dado.
+    pub fn hints(&mut self, parent: Entity, x: f32, y: f32, gear: Gear, list: &[&str]) {
+        let node = Node {
+            position_type: PositionType::Absolute,
+            left: px(x),
+            top: px(y),
+            height: px(26),
+            align_items: AlignItems::Center,
+            column_gap: px(28),
+            ..default()
+        };
+        let line = self.cmd.spawn((ChildOf(parent), node)).id();
+        for text in list {
+            rich(
+                self,
+                line,
+                Node::default(),
+                Rich::new(text, gear, 16., MUTED),
+            );
         }
     }
 }
@@ -694,11 +728,6 @@ impl Ui<'_, '_> {
             .id()
     }
 
-    pub fn key(&mut self, parent: Entity, x: f32, y: f32, w: f32, key: &str) -> Entity {
-        let cap = self.plate(parent, rect(x, y, w, 24.), 0x283950, 0x4e6178);
-        self.center(cap, 2., key, 14., CREAM)
-    }
-
     /// Barra com moldura. Devolve a entidade que encolhe.
     pub fn bar(&mut self, parent: Entity, node: Node, fill: u32) -> Entity {
         let frame = self.panel(parent, node, 0x344059, 1.);
@@ -757,7 +786,6 @@ mod tests {
         let mut w = World::new();
         w.init_resource::<Nav>();
         w.init_resource::<Focus>();
-        w.init_resource::<Device>();
         w.init_resource::<Tap>();
         w.init_resource::<Time<Real>>();
         w.init_resource::<ButtonInput<KeyCode>>();
@@ -796,6 +824,26 @@ mod tests {
         // Fechou a tela, voltam os comandos comuns.
         w.resource_mut::<Focus>().open(1, 3, 0);
         assert!(step(&mut w, 0.01).ok);
+    }
+
+    #[test]
+    fn each_brand_confirms_with_its_own_button() {
+        use crate::game::settings::Buttons;
+        for (buttons, ok) in [
+            (Buttons::Xbox, GamepadButton::South),
+            (Buttons::Nintendo, GamepadButton::East),
+        ] {
+            let mut w = world();
+            w.insert_resource(Settings {
+                buttons,
+                ..default()
+            });
+            let pad = w.spawn(Gamepad::default()).id();
+            step(&mut w, 0.);
+            w.get_mut::<Gamepad>(pad).unwrap().digital_mut().press(ok);
+            let nav = step(&mut w, 0.01);
+            assert!(nav.ok && !nav.back, "{buttons:?}");
+        }
     }
 
     #[test]

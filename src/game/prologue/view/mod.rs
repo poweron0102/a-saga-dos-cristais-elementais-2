@@ -8,6 +8,7 @@ mod canvas;
 mod cues;
 mod desk;
 mod fx;
+pub mod glyphs;
 mod ground;
 pub mod hands;
 mod hud;
@@ -18,9 +19,9 @@ mod relics;
 mod rings;
 pub mod seats;
 pub mod touch;
-mod vista;
+pub mod vista;
 mod wand;
-mod widgets;
+pub mod widgets;
 
 use super::{
     bench,
@@ -107,6 +108,10 @@ impl Plugin for PrologueView {
                     .run_if(resource_exists::<Stage>),
             )
             .add_systems(
+                Update,
+                (vista::backdrop, dungeon::flicker).run_if(in_state(GameState::MainMenu)),
+            )
+            .add_systems(
                 PostUpdate,
                 boss::reach
                     .after(bevy::app::AnimationSystems)
@@ -125,6 +130,7 @@ impl Plugin for PrologueView {
                     .run_if(resource_exists::<Stage>),
             );
         hands::plugin(app);
+        glyphs::plugin(app);
         touch::plugin(app);
         desk::plugin(app);
         menus::plugin(app);

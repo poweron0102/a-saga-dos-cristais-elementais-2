@@ -156,7 +156,7 @@ struct Palm {
 
 impl Palm {
     /// O que os botões deste controle pedem agora.
-    fn read(&mut self, pad: &Gamepad, tab: Tab, slot: usize, dt: f32) -> Vec<Do> {
+    fn read(&mut self, pad: &Gamepad, gear: Gear, tab: Tab, slot: usize, dt: f32) -> Vec<Do> {
         use GamepadButton as B;
         let tap = |b: B| pad.just_pressed(b);
         let mut acts = vec![];
@@ -184,8 +184,8 @@ impl Palm {
         }
         for (b, act) in [
             (B::LeftTrigger2, Do::Undo),
-            (B::South, Do::Place),
-            (B::East, Do::Drop),
+            (gear.ok(), Do::Place),
+            (gear.back(), Do::Drop),
             (B::Start, Do::Close),
         ] {
             if tap(b) {
@@ -527,7 +527,7 @@ pub fn listen(
     desk.wipe = 0.;
     for (e, pad) in &pads {
         let palm = desk.palms.entry(e).or_default();
-        acts.append(&mut palm.read(pad, tab, slot, dt));
+        acts.append(&mut palm.read(pad, hands.brand(pad), tab, slot, dt));
         // Um toque curto não chega a mexer no botão.
         let held = palm.wipe.map_or(0., |t| (t - TAP / 2.) / (WIPE - TAP / 2.));
         desk.wipe = desk.wipe.max(held);
@@ -1108,25 +1108,7 @@ impl Desk {
 fn press(gear: Gear, typed: &'static str, b: Knob) -> Vec<Key> {
     match gear {
         Gear::Keys => vec![Key::Cap(typed)],
-        gear => knob(b, gear == Gear::Sony),
-    }
-}
-
-/// O direcional inteiro, em cruz.
-fn dpad(ui: &mut Ui, parent: Entity, size: f32) {
-    let node = Node {
-        width: px(size),
-        height: px(size),
-        flex_shrink: 0.,
-        ..default()
-    };
-    let e = ui.cmd.spawn((ChildOf(parent), node)).id();
-    let arm = size * 0.36;
-    let side = (size - arm) / 2.;
-    // A quina dourada embaixo, como nas teclas.
-    for (c, y) in [(0xb98d4c, 2.), (CREAM, 0.)] {
-        ui.panel(e, rect(side, y, arm, size), c, 1.);
-        ui.panel(e, rect(0., side + y, size, arm), c, 1.);
+        gear => knob(b, gear),
     }
 }
 
@@ -1604,7 +1586,7 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
             "",
             tab,
             true,
-            &press(gear, "Esc", Knob::B),
+            &press(gear, "Esc", Knob::Back),
         ),
     ];
     let mut exit = Entity::PLACEHOLDER;
@@ -1799,11 +1781,11 @@ fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Ent
     let rows = match (pad, shop) {
         (true, true) => [
             vec![
-                (vec![], "mesa.peca"),
+                (on(&[Knob::Cross]), "mesa.peca"),
                 (on(&[Knob::LeftStick]), "mesa.mover"),
-                (on(&[Knob::A]), "mesa.encaixar"),
+                (on(&[Knob::Ok]), "mesa.encaixar"),
                 (on(&[Knob::X]), "mesa.tirar"),
-                (on(&[Knob::B]), "mesa.largar"),
+                (on(&[Knob::Back]), "mesa.largar"),
             ],
             vec![
                 (on(&[Knob::Y]), "mesa.virar"),
@@ -1814,13 +1796,13 @@ fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Ent
         ],
         (true, false) => [
             vec![
-                (vec![], "mesa.peca"),
+                (on(&[Knob::Cross]), "mesa.peca"),
                 (on(&[Knob::LeftStick]), "mesa.mover"),
-                (on(&[Knob::A]), "mesa.encaixar"),
+                (on(&[Knob::Ok]), "mesa.encaixar"),
             ],
             vec![
                 (on(&[Knob::X]), "mesa.tirar"),
-                (on(&[Knob::B]), "mesa.largar"),
+                (on(&[Knob::Back]), "mesa.largar"),
                 (on(&[Knob::Lb, Knob::Rb]), "mesa.magia"),
             ],
         ],
@@ -1866,9 +1848,6 @@ fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Ent
         });
         for (keys, what) in list {
             let hold = row(ui, line, 3.);
-            if keys.is_empty() {
-                dpad(ui, hold, 24.);
-            }
             for key in keys {
                 cap(ui, hold, key, 24.);
             }
@@ -1916,7 +1895,7 @@ mod tests {
             Self { pad, palm, tab }
         }
         fn read(&mut self) -> Vec<Do> {
-            let acts = self.palm.read(&self.pad, self.tab, 0, DT);
+            let acts = self.palm.read(&self.pad, Gear::Xbox, self.tab, 0, DT);
             self.pad.digital_mut().clear();
             acts
         }

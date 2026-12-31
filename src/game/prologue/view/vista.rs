@@ -6,16 +6,21 @@
 //! e a luz. Só existe enquanto há um mirante, e só aparece com a câmera virada. A conta
 //! daqui é a do olho: `x` para a direita, `y` para cima e `-z` para a frente, com o olho
 //! no zero.
+//!
+//! O menu principal usa o mesmo vale, noutra hora: a cidade de antes da catástrofe, com as
+//! janelas acesas e os quatro cristais inteiros.
 mod city;
 mod clay;
 mod valley;
 
 use super::{Stage, camera, ground};
 use crate::game::{
+    camera::MainCamera,
     prologue::sculpt::MARGIN,
     rules::land::SCALE,
     visuals::{
         art::{Art, color, yaw},
+        scene::Title,
         surfaces::{Gloss, noise},
     },
 };
@@ -41,6 +46,8 @@ pub enum Part {
     City = 1,
     Sky = 2,
     Cloud = 3,
+    /// O clarão em volta de um cristal vivo e a luz que sobe dele.
+    Glow = 4,
 }
 
 /// A hora e o lugar, como `vista.wesl` os lê.
@@ -63,7 +70,7 @@ struct Hour {
     /// Quanto o vale está abaixo do olho, até onde ele vai, quanto é maior que o do
     /// passo, e 1 se é noite.
     shape: Vec4,
-    /// Em `x`, qual [`Part`] é esta.
+    /// Em `x`, qual [`Part`] é esta. Em `y`, 1 se a cidade está viva.
     part: Vec4,
 }
 
@@ -75,7 +82,7 @@ pub struct Air {
     #[texture(1, dimension = "2d_array")]
     #[sampler(2)]
     sheet: Handle<Image>,
-    /// Nuvem, que deixa ver o que está atrás.
+    /// Nuvem ou clarão, que deixa ver o que está atrás.
     cloud: bool,
 }
 
@@ -123,6 +130,84 @@ pub fn plugin(app: &mut App) {
 /// O vale que está no mundo, e se é o do fim.
 #[derive(Component)]
 pub struct Valley(bool);
+
+/// O vale atrás do menu principal.
+#[derive(Component)]
+pub struct Backdrop;
+
+/// Quanto o vale do menu se vira, para a cidade aparecer entre os dois heróis.
+const ASIDE: f32 = -0.06;
+
+/// Monta o vale do menu fora do quadro e o põe no lugar quando fica pronto. O véu escuro
+/// do menu cobre a espera.
+pub fn backdrop(
+    mut commands: Commands,
+    title: Option<Single<Entity, With<Title>>>,
+    camera: Single<&Transform, With<MainCamera>>,
+    (mut meshes, mut paints): (ResMut<Assets<Mesh>>, ResMut<Assets<Air>>),
+    (art, glosses): (Res<Art>, Res<Assets<Gloss>>),
+    standing: Query<(), With<Backdrop>>,
+    mut making: Local<Option<Task<Vec<(Part, Mesh)>>>>,
+) {
+    let Some(title) = title.filter(|_| standing.is_empty()) else {
+        *making = None;
+        return;
+    };
+    let scene = Scene::title();
+    let task = making.get_or_insert_with(|| {
+        let scene = scene.clone();
+        AsyncComputeTaskPool::get().spawn(async move { scene.sculpt() })
+    });
+    let Some(sheet) = glosses.get(&art.opaque).map(|m| m.sheet.clone()) else {
+        return;
+    };
+    let Some(parts) = check_ready(task) else {
+        return;
+    };
+    *making = None;
+    let place = Transform::from_translation(camera.translation).with_rotation(yaw(ASIDE));
+    let root = commands
+        .spawn((Backdrop, ChildOf(*title), place, Visibility::default()))
+        .id();
+    lay(
+        &mut commands,
+        &mut meshes,
+        &mut paints,
+        root,
+        &scene,
+        place,
+        sheet,
+        parts,
+    );
+}
+
+/// Põe as malhas prontas embaixo de `root`, vistas de `place`.
+#[allow(clippy::too_many_arguments)]
+fn lay(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    paints: &mut Assets<Air>,
+    root: Entity,
+    scene: &Scene,
+    place: Transform,
+    sheet: Handle<Image>,
+    parts: Vec<(Part, Mesh)>,
+) {
+    for (part, mesh) in parts {
+        commands.spawn((
+            ChildOf(root),
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(paints.add(Air {
+                hour: scene.hour(part, place.translation, place.rotation),
+                sheet: sheet.clone(),
+                cloud: matches!(part, Part::Cloud | Part::Glow),
+            })),
+            NoFrustumCulling,
+            NotShadowCaster,
+            NotShadowReceiver,
+        ));
+    }
+}
 
 /// As malhas a caminho, e de que mirante são.
 type Making = Option<(bool, Task<Vec<(Part, Mesh)>>)>;
@@ -180,28 +265,20 @@ pub fn unroll(
     };
     *making = None;
     let turn = yaw(camera::turn(1.));
+    let place = Transform::from_translation(eye.translation).with_rotation(turn);
     let root = commands
-        .spawn((
-            Valley(last),
-            ChildOf(stage.root),
-            Transform::from_translation(eye.translation).with_rotation(turn),
-            Visibility::Hidden,
-        ))
+        .spawn((Valley(last), ChildOf(stage.root), place, Visibility::Hidden))
         .id();
-    for (part, mesh) in parts {
-        commands.spawn((
-            ChildOf(root),
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(paints.add(Air {
-                hour: scene.hour(part, eye.translation, turn),
-                sheet: sheet.clone(),
-                cloud: part == Part::Cloud,
-            })),
-            NoFrustumCulling,
-            NotShadowCaster,
-            NotShadowReceiver,
-        ));
-    }
+    lay(
+        &mut commands,
+        &mut meshes,
+        &mut paints,
+        root,
+        &scene,
+        place,
+        sheet,
+        parts,
+    );
 }
 
 fn ink(c: u32) -> Vec3 {
@@ -219,7 +296,9 @@ fn dice(x: i32, y: i32) -> f32 {
 /// Uma vista: distâncias em blocos a partir do olho, e as cores da hora.
 #[derive(Clone)]
 struct Scene {
-    last: bool,
+    night: bool,
+    /// A cidade de antes: janelas acesas, cristais inteiros e com luz.
+    alive: bool,
     /// Quanto o vale está abaixo do olho.
     drop: f32,
     /// A cidade: para a direita e para a frente.
@@ -246,7 +325,8 @@ impl Scene {
     fn new(last: bool, abyss: Vec3, mist: f32) -> Self {
         if last {
             Self {
-                last,
+                night: true,
+                alive: false,
                 drop: 185.,
                 city: Vec2::new(98., 1090.),
                 blight: 900.,
@@ -263,7 +343,8 @@ impl Scene {
             }
         } else {
             Self {
-                last,
+                night: false,
+                alive: false,
                 drop: 92.,
                 city: Vec2::new(92., 780.),
                 blight: 560.,
@@ -278,6 +359,24 @@ impl Scene {
                 abyss,
                 mist,
             }
+        }
+    }
+
+    /// O fim da tarde do menu: o relevo do passo, com o céu já escuro no alto.
+    fn title() -> Self {
+        Self {
+            night: true,
+            alive: true,
+            low: ink(0xffa877) * 1.12,
+            middle: ink(0xa864a4) * 0.9,
+            high: ink(0x232a66) * 0.85,
+            blush: ink(0xff8250) * 1.35,
+            sun: ink(0xffb98c) * 1.05,
+            shade: ink(0x6f74c8) * 0.62,
+            from: Vec3::new(0.72, 0.42, 0.42).normalize(),
+            // Tudo cinza até a cidade é coisa da catástrofe.
+            blight: 560.,
+            ..Self::new(false, ink(0x6d5a9c) * 0.75, -9.)
         }
     }
 
@@ -304,9 +403,9 @@ impl Scene {
                 self.drop,
                 self.reach.1,
                 self.big(),
-                f32::from(u8::from(self.last)),
+                f32::from(u8::from(self.night)),
             ),
-            part: Vec4::new(part as u8 as f32, 0., 0., 0.),
+            part: Vec4::new(part as u8 as f32, f32::from(u8::from(self.alive)), 0., 0.),
         }
     }
 
@@ -316,11 +415,15 @@ impl Scene {
             build(&mut clay);
             (part, clay.mesh())
         };
-        vec![
+        let mut all = vec![
             made(Part::Land, &|c| self.ground(c)),
             made(Part::City, &|c| self.citadel(c)),
             made(Part::Sky, &|c| self.dome(c)),
             made(Part::Cloud, &|c| self.clouds(c)),
-        ]
+        ];
+        if self.alive {
+            all.push(made(Part::Glow, &|c| self.shine(c)));
+        }
+        all
     }
 }
