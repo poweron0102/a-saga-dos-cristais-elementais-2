@@ -1,0 +1,45 @@
+{
+  "emenda_soma": true,
+ "nome": "Brasa",
+ "juntas": {
+  "quadril": [0, -0.006, 0.345], "coluna": [0, -0.010, 0.405], "peito": [0, -0.012, 0.475], "pescoco": [0, -0.004, 0.600], "cabeca": [0, 0.000, 0.632], "topo": [0, 0.010, 0.960],
+  "ombro": [0.028, 0.002, 0.560], "braco": [0.084, 0.005, 0.551], "cotovelo": [0.150, 0.010, 0.476], "pulso": [0.224, 0.004, 0.383],
+  "dedos": [0.2680, 0.002, 0.3330], "dedos2": [0.2870, 0.001, 0.3100], "ponta": [0.3060, 0.001, 0.2860], "polegar": [0.2240, -0.030, 0.3490], "polegar_ponta": [0.2360, -0.060, 0.3110],
+  "coxa": [0.066, -0.004, 0.325], "joelho": [0.069, -0.010, 0.200], "tornozelo": [0.069, 0.000, 0.075], "pe_ponta": [0.070, -0.085, 0.020]
+ },
+ "palma": [-0.765, 0.0, -0.644],
+ "encaixes": {
+  "pega_D": ["mao_D", [-0.255, -0.004, 0.325], [-0.255, -0.084, 0.325]],
+  "pega_E": ["mao_E", [0.255, -0.004, 0.325], [0.255, -0.084, 0.325]],
+  "pega_martelo": ["mao_D", [-0.255, -0.004, 0.325], [-0.255, -0.084, 0.325]],
+  "cinto": ["quadril", [0.108, -0.01, 0.400], [0.108, -0.01, 0.460]]
+ },
+ "mostra": {"pega_martelo": ["martelar"]},
+ "pecas": {
+  "rosto": {"regra": "rigida", "osso": "cabeca"}, "nuca": {"regra": "rigida", "osso": "cabeca"}, "olho": {"regra": "rigida", "osso": "cabeca"}, "iris": {"regra": "rigida", "osso": "cabeca"},
+  "cilio": {"regra": "rigida", "osso": "cabeca"}, "sobrancelha": {"regra": "rigida", "osso": "cabeca"}, "orelha": {"regra": "rigida", "osso": "cabeca"},
+  "cabelo": {"regra": "rigida", "osso": "cabeca"}, "bandana": {"regra": "rigida", "osso": "cabeca"}, "bandana_no": {"regra": "rigida", "osso": "cabeca"},
+  "bandana_ponta": {"regra": "fixa_e_solta", "base": "cabeca", "correntes": ["bandana_ponta"]},
+  "pescoco": {"regra": "tronco"}, "regata": {"regra": "tronco"}, "regata_vies": {"regra": "tronco"},
+  "braco": {"regra": "braco", "ossos": ["ombro", "braco", "antebraco"]},
+  "luva": {"regra": "braco", "ossos": ["antebraco", "mao", "dedos", "dedos2"], "polegar": true}, "luva_punho": {"regra": "rigida", "osso": "antebraco_{s}"},
+  "avental_peito": {"regra": "tronco"}, "avental_faixa": {"regra": "tronco"}, "avental_alca": {"regra": "tronco"}, "botao": {"regra": "tronco"},
+  "avental_laco": {"regra": "fixa_e_solta", "base": "tronco", "correntes": ["laco"]},
+  "avental_saia": {"regra": "pano", "pano": "saia", "base": {"regra": "tronco"}},
+  "calca": {"regra": "perna", "topo": 0.335, "virilha": 0.085, "meio": 0.045, "fundo": 0.285}, "bota": {"regra": "perna"}, "bota_correia": {"regra": "perna"}
+ },
+ "panos": [
+  {"nome": "saia", "medir": ["avental_saia"], "topo": 0.405, "eixo": [0, -0.020], "abre": [-60, 60], "pernas": ["calca", "bota"], "tronco": [], "bacia": ["calca"], "bacia_z": 0.29, "folga": 0.012, "colo": true, "mola": [420, 200], "peso": [0.14, 0.40]}
+ ],
+ "soltas": [
+  {"nome": "bandana_ponta", "pai": "cabeca", "par": true, "pontos": [[0.012, 0.262, 0.710], [0.066, 0.276, 0.662], [0.114, 0.230, 0.602]], "raio": 0.060, "mola": [170, 13], "vento": 0.45, "limite": 28, "pende": 0.35, "solta_em": 0.4},
+  {"nome": "laco", "pai": "quadril", "par": true, "pontos": [[0.006, 0.080, 0.415], [0.022, 0.092, 0.342]], "raio": 0.030, "mola": [150, 12], "vento": 0.5, "limite": 30, "pende": 0.3, "solta_em": 0.6}
+ ],
+ "bate_em": [["quadril", [0, 0.0, 0.36], "peito", [0, -0.005, 0.54], 0.078], ["cabeca", [0, 0.110, 0.700], "cabeca", [0, 0.110, 0.760], 0.150]],
+ "tronco": [["quadril", [0, -0.015, 0.35], "peito", [0, -0.020, 0.53], 0.142], ["quadril", [0, -0.030, 0.250], "quadril", [0, -0.020, 0.34], 0.165]],
+ "sola": [[0.070, -0.102, 0.0], [0.070, 0.048, 0.0]],
+ "alisar_mais": [[[0.090, 0.0, 0.530], 0.060, 10], [[0.045, 0.0, 0.300], 0.075, 10]],
+ "fecha": 1.14, "polegar_fecha": 36,
+ "mao_no_chao": 0.0,
+ "movimentos": ["parada", "guarda", "andar", "correr", "correr_tras", "correr_E", "correr_D", "esquiva", "dano", "empurrada", "escorregar", "cair", "pousar", "abatida", "abatida_fica", "levantar", "reviver", "usar", "conversa", "conversa_brava", "tedio", "apontar", "dar_de_ombros", "rir", "susto", "pensar", "comemorar", "acenar", "triste"]
+}

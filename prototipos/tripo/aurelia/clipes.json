@@ -1,0 +1,250 @@
+[
+ {
+  "nome": "flutuar",
+  "legenda": "Flutua no Vapor",
+  "dura": 2.4,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "parada",
+  "legenda": "Parada, a mão de ouro no ventre",
+  "dura": 5.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "andar",
+  "legenda": "Anda em procissão",
+  "dura": 1.2333,
+  "laco": true,
+  "velocidade": 0.1532,
+  "impacto": null
+ },
+ {
+  "nome": "correr",
+  "legenda": "Avança depressa, mãos para trás",
+  "dura": 0.5333,
+  "laco": true,
+  "velocidade": 0.7029,
+  "impacto": null
+ },
+ {
+  "nome": "correr_tras",
+  "legenda": "Recua, olhando à frente",
+  "dura": 0.5667,
+  "laco": true,
+  "velocidade": 0.4966,
+  "impacto": null
+ },
+ {
+  "nome": "correr_E",
+  "legenda": "Corre para a esquerda dela",
+  "dura": 0.5667,
+  "laco": true,
+  "velocidade": 0.5567,
+  "impacto": null
+ },
+ {
+  "nome": "correr_D",
+  "legenda": "Corre para a direita dela",
+  "dura": 0.5667,
+  "laco": true,
+  "velocidade": 0.5567,
+  "impacto": null
+ },
+ {
+  "nome": "guarda",
+  "legenda": "Em guarda, mãos abertas dos lados",
+  "dura": 2.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "conversa",
+  "legenda": "Conversa, contida",
+  "dura": 4.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "tecer",
+  "legenda": "Tece fios no ar",
+  "dura": 3.2,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "lancar",
+  "legenda": "Lança: a mão corta o ar",
+  "dura": 0.9667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.4
+ },
+ {
+  "nome": "erguer",
+  "legenda": "Ergue: algo nasce do chão",
+  "dura": 1.7,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.74
+ },
+ {
+  "nome": "chamar",
+  "legenda": "Chama, braço ao alto",
+  "dura": 1.9,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.8
+ },
+ {
+  "nome": "prender",
+  "legenda": "Prende: fecha as mãos e puxa",
+  "dura": 1.2,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.48
+ },
+ {
+  "nome": "ferida",
+  "legenda": "Ferida, a mão no lado",
+  "dura": 3.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "rendida",
+  "legenda": "Rendida, de joelhos",
+  "dura": 5.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "abatida",
+  "legenda": "Cai de joelhos",
+  "dura": 1.3,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "abatida_fica",
+  "legenda": "Abatida",
+  "dura": 3.2,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "levantar",
+  "legenda": "Levanta devagar",
+  "dura": 1.7,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "triste",
+  "legenda": "Triste, mãos juntas",
+  "dura": 5.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "pensar",
+  "legenda": "Pensa",
+  "dura": 5.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "susto",
+  "legenda": "Leva um susto e se contém",
+  "dura": 1.1,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "conversa_brava",
+  "legenda": "Repreende, sem levantar a voz",
+  "dura": 3.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "apontar",
+  "legenda": "Indica com a mão aberta",
+  "dura": 1.6,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "usar",
+  "legenda": "Usa",
+  "dura": 1.1,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.55
+ },
+ {
+  "nome": "esquiva",
+  "legenda": "Esquiva",
+  "dura": 0.4667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "dano",
+  "legenda": "Leva dano",
+  "dura": 0.4333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "empurrada",
+  "legenda": "Resiste ao vento",
+  "dura": 0.7,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "escorregar",
+  "legenda": "Escorrega no gelo",
+  "dura": 1.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "cair",
+  "legenda": "Cai",
+  "dura": 0.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "pousar",
+  "legenda": "Pousa",
+  "dura": 0.5333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ }
+]
