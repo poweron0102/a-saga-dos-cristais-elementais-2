@@ -2,6 +2,7 @@ pub mod art;
 pub mod buckler;
 #[cfg(feature = "lab")]
 pub mod cast;
+pub mod clasp;
 pub mod creatures;
 pub mod dungeon;
 mod effects;

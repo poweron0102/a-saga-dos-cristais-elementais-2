@@ -330,7 +330,7 @@ pub fn run(
         }
         for (k, piece) in &plan.0 {
             let e = p.actor(root, spot(*k), Quat::IDENTITY);
-            fit(&mut p, e, *k, *piece, !plan.has(beside(*k, 4)));
+            fit(&mut p, e, *k, *piece, plan);
             bench.cubes.insert(*k, e.entity);
         }
     }
@@ -362,10 +362,14 @@ pub fn run(
             p.commands.entity(e).despawn();
         }
         if let Some((all, good)) = &trial {
+            let mut next = plan.clone();
+            for (k, piece) in all {
+                next.put(*k, *piece);
+            }
             for (k, piece) in all {
                 let e = p.actor(root, spot(*k), Quat::IDENTITY);
                 let cell = p.nest(e, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(0.97));
-                fit(&mut p, cell, *k, *piece, true);
+                fit(&mut p, cell, *k, *piece, &next);
                 p.commands.entity(e.entity).insert(Look {
                     fade: 0.42,
                     kind: if *good { 1 } else { 2 },

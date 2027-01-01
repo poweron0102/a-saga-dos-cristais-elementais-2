@@ -728,6 +728,65 @@ impl Land {
         })
     }
 
+    /// Chão que aguenta uma máquina. Gelo e raiz quebram com o peso, areia atola.
+    pub fn steady(&self, i: usize) -> bool {
+        let over = self.cells[i].over;
+        self.walkable(i) && over.is_none_or(|o| !o.kind.frail() && o.kind != Crossing::Sand)
+    }
+
+    /// Até onde um corpo com `half` de cada lado vai de `a` para `b` sem cair nem
+    /// bater, e se o que o para é parede.
+    pub fn lane(&self, a: Vec2, abs: f32, b: Vec2, half: f32) -> (f32, bool) {
+        const STRIDE: f32 = 0.25;
+        let far = a.distance(b);
+        let dir = (b - a) / far.max(1e-4);
+        let n = (far / STRIDE).ceil() as i32;
+        let mut out = (far, false);
+        for x in [0., -half, half] {
+            let from = a + dir.perp() * x;
+            let mut y = abs;
+            // Quem já está espremido de lado ainda pode sair andando.
+            let mut open = x == 0.;
+            for k in 0..=n {
+                let d = (k as f32 * STRIDE).min(far);
+                let Some(i) = self.find(from + dir * d) else {
+                    out = (d.min(out.0), true);
+                    break;
+                };
+                let next = self.floor_of(i, y);
+                let holds = self.on_deck(i, y) || self.steady(i);
+                if holds && (next - y).abs() <= CURB {
+                    (open, y) = (true, next);
+                } else if open || d > 0.8 {
+                    let free = (d - STRIDE).max(0.);
+                    if free < out.0 {
+                        out = (free, self.solid(i) || next > y);
+                    }
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    /// A casa do campo mais perto de `p`, no mesmo nível, e a distância até ela. Quem
+    /// está encostado numa parede fica fora do campo de uma máquina larga.
+    pub(super) fn doorstep(&self, field: &Field, p: Vec2, abs: f32) -> Option<(f32, usize)> {
+        let (x, y) = self.column(self.find(p)?);
+        let round = (-2..=2).flat_map(|a| (-2..=2).map(move |b| (a, b)));
+        round
+            .filter_map(|(a, b)| {
+                let i = self.index(x + a, y + b)?;
+                let (storey, _) = self
+                    .storeys(i)
+                    .filter(|(_, h)| (h - abs).abs() <= STEP)
+                    .min_by(|q, r| (q.1 - abs).abs().total_cmp(&(r.1 - abs).abs()))?;
+                let d = field.get(x + a, y + b, storey);
+                (d < FAR).then(|| (d + self.spot(i).distance(p) * 1.5, i))
+            })
+            .min_by(|q, r| q.0.total_cmp(&r.0))
+    }
+
     // ---------- o que passa com o tempo ----------
     /// Casas que ainda mudam, em ordem.
     pub fn live(&self) -> &[usize] {

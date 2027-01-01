@@ -369,15 +369,9 @@
         "traco.segura": "segura a pancada",
         // O que a magia da Mine faz com a máquina.
         "combo.titulo": "Com a magia da Mine",
-        "combo.relicario": "O Relicário guarda a magia que acertar nele",
-        "combo.dardo": "O Dardo carrega a arma que acertar",
-        "combo.onda": "A Onda ecoa em volta da máquina",
+        "combo.relicario": "O Relicário guarda o que a magia faria depois de bater",
         "combo.gelo": "Inimigo congelado se estilhaça: dano triplo",
-        "combo.explosao": "Explosão bem maior",
         "combo.raizes": "Quem está preso não sai da frente",
-        "combo.ar": "Empurrão: a máquina dispara para a frente",
-        "combo.fogo": "Fornalha em brasa: tudo mais rápido por 6 s",
-        "combo.terra": "Conserta e deixa a lataria dura por 10 s",
 
         // ---------- nome das máquinas ----------
         "maquina.vazia": "Vazio",
@@ -457,7 +451,7 @@
         "peca.ima": "Ímã",
         "peca.ima.sobre": "Puxa autômatos para perto. Ponha algo cruel ao lado.",
         "peca.relicario": "Relicário",
-        "peca.relicario.sobre": "Engole a magia da Mine e a repete. A arma encostada nele passa a dispará-la.",
+        "peca.relicario.sobre": "Guarda o que uma magia faria depois de bater, e a arma encostada nele passa a soltar isso. Magia de uma forma só se gasta ao abri-lo.",
         "peca.barril": "Barril",
         "peca.barril.sobre": "Explode numa batida forte, com fogo ou quando quebra.",
         "peca.barril.magia": "a explosão solta a magia em dobro",
@@ -818,11 +812,17 @@
             "R confiante: É o serviço deles, juntar metal. O meu é pôr de volta. É pra isso que serve martelo.",
         ],
         "invocados": [
-            "M pensativa/pensar: Esses ratos saíram do nada. Alguém soltou uma magia aqui.",
+            "M pensativa/pensar: Esses ratos saíram do nada. Tem uma magia de guarda aqui.",
             "R neutra/dar_de_ombros: Coisa antiga, da Forja?",
-            "M neutra/apontar: Não. Magia velha desbota, e essa ainda brilha. É de poucas semanas.",
+            "M neutra/apontar: Antiga. Só que magia velha desbota, e essa brilha. Religaram faz poucas semanas.",
             "R espanto: Então estavam esperando a gente.",
             "M neutra: Esperando qualquer um que subisse.",
+        ],
+        "escorreu": [
+            "R espanto: Ei! Essa acertou a minha máquina!",
+            "M neutra: E escorreu. Magia só fica em quem está vivo, artífice.",
+            "R pensativa/pensar: Por isso ficou no meu martelo?",
+            "M ironica: Ficou em você. O martelo só estava junto.",
         ],
         "faltacorte": [
             "R sorrisao/comemorar: Viu isso? Passou por cima de tudo!",
@@ -1024,10 +1024,6 @@
             "M medo: Rudeus. Conta comigo: um, dois, três...",
             "R grito/apontar: Para de contar e acende alguma coisa!",
         ],
-        "tempera": [
-            "M alegre/dar_de_ombros: Posso esquentar essa serra?",
-            "R alegre: Pode. Só não esquenta o volante.",
-        ],
         "voo": [
             "R grito/susto: AAAAAH! VOCÊ PODIA TER AVISADO!",
             "M sorrisao/comemorar: Eu disse \"confia\"!",
@@ -1067,16 +1063,33 @@
             "R sorrisao/comemorar: Aí! Peso suficiente.",
             "M brava: Fale por você.",
         ],
+        "cofre": [
+            "R espanto: É um coração de máquina.",
+            "M pensativa: É um cofre de magia.",
+            "R alegre: Cabe uma magia aí dentro? Então guarda uma.",
+        ],
+        "licenca": [
+            "M confiante: Chega pra lá.",
+        ],
+        "gastou": [
+            "M espanto: Não ficou. A magia se gastou só para abrir.",
+            "R pensativa/dar_de_ombros: E não sobrou nada pra guardar?",
+            "M pensativa/pensar: Nada. Ia precisar de uma que continuasse depois de bater.",
+            "R neutra: E existe?",
+            "M triste: ...Não que eu saiba.",
+        ],
         // ---------- 7. Corre ----------
         "trovao": [
             "M pensativa/dar_de_ombros: Isso foi um trovão?",
-            "R espanto: Dentro da montanha? Acho que essa placa não abriu só a porta.",
+            "R medo: Dentro da montanha? Acho que alguém deu falta do cofre.",
         ],
         "lenda": [
-            "R espanto/apontar: É a Caldeira! Ela existe!",
+            "R espanto: É a Caldeira! Ela existe!",
             "M grito/susto: COMO ASSIM, EXISTE?",
             "R alegre: Minha avó contava pra eu dormir!",
-            "M grito/conversa_brava: ISSO EXPLICA MUITA COISA!",
+        ],
+        "corre": [
+            "M grito: ISSO EXPLICA MUITA COISA!",
         ],
         "olhos": [
             "R grito/apontar: Eu olho pra frente, você olha pra trás!",
@@ -1146,9 +1159,9 @@
             "M triste/triste: Tinha uma coisa acesa dentro dela.",
             "R triste: Ela só estava fazendo o serviço dela.",
         ],
-        "relicario": [
-            "R espanto: É um coração de máquina.",
-            "M neutra: É um cofre de magia. Cabe uma inteira aqui dentro.",
+        "paginas": [
+            "M espanto/apontar: Páginas, com a mesma letra. \"Ao tocar.\" \"Ao acabar.\"",
+            "M pensativa/pensar: É uma magia que continua depois de bater. Essa ficaria no cofre.",
             "R alegre: Então as duas coisas funcionam juntas.",
             "M piscadela: Não conta pra ninguém.",
         ],

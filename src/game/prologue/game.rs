@@ -3,6 +3,7 @@
 //! e só se refaz quando se continua uma partida salva. A tela só lê daqui.
 use super::{
     companion::Mind,
+    cutscene::{Grasp, Lens, Motion, Piece},
     kit::{Good, Kit},
     rooms::{self, Prop},
     sculpt::{Marks, Room, Scape},
@@ -75,8 +76,8 @@ pub struct Line {
     pub mood: &'static str,
     pub act: &'static str,
     /// A conversa e a fala dela, na tabela de textos.
-    talk: String,
-    at: usize,
+    pub talk: String,
+    pub at: usize,
     /// Letras já ditas.
     pub shown: f32,
     left: f32,
@@ -251,6 +252,17 @@ impl Vista {
     }
 }
 
+/// Numa cena, onde cada um da dupla para e o ponto que os dois olham.
+#[derive(Clone, Copy, Debug)]
+pub struct Stand {
+    /// [Rudeus, Mine].
+    pub posts: [Vec2; 2],
+    pub look: Vec2,
+    pub hurry: bool,
+    /// Há quantos segundos foi pedido.
+    pub t: f32,
+}
+
 /// O fantasma da máquina, enquanto o número está apertado.
 #[derive(Clone, Copy, Debug)]
 pub struct Ghost {
@@ -310,6 +322,17 @@ pub struct Game {
     pub vista: Option<Vista>,
     /// Durante uma cena, para onde o carro anda sozinho.
     pub haul: Option<Vec2>,
+    pub stand: Option<Stand>,
+    /// A tomada da cena, e quantas já houve. Sem ela vale a câmera do jogo.
+    pub lens: Option<Lens>,
+    pub takes: u32,
+    /// O que só existe na cena.
+    pub pieces: Vec<Piece>,
+    /// O gesto pedido pela cena a cada um.
+    pub motions: [Motion; 2],
+    pub grasp: Grasp,
+    /// Uma magia da Mine já escorreu de uma máquina.
+    pub slipped: bool,
     /// A linha de cima, o título, os dois na tabela de textos, e se é má notícia.
     pub title: Option<(Option<&'static str>, &'static str, bool)>,
     pub titles: u32,
@@ -385,6 +408,13 @@ impl Game {
             behind: false,
             vista: None,
             haul: None,
+            stand: None,
+            lens: None,
+            takes: 0,
+            pieces: vec![],
+            motions: default(),
+            grasp: default(),
+            slipped: false,
             title: None,
             titles: 0,
             hints: [None; 2],
@@ -436,10 +466,16 @@ impl Game {
     /// Esquece o que é só do momento: roteiro da área passada, avisos e esperas.
     fn settle(&mut self) {
         self.mark = None;
+        // No meio de uma cena a dupla troca de área, e a tomada continua.
+        if !self.scene {
+            (self.lens, self.pieces) = (None, vec![]);
+            self.grasp = default();
+        }
         self.scene = false;
         self.focus = None;
         self.vista = None;
         self.haul = None;
+        self.stand = None;
         self.clear_hints();
         self.last_wave = false;
         self.back = None;
@@ -766,7 +802,7 @@ impl Game {
         });
         item
     }
-    fn take(&mut self, item: u32) {
+    pub(super) fn take(&mut self, item: u32) {
         let Some(k) = self.loot.iter().position(|l| l.item == item) else {
             return;
         };
@@ -1339,19 +1375,27 @@ impl Game {
         self.world.immortal = false;
     }
 
-    /// No mirante, cada um anda até o seu lugar e olha o vale. Quem demora demais, ou
-    /// caiu no caminho, aparece lá: a cena não pode esperar para sempre.
+    /// Numa cena, cada um anda até o seu lugar e olha para onde deve. No mirante é o vale.
+    /// Quem demora demais, ou caiu no caminho, aparece lá: a cena não pode esperar para
+    /// sempre.
     fn stroll(&mut self, dt: f32) {
         const PATIENCE: f32 = 4.;
-        let Some(v) = self.vista.as_mut().filter(|v| v.open) else {
+        let (posts, t, look, hurry) = if let Some(v) = self.vista.as_mut().filter(|v| v.open) {
+            v.t += dt;
+            (v.posts, v.t, None, false)
+        } else if let Some(s) = &mut self.stand {
+            s.t += dt;
+            (s.posts, s.t, Some(s.look), s.hurry)
+        } else {
             return;
         };
-        v.t += dt;
-        let v = *v;
-        for (i, &post) in v.posts.iter().enumerate() {
+        for (i, &post) in posts.iter().enumerate() {
+            if self.world.heroes[i].ride.is_some() {
+                continue;
+            }
             let h = &self.world.heroes[i];
             let gap = h.at.distance(post);
-            if v.t > PATIENCE && gap > 0.3 {
+            if t > PATIENCE && gap > 0.3 {
                 let floor = self.world.land.floor(post, 99.);
                 self.world.heroes[i].place(post, floor);
             } else if gap > 0.12 {
@@ -1366,12 +1410,15 @@ impl Game {
                 let way = (next.unwrap_or(post) - h.at).normalize_or_zero();
                 let h = &mut self.world.heroes[i];
                 // Chega andando devagar, para não passar do lugar.
-                h.walk = way * (gap * 2.).clamp(0.3, 0.8);
+                h.walk = way * (gap * 2.).clamp(0.3, if hurry { 1. } else { 0.8 });
                 h.dir = way;
             } else {
                 // Lado a lado, um pouco virados um para o outro.
-                let other = (v.posts[1 - i] - post).normalize_or_zero();
-                let to = (Vista::SOUTH + other * 0.4).normalize();
+                let other = (posts[1 - i] - post).normalize_or_zero();
+                let to = match look {
+                    Some(p) => (p - post).normalize_or(Vista::SOUTH),
+                    None => (Vista::SOUTH + other * 0.4).normalize(),
+                };
                 let h = &mut self.world.heroes[i];
                 let turn = h.dir.angle_to(to).clamp(-3. * dt, 3. * dt);
                 h.dir = Vec2::from_angle(turn).rotate(h.dir);
@@ -1500,6 +1547,7 @@ impl Game {
                     self.freeze = 0.09;
                 }
                 Cue::Shatter(_) => self.freeze = self.freeze.max(0.03),
+                Cue::Slipped(..) => self.slipped = true,
                 _ => {}
             }
             self.cues.push(cue);
@@ -1529,7 +1577,7 @@ impl Game {
         if next < rooms::CHASE && us.y < rooms::doorstep(next) {
             self.arrive(next);
         }
-        if self.world.boiler.is_none() && !self.world.fleeing {
+        if self.world.boiler.is_none() && !self.world.fleeing && !self.scene {
             self.music = Some(if self.world.fighting() {
                 "combate"
             } else {

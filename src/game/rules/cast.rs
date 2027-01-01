@@ -126,13 +126,12 @@ pub(super) fn conjure(w: &mut World, spell: &Arc<Spell>, aim: Vec3, on: Option<W
         Some(Who::Machine(id) | Who::Piece(id, _)) => Some(id),
         _ => None,
     };
-    if let Some(id) = machine {
-        let filled = w.machine(id).is_some_and(|m| m.holds(Part::Reliquary));
-        // Da carona, mirar na própria máquina tempera as armas dela.
+    if let Some(m) = machine.and_then(|id| w.machine(id)) {
+        let (id, at, filled) = (m.id, m.pos() + Vec3::Y, m.holds(Part::Reliquary));
+        // Da carona, mirar na própria máquina vai direto nela.
         if filled || ride == Some(id) {
-            w.temper(id, first.effect, dir);
-            if filled {
-                w.swallow(id, spell, w.spells, true);
+            if !w.swallow(id, spell, w.spells, true) {
+                w.slip(id, first.effect, at);
             }
             return;
         }
@@ -408,7 +407,7 @@ impl World {
         match who {
             Who::Foe(id) => self.touch_foe(id, e, force, dir),
             Who::Hero(i) => self.touch_hero(i, e, force, dir, f),
-            Who::Machine(id) | Who::Piece(id, _) => self.bathe(id, e, dir, f),
+            Who::Machine(id) | Who::Piece(id, _) => self.bathe(id, e, f),
         }
     }
 
@@ -443,7 +442,7 @@ impl World {
     }
 
     /// Magia da Mine que encosta numa máquina.
-    fn bathe(&mut self, id: u32, e: Effect, dir: Vec2, f: &Cast) {
+    fn bathe(&mut self, id: u32, e: Effect, f: &Cast) {
         let o = &f.origin;
         if o.from_machine || o.loose || self.heroes[MINE].ride == Some(id) {
             return;
@@ -451,35 +450,9 @@ impl World {
         if self.machine(id).is_none_or(|m| m.phase != Phase::Live) {
             return;
         }
-        self.temper(id, e, dir);
-        self.swallow(id, &o.spell, o.lance, false);
-        if !matches!(f.shape, Shape::Wave { .. }) {
-            return;
-        }
-        // A Onda que pega a máquina ecoa em volta dela.
-        let now = self.time;
-        let m = self.machine_mut(id).unwrap();
-        if m.echo > now {
-            return;
-        }
-        m.echo = now + 1.2;
-        let (at, y, reach, dir) = (m.at, m.ground + m.y + EYE, m.radius + 1.6, facing(m.angle));
-        let mut node = (*f.node).clone();
-        node.links.clear();
-        node.glyphs = default();
-        let o = Origin {
-            at,
-            y,
-            dir,
-            owner: Who::Machine(id),
-            depth: 1,
-            force: f.force * 0.7,
-            from_machine: true,
-            ..o.clone()
-        };
-        self.release(&Arc::new(node), &o, false);
-        if let Some(Shape::Wave { reach: r, .. }) = self.casts.last_mut().map(|c| &mut c.shape) {
-            *r = reach;
+        if !self.swallow(id, &o.spell, o.lance, false) {
+            let at = self.machine(id).unwrap().pos() + Vec3::Y * 0.5;
+            self.slip(id, e, at);
         }
     }
 
@@ -745,7 +718,7 @@ impl World {
         false
     }
 
-    /// O Dardo carrega a arma mais perto, ou entra inteiro no Relicário.
+    /// O Dardo se desmancha na lataria, ou abre o Relicário.
     fn dart_meets_machine(&mut self, f: &mut Cast, pierce: bool) -> bool {
         if f.origin.from_machine || f.origin.loose {
             return false;
@@ -764,13 +737,12 @@ impl World {
         };
         f.touched.push(Who::Machine(id));
         let e = f.effect();
-        self.temper(id, e, f.dir);
         let at = f.pos();
         self.cue(Cue::Burst(at, e));
         if self.swallow(id, &f.origin.spell.clone(), f.origin.lance, false) {
             return true;
         }
-        self.load(id, e, f.force, f.at);
+        self.slip(id, e, at);
         self.trigger(f, Trigger::Touch, at, None, f.dir);
         if !pierce {
             self.trigger(f, Trigger::End, at, None, f.dir);

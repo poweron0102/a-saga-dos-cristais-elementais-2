@@ -8,6 +8,7 @@ use crate::game::{
         boiler::Act,
         facing,
         land::{CELL, EYE, SCALE, STEP, Tile},
+        parts::Part,
         spell::{Effect, Form, Gem, Node, Spell},
     },
 };
@@ -360,11 +361,12 @@ pub fn cast(g: &Game, i: usize, look: Option<Vec2>, front: Vec2, spell: &Spell) 
         on: None,
         scenery: false,
     };
-    // Sem alvo nenhum, a magia fica em casa: na máquina em que se está ou, no pedido do
-    // Rudeus, no martelo dele.
+    // Sem alvo nenhum, a magia fica em casa: no Relicário da máquina em que se está ou, no
+    // pedido do Rudeus, no martelo dele.
+    let vault = |id: u32| w.machine(id).is_some_and(|m| m.holds(Part::Reliquary));
     let home = match me.ride {
         _ if look.is_some() || w.fleeing => None,
-        Some(id) => Some(Who::Machine(id)),
+        Some(id) => vault(id).then_some(Who::Machine(id)),
         None => (i == RUDEUS).then_some(Who::Hero(RUDEUS)),
     };
     home.map_or(empty, |on| Shot {

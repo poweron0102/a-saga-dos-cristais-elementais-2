@@ -482,6 +482,17 @@ impl Spell {
         self.roots.iter().all(|n| n.form == Form::Link)
     }
 
+    /// O que ela ainda soltaria depois do primeiro acerto. Magia de uma forma só acaba ali.
+    pub fn after(&self) -> Option<Self> {
+        let links = self.roots.iter().flat_map(|n| &n.links);
+        let roots: Vec<_> = links.map(|l| l.child.clone()).collect();
+        (!roots.is_empty()).then(|| Self {
+            roots,
+            mana: self.mana,
+            ..Self::default()
+        })
+    }
+
     /// Lê o círculo.
     pub fn read(circle: &Circle) -> Self {
         let mut out = Self::default();

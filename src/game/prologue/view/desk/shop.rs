@@ -114,38 +114,22 @@ pub fn trait_of(part: Part) -> &'static str {
     })
 }
 
-/// O que cada magia da Mine faz com a máquina.
+/// O que as magias da Mine somam a esta máquina. Nela mesma nada fica: conta o que elas
+/// fazem com o inimigo e o que o Relicário guarda.
 fn combos(plan: &Plan) -> Vec<(Pic, &'static str)> {
-    use crate::game::rules::spell::{Effect as E, Form as F};
+    use crate::game::rules::spell::Effect as E;
     let has = |list: &[Part]| list.iter().any(|p| plan.count(*p) > 0);
-    let vault = plan.count(Part::Reliquary) > 0;
     let mut out = vec![];
-    if vault {
+    if has(&[Part::Reliquary]) {
         let pic = Pic::Shot(Shot::Part(Part::Reliquary));
         out.push((pic, t!("combo.relicario")));
     }
-    let form = |f| pics::rune(Rune::Form(f));
-    if has(&[Part::Saw]) && !vault {
-        out.push((form(F::Dart), t!("combo.dardo")));
-    }
-    out.push((form(F::Wave), t!("combo.onda")));
     if has(&[Part::Saw, Part::Spikes, Part::Fist, Part::Cannon]) {
-        let text = t!("combo.gelo");
-        out.push((pics::effect(E::Ice), text));
-    }
-    if has(&[Part::Barrel, Part::Cannon]) {
-        out.push((pics::effect(E::Blast), t!("combo.explosao")));
+        out.push((pics::effect(E::Ice), t!("combo.gelo")));
     }
     if has(&[Part::Saw]) {
         out.push((pics::effect(E::Roots), t!("combo.raizes")));
     }
-    if has(&[Part::Wheel]) {
-        let text = t!("combo.ar");
-        out.push((pics::effect(E::Air), text));
-    }
-    out.push((pics::effect(E::Fire), t!("combo.fogo")));
-    out.push((pics::effect(E::Earth), t!("combo.terra")));
-    out.truncate(4);
     out
 }
 
@@ -216,9 +200,13 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         prose(ui, parent, (14., 296., 360.), t!(BARE), 13.5, MUTED);
         return;
     }
+    let combos = combos(plan);
+    if combos.is_empty() {
+        return;
+    }
     ui.panel(parent, rect(14., 424., 362., 1.), LINE, 1.);
     title(ui, parent, 14., 430., t!("combo.titulo"));
-    for (i, (pic, text)) in combos(plan).into_iter().take(3).enumerate() {
+    for (i, (pic, text)) in combos.into_iter().enumerate() {
         let y = 451. + i as f32 * 26.;
         studio.pic(ui, parent, rect(14., y, 20., 20.), pic);
         ui.label(parent, 40., y + 1., text, 13.5, CREAM);

@@ -234,6 +234,46 @@ pub fn crates(p: &mut Painter, root: At, at: Vec3, n: u32) {
     }
 }
 
+/// Baú que se abre: devolve a tampa, que gira na dobradiça de trás. A frente é o sul.
+pub fn coffer(p: &mut Painter, root: At) -> Entity {
+    p.piece(
+        root,
+        Box,
+        0xc47a46 | PLANK,
+        v(0., 0.25, 0.),
+        v(1., 0.5, 0.7),
+    );
+    p.piece(root, Box, 0x2a1a16, v(0., 0.47, 0.), v(0.86, 0.08, 0.56));
+    p.piece(
+        root,
+        Box,
+        0xffdc60 | GLOW,
+        v(0., 0.49, 0.),
+        v(0.8, 0.06, 0.5),
+    );
+    let lid = p.node(root, v(0., 0.5, -0.35), Quat::IDENTITY);
+    p.piece(
+        lid,
+        Box,
+        0xd68a50 | PLANK,
+        v(0., 0.13, 0.37),
+        v(1.06, 0.26, 0.76),
+    );
+    for x in [-0.38, 0., 0.38] {
+        p.piece(root, Box, GOLD, v(x, 0.25, 0.), v(0.1, 0.52, 0.8));
+        p.piece(lid, Box, GOLD, v(x, 0.14, 0.37), v(0.1, 0.3, 0.8));
+    }
+    p.piece(
+        lid,
+        Box,
+        0xffdc60 | GLOW,
+        v(0., 0.02, 0.78),
+        v(0.2, 0.2, 0.06),
+    );
+    p.lamp(root, v(0., 1.2, 0.3), 0xffc860, 90000., 0.);
+    lid.entity
+}
+
 pub fn chest(p: &mut Painter, root: At, at: Vec3) {
     let g = p.group(root, at, yaw(0.5));
     p.piece(g, Box, 0xc47a46 | PLANK, v(0., 0.26, 0.), v(1., 0.5, 0.7));
@@ -271,49 +311,67 @@ pub fn torch(p: &mut Painter, root: At, at: Vec3) {
     p.lamp(root, at + Vec3::Y * 1.8, 0xff9540, 210000., 1.);
 }
 
-/// Engrenagem de latão, em pé. `face` diz para onde ela olha.
+/// O bronze das engrenagens: o claro do aro e dos dentes, e o escuro de dentro.
+pub const BRONZE: u32 = 0xa88a5a;
+pub const TARNISH: u32 = 0x745e44;
+
+/// Engrenagem de bronze, em pé, que gira sozinha. `face` diz para onde ela olha.
 pub fn gear(p: &mut Painter, root: At, center: Vec3, face: Quat, d: f32, pace: f32) {
     let wheel = p.node(root, center, face);
     p.commands.entity(wheel.entity).insert(Turning(face, pace));
-    for i in 0..12 {
-        let a = i as f32 * TAU / 12.;
-        let dir = v(a.cos(), a.sin(), 0.);
-        let rim = d * PI / 12. * 1.04;
-        p.part(
-            wheel,
-            Box,
-            BRASS,
-            dir * d * 0.42,
-            v(d * 0.12, rim, 0.42),
-            roll(a),
-        );
-        p.part(
-            wheel,
-            Box,
-            GOLD,
-            dir * d * 0.52,
-            v(d * 0.13, d * 0.11, 0.34),
-            roll(a),
-        );
-        if i % 2 == 0 {
+    cog(p, wheel, d, 1., (BRONZE, TARNISH));
+}
+
+/// A roda parada, no plano XY de `at`, com aro, dentes, raios e cubo. `thick` é a grossura,
+/// e 1 é a das engrenagens das muralhas.
+pub fn cog(p: &mut Painter, at: At, d: f32, thick: f32, (light, dark): (u32, u32)) {
+    let teeth = (d * 3.4).round().max(8.) as i32;
+    let arc = d * PI / teeth as f32;
+    for i in 0..teeth {
+        let a = i as f32 * TAU / teeth as f32;
+        let tone = 0.94 + (i % 3) as f32 * 0.05;
+        // O aro tem duas faixas, a de fora mais clara e mais grossa. Depois vem o dente.
+        for (c, k, far, wide, long, deep) in [
+            (light, 1., 0.405, 0.07, 0.9, 0.42),
+            (dark, 1., 0.35, 0.06, 0.78, 0.3),
+            (light, 1.06, 0.465, 0.085, 0.5, 0.36),
+        ] {
             p.part(
-                wheel,
+                at,
                 Box,
-                IRON,
-                dir * d * 0.2,
-                v(d * 0.4, 0.16, 0.2),
+                toned(c, tone * k) | PLASTER,
+                roll(a) * Vec3::X * d * far,
+                v(d * wide, arc * long, deep * thick),
                 roll(a),
             );
         }
     }
-    p.part(
-        wheel,
-        Tube,
-        IRON,
-        Vec3::ZERO,
-        v(d * 0.2, 0.6, d * 0.2),
-        pitch(FRAC_PI_2),
-    );
+    let spokes = if d > 2.5 { 6 } else { 4 };
+    for i in 0..spokes {
+        let a = roll(i as f32 * TAU / spokes as f32 + 0.3);
+        p.part(
+            at,
+            Box,
+            toned(light, 0.86) | PLASTER,
+            a * Vec3::X * d * 0.2,
+            v(d * 0.32, d * 0.08, 0.22 * thick),
+            a,
+        );
+    }
+    for (c, wide, deep) in [
+        (dark, 0.27, 0.46),
+        (light, 0.19, 0.56),
+        (toned(light, 1.25), 0.08, 0.64),
+    ] {
+        p.part(
+            at,
+            Tube,
+            c,
+            Vec3::ZERO,
+            v(d * wide, deep * thick, d * wide),
+            pitch(FRAC_PI_2),
+        );
+    }
 }
 
 pub fn turn(time: Res<Time>, mut wheels: Query<(&mut Transform, &Turning)>) {

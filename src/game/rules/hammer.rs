@@ -157,13 +157,6 @@ impl World {
         if let Some(id) = self.machine_near(at, 0.78, feet) {
             caught = true;
             self.mend(id);
-            if let Some(e) = effect
-                && self.machine(id).is_some_and(|m| m.phase == Phase::Live)
-            {
-                self.temper(id, e, dir);
-                self.heroes[i].infused = None;
-                self.heroes[i].infusion = 0.;
-            }
         }
         let spot = if n == SLAM { core } else { at };
         let p = Vec3::new(spot.x, feet + 0.6, spot.y);

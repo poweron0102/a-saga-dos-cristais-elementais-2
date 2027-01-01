@@ -4,6 +4,8 @@
 
 Marcas: **[decidido]** você confirmou. **[sugestão]** é proposta minha e pode mudar.
 
+**Mudou em 31/12/2026:** o Relicário sai de um baú na garagem, e não da Caldeira, e pegá-lo é o que a faz perseguir a dupla. Veja a [cena](#a-cena-do-relicário) e [por que ele ainda não funciona](#7-por-que-o-relicário-ainda-não-funciona).
+
 ## 1. O que aconteceu
 
 - **A cidade.** A Cidadela-Forja vive de quatro Veios: Fogo, Água, Terra e Ar. O Veio corre embaixo da terra, e o cristal é onde ele aparece. Dos Veios vêm a luz das ruas, a força das máquinas e a magia. **[sugestão]**
@@ -15,21 +17,27 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é proposta minha e pode
 
 ### O que a dupla ainda não sabe
 
-Muitos anos atrás, **Aurélia**, que era artífice e tecelã ao mesmo tempo, tentou prender os cristais para si. Agora conseguiu. **[decidido]**
+Muitos anos atrás, **Aurélia** tentou prender os cristais para si. Agora conseguiu. **[decidido]**
+
+- **Eram dois na Forja.** Aurélia era a **tecelã**, e quem trabalhava com ela era o construtor, como Mine e Rudeus. **[decidido]**
+- **O motivo.** Ela perdeu essa pessoa e quer os Veios para trazê-la de volta. **[decidido]** "Prender os cristais para si" é a versão que as guildas contam. **[sugestão]**
+- **Os trezentos anos.** Ela não dormiu nem precisou que alguém a acordasse: passou esse tempo todo se preparando. **[decidido]** Foi quando aprendeu sozinha a construir, e por isso hoje é artífice e tecelã ao mesmo tempo. **[sugestão]**
+- **O fim.** A pessoa não volta, mas as duas conseguem se despedir. **[decidido]**
+- **As páginas.** A letra é da Aurélia, e a engrenagem na margem é do construtor. A dupla conclui que era uma pessoa só, e está errada. **[sugestão]**
 
 Depois da primeira vez, as guildas proibiram o assunto e esconderam os livros. Hoje quase ninguém sabe disso: juntar magia e máquina não é crime, é um assunto que não se toca e que tem poucos relatos. **[decidido]** Foi também quando apagaram e fecharam a Forja Velha. **[sugestão]**
 
-**Ideia para depois:** as raízes do portão estavam inteiras, então quem acendeu a Forja não entrou por ali. Aurélia pode ter ficado presa lá dentro esse tempo todo.
+**Falta decidir:** como ela viveu trezentos anos, como perdeu o construtor e o que os chefes das guildas sabem.
 
 ### O que a Forja Velha fez
 
-Quatro cofres gigantes, um para prender cada Veio. **[decidido]** Antes, um pequeno, de teste: é o Relicário que a dupla acha dentro da Caldeira. **[sugestão]** Fazer os cofres pediu pedra, metal, vento para os foles e água para esfriar. **O caminho do prólogo é o caminho do material**, e por isso passa por onde passa. Cada área entrega uma pista.
+Quatro cofres gigantes, um para prender cada Veio. **[decidido]** Antes, um pequeno, de teste: é o Relicário que a dupla acha no santuário da garagem, vigiado pela Caldeira. **[sugestão]** Fazer os cofres pediu pedra, metal, vento para os foles e água para esfriar. **O caminho do prólogo é o caminho do material**, e por isso passa por onde passa. Cada área entrega uma pista.
 
 | Área | Para que servia | A pista |
 |---|---|---|
 | 1. Portão | entrada da estrada | Guardas ligados e tochas acesas, mas as raízes fechavam tudo: quem acendeu não entrou por ali |
 | 2. Pedreira | pedra | Vagões cheios de pedra cortada há semanas. Primeiros cristais inteiros |
-| 3. Ferro-velho | metal | Levaram metade do monte. Os ratos surgem por uma magia recente |
+| 3. Ferro-velho | metal | Levaram metade do monte. Os ratos surgem pela segurança da Forja, religada há poucas semanas |
 | 4. Passo dos ventos | foles | O moinho sopra ar para a Forja. Dali se vê a cidade apagada, e o mato que vai do cinza ao verde |
 | 5. Canal | água para esfriar | A água desce morna: a Forja ainda está quente. As páginas misturam magia e máquina |
 | 6. Garagem | entrega | Marcas fundas de roda entram na montanha |
@@ -39,7 +47,7 @@ Quatro cofres gigantes, um para prender cada Veio. **[decidido]** Antes, um pequ
 ### Em que ordem
 
 1. **Semanas antes.** A Forja Velha acende. Ela tira pedra e metal do caminho e funde os cofres. A cidade vê o brilho e ninguém sobe. **[decidido]**
-2. **Antes da noite.** Os cofres saem pelo outro lado da montanha e são levados até os Veios. **[sugestão]**
+2. **Antes da noite.** Quem fez os cofres sai pelo outro lado da montanha **[decidido]** e os leva até os Veios **[sugestão]**. Por isso as raízes do portão estavam inteiras. Também religa a proteção da Forja. **[decidido]**
 3. **A noite da catástrofe.** Os cofres se fecham, os quatro de uma vez. A luz é puxada de volta, e os cristais racham.
 4. **Dias depois.** As guildas enfim mandam a dupla. São dois dias de subida tranquila.
 
@@ -52,7 +60,7 @@ Quatro cofres gigantes, um para prender cada Veio. **[decidido]** Antes, um pequ
 | Rato de corda | Da Forja, catador de metal. Come as rodas do carro porque é o serviço dele |
 | Caldeira | Esquentava a Forja inteira e não deixava estranho entrar. Na Ordem virou história para assustar criança |
 
-**As ondas são outra coisa.** Os inimigos que surgem por um anel de luz foram trazidos por magia, e magia recente: alguém a soltou ali para receber quem subisse. Mine percebe no ferro-velho, a primeira vez que acontece. **[decidido]** O anel pode trazer a marca da engrenagem com a runa, meio apagada, para quem prestar atenção. **[sugestão]**
+**As ondas são outra coisa.** Os inimigos que surgem por um anel de luz vêm da segurança da própria Forja: a magia é antiga e já estava lá, e foi religada há poucas semanas. **[decidido]** Mine percebe no ferro-velho, a primeira vez que acontece. **[decidido]** O anel pode trazer a marca da engrenagem com a runa, meio apagada, para quem prestar atenção. **[sugestão]**
 
 **Tranca. [sugestão]** Quando cai o último guarda, o portão abre: era ele que o segurava. Isso explica os portões que se abrem sozinhos.
 
@@ -111,7 +119,7 @@ Aqui estão só as conversas escritas com esta história. As outras, como dicas 
 
 **História.** Subiram dois dias sem problema. O jogo começa quando dão com o primeiro autômato: a primeira máquina inteira que veem desde a catástrofe.
 
-**Mapa.** Um marco de pedra na estrada, no começo, com a marca gasta demais para ler.
+**Mapa.** O portão do último quadro da abertura (`cena-portao.png`): a muralha em ruínas, com os blocos dos outros muros, as engrenagens dos dois lados, as tochas nos pilares e as raízes tapando a porta. Queimadas as raízes, as folhas de bronze correm para dentro da muralha. No começo da estrada, um marco de pedra com a marca gasta demais para ler.
 
 **chegada**
 - R: Dois dias de subida e nem um arranhão. Eu esperava mais dessa montanha.
@@ -190,15 +198,21 @@ A última repete de propósito a piada do cristal de terra.
 - R: É o serviço deles, juntar metal. O meu é pôr de volta. É pra isso que serve martelo.
 
 **invocados** (depois dos ratos)
-- M: Esses ratos saíram do nada. Alguém soltou uma magia aqui.
+- M: Esses ratos saíram do nada. Tem uma magia de guarda aqui.
 - R: Coisa antiga, da Forja?
-- M: Não. Magia velha desbota, e essa ainda brilha. É de poucas semanas.
+- M: Antiga. Só que magia velha desbota, e essa brilha. Religaram faz poucas semanas.
 - R: Então estavam esperando a gente.
 - M: Esperando qualquer um que subisse.
 
 **nome** (a caminho do pátio de cima)
 - R: Você me chamou de Rudeus.
 - M: Foi um susto. Não se acostuma, artífice.
+
+**escorreu** (na primeira magia que acertar uma máquina, aqui ou mais adiante) **[decidido]**
+- R: Ei! Essa acertou a minha máquina!
+- M: E escorreu. Magia só fica em quem está vivo, artífice.
+- R: Por isso ficou no meu martelo?
+- M: Ficou em você. O martelo só estava junto.
 
 **monte** (depois da segunda luta)
 - R: Esse monte está pela metade. Levaram metal daqui, e não foi pouco.
@@ -270,9 +284,9 @@ A última repete de propósito a piada do cristal de terra.
 
 ### 6. A garagem
 
-**História.** Tudo que foi tirado do caminho entrou por aqui. A placa de carga abre a porta e acorda a Caldeira.
+**História.** Tudo que foi tirado do caminho entrou por aqui. O Relicário está trancado num santuário, e abrir o baú acorda quem o vigiava.
 
-**Mapa.** Sulcos fundos de roda no chão, da ponte até a doca e túnel adentro.
+**Mapa.** Sulcos fundos de roda no chão, da ponte até a doca e túnel adentro. Do outro lado do vão, encostado na muralha, o santuário: um degrau entre dois muros, com grade e a marca da engrenagem no chão da frente. A alavanca que baixa a ponte também levanta a grade. **[sugestão]**
 
 **bancos**
 - R: Um banco! De couro! Com mola!
@@ -291,17 +305,42 @@ A última repete de propósito a piada do cristal de terra.
 - R: Marca de roda, bem funda. Tudo que subiu da pedreira entrou aqui.
 - M: Então a gente também entra.
 
-**trovao**
+#### A cena do Relicário
+
+**[decidido]** Cena inteira com câmera própria, em closes, do baú até a pista. Ele pega o Relicário, os dois conversam, ele o põe no chão e a Mine joga uma magia nele, que se gasta. A Caldeira sobe do vão. Os dois correm, ele agarra o Relicário, chama o carro em cima da placa de carga, e o peso dos dois abre a porta. Na saída do túnel a câmera sobe aos poucos até virar a do jogo, e os comandos voltam com a fuga andando. O que o Rudeus pega fica entre as duas mãos dele o tempo todo, nunca andando sozinho no ar; o martelo espera nas costas. Está em [cutscene.rs](../src/game/prologue/cutscene.rs).
+
+**cofre** (os dois debruçados no baú, e depois um de frente para o outro)
+- R: É um coração de máquina.
+- M: É um cofre de magia.
+- R: Cabe uma magia aí dentro? Então guarda uma.
+
+**licenca** (ele o põe no chão)
+- M: Chega pra lá.
+
+**gastou** (a magia bate, brilha e some)
+- M: Não ficou. A magia se gastou só para abrir.
+- R: E não sobrou nada pra guardar?
+- M: Nada. Ia precisar de uma que continuasse depois de bater.
+- R: E existe?
+- M: ...Não que eu saiba.
+
+**trovao** (o chão treme)
 - M: Isso foi um trovão?
-- R: Dentro da montanha? Acho que essa placa não abriu só a porta.
+- R: Dentro da montanha? Acho que alguém deu falta do cofre.
 
-### 7. Corre
-
-**lenda** (logo no começo)
+**lenda** (ela já está de pé na frente deles)
 - R: É a Caldeira! Ela existe!
 - M: COMO ASSIM, EXISTE?
 - R: Minha avó contava pra eu dormir!
+
+**corre** (correndo)
 - M: ISSO EXPLICA MUITA COISA!
+
+**carga** (sentados no carro, a placa afunda)
+- R: Aí! Peso suficiente.
+- M: Fale por você.
+
+### 7. Corre
 
 **conserto**
 - R: Mine! Segura o volante!
@@ -310,7 +349,7 @@ A última repete de propósito a piada do cristal de terra.
 
 ### 8. Coração da Forja
 
-**História.** A Caldeira cai, e dentro dela há um cofre pequeno, com luz de Veio. No fundo da sala estão os quatro moldes.
+**História.** A Caldeira cai, e com ela estavam as páginas que faltavam à Mine: **Ao tocar** e **Ao acabar**. **[decidido]** No fundo da sala estão os quatro moldes, iguais ao cofre que os dois já carregam.
 
 **Mapa. [decidido]**
 - **A caverna de magma no topo da montanha.** Lava à vista em volta da arena, no lugar de parte das paredes. Os dois canais continuam: é a água que esfria a fundição.
@@ -326,9 +365,9 @@ A última repete de propósito a piada do cristal de terra.
 - M: Tinha uma coisa acesa dentro dela.
 - R: Ela só estava fazendo o serviço dela.
 
-**relicario**
-- R: É um coração de máquina.
-- M: É um cofre de magia. Cabe uma inteira aqui dentro.
+**paginas** **[sugestão]**
+- M: Páginas, com a mesma letra. "Ao tocar." "Ao acabar."
+- M: É uma magia que continua depois de bater. Essa ficaria no cofre.
 - R: Então as duas coisas funcionam juntas.
 - M: Não conta pra ninguém.
 
@@ -375,3 +414,13 @@ A última repete de propósito a piada do cristal de terra.
   - A mesma cidade serve aos dois mirantes.
 - **Três imagens novas** da abertura.
 - **As mudanças de mapa** da seção 4, das mais importantes para as menores: mirante do passo, moldes e lava no coração, mirante do fim, marca nos mosaicos, sulcos de roda, canos, blocos cortados e marco do portão.
+
+## 7. Por que o Relicário ainda não funciona
+
+Decidido em 31/12/2026, e já no jogo. As falas novas ainda não têm gravação.
+
+**Magia só fica em quem está vivo. [decidido]** Numa máquina ela escorre. No martelo do Rudeus parece que fica, mas fica nele. É por isso que ninguém junta as duas coisas, e é o que torna o Relicário estranho: ele é um coração de máquina, e nele a magia fica. Combina com a Aurélia, que quer os Veios para trazer alguém de volta. **[sugestão]**
+
+**No prólogo ele não serve para nada. [decidido]** O nível que bate no Relicário se gasta para abri-lo, e só fica o que vinha depois. As magias do prólogo têm um nível só. As páginas que estavam com a Caldeira ensinam a fazer uma magia continuar, e é aí que ele passa a servir.
+
+**Falta decidir:** onde a dupla vê a primeira magia ficar presa. No jogo, por enquanto, a Mine só entende isso ao ler as páginas (conversa **paginas**), e não há demonstração. **[sugestão]**

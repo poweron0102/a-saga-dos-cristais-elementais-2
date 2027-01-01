@@ -5,8 +5,10 @@ use foe::Again;
 use parts::{CORE, FRONT, Plan, SIDES};
 use spell::Form;
 
+mod pilot;
+
 /// De quão longe uma máquina sem piloto vê um inimigo.
-pub(super) const SIGHT: f32 = 15.;
+const SIGHT: f32 = 15.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -32,7 +34,6 @@ pub struct Charge {
     pub spell: Arc<Spell>,
     pub left: f32,
     pub max: f32,
-    lance: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -54,9 +55,6 @@ pub struct Block {
     pub dir: Vec2,
     pub cutting: bool,
     pub shake: f32,
-    /// Dardo carregado: elemento, força e até quando vale.
-    pub dose: Option<(Effect, f32)>,
-    dose_end: f32,
     pub charge: Option<Charge>,
     wait: f32,
     fresh: bool,
@@ -87,22 +85,17 @@ pub struct Machine {
     speed: f32,
     skew: f32,
     pub charge: u32,
-    pub effect: Option<Effect>,
-    pub effect_left: f32,
     pub turbo: f32,
-    /// Casca de pedra.
-    pub shell: f32,
     /// Fornalha em pane: segundos até explodir.
     pub panic: f32,
     boost: f32,
-    pub(super) echo: f32,
-    tempered: f32,
+    /// Até quando a magia já escorreu, e o último lançamento que abriu o Relicário.
+    slick: f32,
+    opened: u32,
     pub command: Option<Command>,
     /// Impulso da largada, na fuga.
     pub rush: f32,
-    stuck: f32,
-    reverse: f32,
-    reverse_side: f32,
+    mind: pilot::Mind,
     beats: u32,
     /// Atolada na areia.
     pub mired: bool,
@@ -173,8 +166,6 @@ impl Machine {
                 dir: Vec2::NEG_Y,
                 cutting: false,
                 shake: 0.,
-                dose: None,
-                dose_end: 0.,
                 charge: None,
                 wait: 0.6 + seed * 0.5,
                 fresh: true,
@@ -357,19 +348,14 @@ impl World {
             speed: 0.,
             skew: 0.,
             charge: 0,
-            effect: None,
-            effect_left: 0.,
             turbo: 0.,
-            shell: 0.,
             panic: 0.,
             boost: 1.,
-            echo: 0.,
-            tempered: 0.,
+            slick: 0.,
+            opened: 0,
             command: None,
             rush: 0.,
-            stuck: 0.,
-            reverse: 0.,
-            reverse_side: 1.,
+            mind: default(),
             beats: 0,
             mired: false,
             version: 0,
@@ -504,11 +490,8 @@ impl World {
         for b in &mut m.blocks {
             b.shake = (b.shake - dt).max(0.);
         }
-        for t in [&mut m.effect_left, &mut m.turbo, &mut m.shell, &mut m.rush] {
+        for t in [&mut m.turbo, &mut m.rush] {
             *t = (*t - dt).max(0.);
-        }
-        if m.effect_left <= 0. {
-            m.effect = None;
         }
         if m.panic > 0. {
             m.panic -= dt;
@@ -676,77 +659,6 @@ impl World {
         if m.command.is_some() && m.wheels > 0 {
             self.brake(k);
         }
-    }
-
-    fn hunt_foes(&mut self, k: usize, dt: f32) -> (f32, f32) {
-        let m = &self.machines[k];
-        let (at, feet) = (m.at, m.ground);
-        let near = self
-            .foes
-            .iter()
-            .filter(|f| f.fights() && f.ready())
-            .map(|f| (f.at.distance(at), f.at))
-            .filter(|f| f.0 < SIGHT)
-            .min_by(|a, b| a.0.total_cmp(&b.0));
-        let (goal, stop) = match near {
-            Some((_, p)) if self.land.straight(at, feet, p, CURB, false) => (p, 0.),
-            Some((_, p)) => {
-                let one = self.land.descend(&self.hunt, at, feet);
-                let two = one.and_then(|q| {
-                    self.land
-                        .descend(&self.hunt, q, self.land.floor(q, feet + CURB))
-                        .or(Some(q))
-                });
-                (two.unwrap_or(p), 0.)
-            }
-            None => {
-                let h = self.heroes.iter().find(|h| h.down <= 0.);
-                (h.unwrap_or(&self.heroes[0]).at, 3.2)
-            }
-        };
-        let to = goal - at;
-        let turn_by = gap(angle_of(to), m.angle);
-        let mut gas = 0.;
-        let mut helm = (turn_by * 3.).clamp(-1., 1.);
-        if to.length() > stop {
-            gas = match turn_by.abs() {
-                a if a > 1.3 => 0.35,
-                a if a > 0.6 => 0.6,
-                _ => 1.,
-            };
-        } else {
-            helm = (turn_by * 2.).clamp(-1., 1.);
-        }
-        let front = facing(m.angle);
-        let side = Vec2::new(front.y, -front.x);
-        let speed = m.vel.length();
-        let look = m.radius * 0.75 + 0.35 + speed * 0.3;
-        let rough = |p: Vec2| !self.land.smooth(at, feet, p);
-        let edge = [-0.5, 0., 0.5]
-            .iter()
-            .any(|l| rough(at + front * look + side * *l));
-        let behind = rough(at - front * (m.radius + 0.4));
-        let flip = if self.rng.next() < 0.5 { -1. } else { 1. };
-        let m = &mut self.machines[k];
-        if edge {
-            m.reverse = m.reverse.max(0.35);
-        }
-        m.stuck = if gas != 0. && speed < 0.35 {
-            m.stuck + dt
-        } else {
-            (m.stuck - dt * 2.).max(0.)
-        };
-        if m.stuck > 0.9 {
-            m.stuck = 0.;
-            m.reverse = 0.8;
-            m.reverse_side = flip;
-        }
-        if m.reverse > 0. {
-            m.reverse -= dt;
-            gas = if behind { 0. } else { -0.75 };
-            helm = if helm != 0. { -helm } else { m.reverse_side };
-        }
-        (gas, helm)
     }
 
     /// Com piloto, o carro para na beirada e desliza ao longo dela.
@@ -995,7 +907,7 @@ impl World {
         let Some(b) = m.block(key).cloned() else {
             return true;
         };
-        let (mass, effect) = (m.mass, m.effect);
+        let mass = m.mass;
         let Some(k) = self.foe_index(q).filter(|&k| !self.foes[k].dead) else {
             return false;
         };
@@ -1058,9 +970,6 @@ impl World {
             return self.foe(q).is_some_and(|f| !f.dead);
         }
         self.fling(q, normal, v * 1.35 * strong, (v * 0.75).min(6.));
-        if let Some(e) = effect {
-            self.gauge(q, e, 0.6, normal);
-        }
         true
     }
 
@@ -1124,97 +1033,55 @@ impl World {
     }
 
     // ---------- magia na máquina ----------
-    /// Todas as armas passam a bater com o elemento, e alguns mexem na própria máquina.
-    pub fn temper(&mut self, id: u32, e: Effect, _dir: Vec2) {
+    /// Magia só fica em quem está vivo: numa máquina ela escorre.
+    pub(super) fn slip(&mut self, id: u32, e: Effect, at: Vec3) {
         let now = self.time;
-        let Some(m) = self.machine_mut(id) else {
-            return;
-        };
-        if e == Effect::Arcane || m.tempered > now || m.phase != Phase::Live {
-            return;
-        }
-        m.tempered = now + 0.4;
-        let fresh = m.effect != Some(e);
-        m.effect = Some(e);
-        m.effect_left = 12.;
-        match e {
-            Effect::Fire | Effect::Magma => m.turbo = 6.,
-            Effect::Earth => {
-                m.shell = 10.;
-                m.panic = 0.;
-                for k in m.plan.clone().keys() {
-                    let b = m.block_mut(k).unwrap();
-                    b.hp = (b.hp + b.max * 0.5).min(b.max);
-                    m.rate(k);
-                }
-            }
-            Effect::Air if m.wheels > 0 => m.vel += facing(m.angle) * 7.,
-            Effect::Blast => {
-                let barrel = m.blocks.iter().find(|b| b.part == Part::Barrel);
-                if let Some(k) = barrel.map(|b| b.key) {
-                    return self.lose_block(id, k);
-                }
-            }
-            _ => {}
-        }
-        if fresh {
-            self.cue(Cue::Temper(id, e));
+        if let Some(m) = self.machine_mut(id).filter(|m| m.slick <= now) {
+            m.slick = now + 0.8;
+            self.cue(Cue::Slipped(at, e));
         }
     }
 
-    /// O Dardo carrega a arma mais perto de onde bateu.
-    pub(super) fn load(&mut self, id: u32, e: Effect, force: f32, at: Vec2) {
-        let Some(m) = self.machine_mut(id) else {
-            return;
-        };
-        let near = m
-            .blocks
-            .iter_mut()
-            .filter(|b| matches!(b.part, Part::Saw | Part::Plate))
-            .min_by(|a, b| {
-                let d = |b: &Block| b.at.distance(at) + f32::from(b.dose.is_some());
-                d(a).total_cmp(&d(b))
-            });
-        if let Some(b) = near {
-            b.dose = Some((e, force));
-            b.dose_end = 0.;
-            let at = Vec3::new(b.at.x, b.h, b.at.y);
-            self.cue(Cue::Loaded(at, e));
-        }
-    }
-
-    /// O Relicário guarda a magia inteira. Magia perdida só entra se ele estiver
-    /// vazio; mirada na máquina, troca.
+    /// O Relicário é a exceção. A forma que bate se gasta para abri-lo, e fica o que viria
+    /// depois dela. Magia de uma forma só não deixa nada. Magia perdida só entra se ele
+    /// estiver vazio; mirada na máquina, troca. Devolve se ela acabou ali.
     pub(super) fn swallow(&mut self, id: u32, spell: &Arc<Spell>, lance: u32, aimed: bool) -> bool {
         let Some(m) = self.machine_mut(id).filter(|_| !spell.only_links()) else {
             return false;
         };
-        let mut jars: Vec<&mut Block> = m
-            .blocks
-            .iter_mut()
-            .filter(|b| b.part == Part::Reliquary)
-            .collect();
-        let Some(first) = jars.first() else {
-            return false;
+        let (mouth, full) = {
+            let mut jars = m.blocks.iter().filter(|b| b.part == Part::Reliquary);
+            let Some(first) = jars.next() else {
+                return false;
+            };
+            let full = first.charge.is_some() || jars.any(|b| b.charge.is_some());
+            (Vec3::new(first.at.x, first.h, first.at.y), full)
         };
-        if first.charge.as_ref().is_some_and(|c| c.lance == lance) {
+        if m.opened == lance {
             return true;
         }
-        if !aimed && jars.iter().any(|b| b.charge.is_some()) {
+        if !aimed && full {
             return false;
         }
+        m.opened = lance;
+        let Some(rest) = spell.after().map(Arc::new) else {
+            let e = spell.first().map_or(Effect::Arcane, |n| n.effect);
+            self.cue(Cue::Spent(mouth, e));
+            return true;
+        };
         // Magia barata enche mais que magia cara.
         let uses = (110. / (spell.mana as f32 + 6.)).round().clamp(4., 8.);
-        for b in &mut jars {
-            b.charge = Some(Charge {
-                spell: spell.clone(),
-                left: uses,
-                max: uses,
-                lance,
-            });
-            b.wait = b.wait.min(0.3);
+        for b in &mut m.blocks {
+            if b.part == Part::Reliquary {
+                b.charge = Some(Charge {
+                    spell: rest.clone(),
+                    left: uses,
+                    max: uses,
+                });
+                b.wait = b.wait.min(0.3);
+            }
         }
-        let e = spell.first().map_or(Effect::Arcane, |n| n.effect);
+        let e = rest.first().map_or(Effect::Arcane, |n| n.effect);
         self.cue(Cue::Filled(id, e));
         true
     }
@@ -1269,12 +1136,11 @@ impl World {
         }
     }
 
-    /// Todo golpe de arma passa por aqui: gasta a dose do Dardo e a magia do
-    /// Relicário encostado. Devolve o reforço do dano.
-    fn strike_with(&mut self, id: u32, key: Key, at: Vec3, dir: Vec2, foe: Option<u32>) -> f32 {
+    /// Todo golpe de arma passa por aqui e solta a magia do Relicário encostado.
+    fn strike_with(&mut self, id: u32, key: Key, at: Vec3, dir: Vec2, foe: Option<u32>) {
         let now = self.time;
         let Some(m) = self.machine_mut(id) else {
-            return 1.;
+            return;
         };
         let jars: Vec<Key> = m
             .blocks
@@ -1284,29 +1150,12 @@ impl World {
             .filter(|k| m.plan.fed_by(*k).contains(&key))
             .collect();
         let Some(b) = m.block_mut(key) else {
-            return 1.;
+            return;
         };
-        let mut boost = 1.;
-        let mut burst = None;
-        if let Some(dose) = b.dose {
-            if b.dose_end == 0. {
-                // A serra corta sem parar, então a dose dela dura mais.
-                b.dose_end = now + if b.part == Part::Saw { 1.2 } else { 0. };
-                burst = Some(dose);
-            }
-            boost = 2.5;
-            if now >= b.dose_end {
-                b.dose = None;
-                b.dose_end = 0.;
-            }
-        }
         let rest = if b.part == Part::Plate { 1.2 } else { 0.9 };
         let cast = !jars.is_empty() && b.wait <= now;
         if cast {
             b.wait = now + rest;
-        }
-        if let Some((e, force)) = burst {
-            self.detonate(at, e, force, dir);
         }
         for jar in jars.into_iter().filter(|_| cast) {
             let Some(spell) = self.spend(id, jar) else {
@@ -1319,28 +1168,13 @@ impl World {
             let aim = at + Vec3::new(dir.x, 0., dir.y) * 3.;
             self.launch(id, jar, &spell, at, dir, 1, aim, foe.map(Who::Foe));
         }
-        boost
-    }
-
-    fn detonate(&mut self, at: Vec3, e: Effect, force: f32, dir: Vec2) {
-        const R: f32 = 1.5;
-        self.cue(Cue::Detonate(at, e));
-        for i in self.around(at.xz(), R) {
-            self.on_cell(i, e, Self::dose_none(), dir);
-        }
-        for q in self.foes_near(at.xz(), R + 0.3, None) {
-            let way = self.foe(q).unwrap().at - at.xz();
-            self.hurt(q, Hit::new(e.damage() * force, Mode::Magic));
-            self.affect(q, e, way);
-            self.fling(q, dir + way * 0.1, 4., 2.);
-        }
     }
 
     // ---------- peças ----------
     fn saw(&mut self, id: u32, key: Key, dt: f32) {
         let now = self.time;
         let m = self.machine_mut(id).unwrap();
-        let (center, boost, effect) = (m.at, m.boost, m.effect);
+        let (center, boost) = (m.at, m.boost);
         let Some(b) = m.block_mut(key) else { return };
         b.cutting = false;
         let b = b.clone();
@@ -1368,15 +1202,12 @@ impl World {
             }
             let (p, dir) = (f.at, unit(f.at - center));
             let point = Vec3::new(p.x, h, p.y);
-            let strong = self.strike_with(id, key, point, dir, Some(q));
-            let damage = (4.2 + b.vel.length() * 0.4) * boost * strong;
+            self.strike_with(id, key, point, dir, Some(q));
+            let damage = (4.2 + b.vel.length() * 0.4) * boost;
             self.hurt(q, Hit::new(damage, Mode::Cut).along(dir).quiet());
             let middle = (p + at) / 2.;
             let side = Vec2::new(-b.dir.y, b.dir.x);
             self.cue(Cue::Slice(Vec3::new(middle.x, h, middle.y), side));
-            if let Some(e) = effect {
-                self.gauge(q, e, 0.22, dir);
-            }
             if let Some(f) = self.foe_mut(q) {
                 f.vel *= 0.8;
             }
@@ -1470,9 +1301,8 @@ impl World {
         let Some(m) = self.machine_mut(id) else {
             return;
         };
-        let shell = if m.shell > 0. { 0.35 } else { 1. };
         let Some(b) = m.block_mut(key) else { return };
-        b.hp -= damage * shell;
+        b.hp -= damage;
         b.shake = 0.15;
         let gone = b.hp <= 0.;
         self.cue(Cue::Spark(at));
@@ -1503,7 +1333,7 @@ impl World {
         let mut plan = m.plan.clone();
         plan.remove(key);
         let fallen = plan.settle();
-        let (angle, effect) = (m.angle, m.effect);
+        let angle = m.angle;
         let mut out = vec![lost.clone()];
         out.extend(fallen.iter().filter_map(|(k, _)| m.block(*k).cloned()));
         m.build(plan, 0.);
@@ -1516,12 +1346,7 @@ impl World {
             self.scrap(b.part, Vec3::new(b.at.x, b.h, b.at.y), b.vel, angle, 1.);
         }
         if lost.part == Part::Barrel {
-            let r = if effect == Some(Effect::Blast) {
-                3.8
-            } else {
-                2.9
-            };
-            self.explode_with(at, r, 85., 11., true, effect, None);
+            self.explode(at, 2.9, 85., 11., true);
         } else {
             self.cue(Cue::Dropped(at));
         }
@@ -1558,7 +1383,7 @@ impl World {
         }
         self.cue(Cue::MachineLost { slot: m.slot });
         let at = m.pos() + Vec3::Y * 0.6;
-        self.explode_with(at, 2.2, 35., 9., false, m.effect, None);
+        self.explode(at, 2.2, 35., 9., false);
     }
 
     /// Martelo: cuida das três peças piores. Sem nenhuma ruim, ou a cada três

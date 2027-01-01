@@ -977,3 +977,66 @@ fn terra_ergue_e_so_estouro_quebra() {
     assert!((r.feet() - low - 3. * CELL).abs() < 0.05, "{}", r.feet());
     assert!(r.sinking <= 0. && r.at.distance(on) < 1.);
 }
+
+/// Magia só fica em quem está vivo: na máquina ela escorre, sem empurrar nem reforçar nada.
+/// O Relicário guarda o que vem depois da forma que bateu, e por isso magia curta se gasta.
+#[test]
+fn magia_escorre_da_maquina_e_o_relicario_guarda_o_resto() {
+    let cast = |plan: &Plan, pieces: &[((i8, i8), &str)]| {
+        let mut w = arena(24, 16);
+        let at = w.heroes[MINE].at - Vec2::Y * 4.;
+        let id = w.summon(plan, at, 0., Some(0), 0.).unwrap();
+        run(&mut w, 1.5);
+        let m = w.machine_mut(id).unwrap();
+        (m.command, m.vel) = (Some(default()), Vec2::ZERO);
+        let (at, aim) = (m.at, m.pos() + Vec3::Y * 0.3);
+        w.mana = 100.;
+        w.cues.clear();
+        cast::conjure(&mut w, &spell(pieces), aim, None, false);
+        for _ in 0..90 {
+            w.step(TICK);
+        }
+        let m = w.machine(id).unwrap();
+        assert!(m.at.distance(at) < 0.1, "a magia empurrou o carro");
+        let kept = m.blocks.iter().find_map(|b| b.charge.clone());
+        let slid = w.cues.iter().any(|c| matches!(c, Cue::Slipped(..)));
+        let spent = w.cues.iter().any(|c| matches!(c, Cue::Spent(..)));
+        (kept, slid, spent)
+    };
+    let short = [((1, 0), "dardo"), ((0, 1), "ar")];
+    let (kept, slid, spent) = cast(&parts::saw_cart(), &short);
+    assert!(
+        kept.is_none() && slid && !spent,
+        "sem Relicário ela escorre"
+    );
+
+    let mut vault = parts::saw_cart();
+    vault = vault
+        .attach(
+            CORE,
+            parts::BACK,
+            Part::Reliquary,
+            None,
+            true,
+            Limits::PROLOGUE,
+        )
+        .unwrap()
+        .0;
+    let (kept, slid, spent) = cast(&vault, &short);
+    assert!(
+        kept.is_none() && !slid && spent,
+        "de uma forma só ela se gasta"
+    );
+
+    let long = [
+        ((1, 0), "dardo"),
+        ((0, 1), "fogo"),
+        ((2, 0), "tocar"),
+        ((3, 0), "onda"),
+        ((4, 0), "agua"),
+    ];
+    let (kept, slid, spent) = cast(&vault, &long);
+    let kept = kept.expect("o que vinha depois do Dardo fica");
+    assert!(!slid && !spent);
+    assert_eq!(kept.spell.first().unwrap().form, spell::Form::Wave);
+}

@@ -738,34 +738,11 @@ pub fn vent(p: &mut Painter, root: At, at: Vec3, h: f32) {
 // ---------- o monte ----------
 const RUST: [u32; 5] = [0x9a6248, 0x6d7488, 0xa9623c, 0x55607a, 0xb98a4a];
 
-/// Engrenagem de sucata, deitada no plano XZ do grupo.
-fn cog(p: &mut Painter, g: At, r: f32, c: u32) {
-    for (c, y, d, h) in [
-        (c, 0., 1.7, 0.16),
-        (DARK, 0.02, 1.1, 0.16),
-        (toned(c, 1.15), 0.05, 0.5, 0.18),
-    ] {
-        p.piece(g, Tube, c, Vec3::Y * y, v(r * d, h, r * d));
-    }
-    for i in 0..4 {
-        let turn = yaw(i as f32 * TAU / 8. + 0.2);
-        p.part(
-            g,
-            Box,
-            toned(c, 1.1),
-            Vec3::ZERO,
-            v(r * 2.14, 0.15, r * 0.3),
-            turn,
-        );
-    }
-    p.part(
-        g,
-        Box,
-        toned(c, 0.9),
-        Vec3::Y * 0.03,
-        v(r * 1.3, 0.14, r * 0.16),
-        yaw(0.5),
-    );
+/// Engrenagem de sucata, deitada no plano XZ do grupo: a das muralhas, mais fina e
+/// enferrujada.
+fn scrapped(p: &mut Painter, g: At, r: f32, c: u32) {
+    let flat = p.group(g, Vec3::Y * 0.03, pitch(-FRAC_PI_2));
+    cog(p, flat, r * 2.14, 0.45, (c, toned(c, 0.66)));
 }
 
 /// O monte grande, de 6,6 por 5 blocos, com o meio na origem de `g`. O lado cavado olha
@@ -847,7 +824,7 @@ pub fn heap(p: &mut Painter, g: At, seed: u32) {
             }
             2 => {
                 let s = p.group(g, spot, aim);
-                cog(p, s, 0.46 + pick(k, 3) * 0.16, c);
+                scrapped(p, s, 0.46 + pick(k, 3) * 0.16, c);
             }
             _ => {
                 let turn = yaw(pick(k, 4)) * pitch(pick(k, 6) * 0.6);
@@ -884,7 +861,7 @@ pub fn heap(p: &mut Painter, g: At, seed: u32) {
             }
             4 => {
                 let s = p.group(g, spot + up * 0.12, lay);
-                cog(p, s, 0.56 + pick(k, 4) * 0.2, c);
+                scrapped(p, s, 0.56 + pick(k, 4) * 0.2, c);
             }
             _ => p.part(g, Box, c | PLATE, spot + up * 0.1, v(0.7, 0.56, 0.64), lay),
         }
@@ -903,7 +880,7 @@ pub fn heap(p: &mut Painter, g: At, seed: u32) {
     }
     // Um rodão, uma viga e um cano no alto: é por eles que se reconhece de longe.
     let wheel = p.group(g, v(-0.9, 2.75, 0.3), yaw(-0.35) * pitch(1.2) * roll(0.25));
-    cog(p, wheel, 1.15, 0xc09048);
+    scrapped(p, wheel, 1.15, 0xc09048);
     let beam = p.group(g, v(1.3, 2.7, 0.1), roll(-0.75) * pitch(-0.25));
     for x in [-0.14, 0.14] {
         p.piece(beam, Box, 0x6d7488 | PLATE, v(x, 0., 0.), v(0.08, 3., 0.34));

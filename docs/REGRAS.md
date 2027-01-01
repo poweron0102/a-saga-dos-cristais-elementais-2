@@ -182,6 +182,26 @@ Substituem a seção 2 quando a vila e os setores forem refeitos. Os nomes de lu
 6. **A novidade vem no começo do setor.** A primeira fase dá as peças, as outras ensinam, o chefe cobra.
 7. **Ninguém explica. [decidido]** Quem comenta o obstáculo são os dois, na conversa, e a fala fica mais clara se a dupla demora.
 
+### O carrinho e o Relicário
+
+Decidido em 31/12/2026.
+
+**No jogo:**
+
+- **Sem ninguém no banco, o carro caça sozinho. [decidido]** O arremesso no martelo, o chamado de volta, a derrapagem e o pular fora foram testados no [protótipo](../prototipos/carrinho/PROPOSTA.md) e **recusados**.
+- **Ele escolhe um inimigo e fica nele**, procura um caminho em que cabe, para e vira no lugar quando o alvo está ao lado, e só dá ré se travar. Não passa por cima da dupla nem de barril, freia antes de buraco e não persegue ninguém a mais de 15 passos da dupla.
+- **Em paz ele segue a dupla** e para perto dela. Se não há caminho, por causa de degrau alto, rio ou vão estreito, espera onde está.
+- **Magia não entra no carro, [decidido]** nem o vento o empurra: ela escorre. O que ela faz nos inimigos continua valendo quando o carro bate: congelado estilhaça.
+- **Só o Relicário guarda magia. [decidido]** Fica presa a parte que vinha **depois** do nível que o acertou: num Dardo que solta uma Onda, fica a Onda. O nível que bateu se gasta, então magia de um nível só some e nada fica.
+- **No prólogo ele não funciona. [decidido]** A dupla o pega antes da fuga, mas só tem magia de um nível. Os gatilhos vêm da Caldeira.
+
+**Ainda fora do jogo:**
+
+- **Cabeça encostada numa roda [decidido]** faz o carro obedecer a um alvo marcado.
+- **O Relicário é um pente de quatro. [sugestão]** Cada magia que a Mine lança ocupa um lugar, e a primeira que entra é a primeira que sai. Hoje ele guarda uma só, com vários usos.
+- **A magia sai quando o carro faz alguma coisa. [decidido]** Encostado na Serra, no corte, e na Placa, na pancada: isso já funciona. Faltam a Roda, em rastro, e a Fornalha, que banha o carro inteiro.
+- **Não se vende na cidade. [decidido]** Só se acha.
+
 ### Régua dos vãos
 
 Medida com [medir.mjs](../prototipos/fases/medir.mjs) no protótipo do navegador, que conta em **passos**. No jogo, um passo mede um bloco e meio (`SCALE`, em `src/game/rules/land.rs`). A coluna em blocos é conta, não medição: confira no jogo antes de desenhar uma fase em cima dela.
@@ -191,7 +211,6 @@ Medida com [medir.mjs](../prototipos/fases/medir.mjs) no protótipo do navegador
 | Esquiva | 2 | 3 |
 | Dardo de Ar, Dardo de Explosão, Selo de Ar | 3 | 4 |
 | Sopro de Ar no Rudeus, Mola | 5 | 7 |
-| Carro empurrado por magia de Ar | 4 a 6 | 6 a 9 |
 | Ventilador | 6 | 9 |
 | Carro com Rojão | 6 a 11 | 9 a 16 |
 
@@ -206,7 +225,7 @@ As peças chegam por setor, e as mais fortes só na loja **[decidido]**. A distr
 | Etapa | Rudeus | Mine | Inimigo novo |
 |---|---|---|---|
 | **Prólogo** | Bloco, Roda, Serra, os dois bancos e, nos segredos, Blindagem | Um cristal de cada, Dardo, Sopro e Onda. Círculo de 7 casas | Autômato, Rato, Lançador |
-| **Fim do prólogo** | Relicário, que já está no jogo | Ao tocar, Ao acabar e o círculo de 19 casas, que ainda faltam | |
+| **Fim do prólogo** | Relicário, pego antes da fuga e que só passa a servir aqui | Ao tocar, Ao acabar e o círculo de 19 casas, que ainda faltam | |
 | **Fogo** | Lança-chamas, Barril, Rojão | Selo, Rastro, Dividir | Pavio curto |
 | **Água** | Bobina, Ímã | Elo, Em pulsos | Escudeiro |
 | **Terra** | Punho, Espinhos, Canhão | Muro, Atravessar, Ricochete | Golem |

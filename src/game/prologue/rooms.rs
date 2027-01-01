@@ -48,6 +48,9 @@ pub enum Prop {
     Crystal(f32, f32, u32),
     /// Arco por cima de uma passagem.
     Arch(f32, f32),
+    /// O portão da abertura: o meio da porta, na linha da muralha. O pé dos muros é da
+    /// planta.
+    Portal(f32, f32),
     /// Porta de bobina, que ainda não abre.
     Coil(f32, f32),
     Fall(f32, f32, f32),
@@ -97,7 +100,7 @@ impl Prop {
     pub fn place(&mut self) -> (&mut f32, &mut f32) {
         use Prop::*;
         match self {
-            Brazier(x, z) | Torch(x, z) | Arch(x, z) | Coil(x, z) => (x, z),
+            Brazier(x, z) | Torch(x, z) | Arch(x, z) | Coil(x, z) | Portal(x, z) => (x, z),
             Crane(x, z) | Cart(x, z) | Dock(x, z) => (x, z),
             Column(x, z, _) | Pipe(x, z, _) | Fall(x, z, _) => (x, z),
             Mill(x, z, _) | Flag(x, z, _) | Arrow(x, z, _) => (x, z),
@@ -360,12 +363,12 @@ pub fn mist(z: f32) -> f32 {
     AREAS[HEART].base
 }
 
-/// A câmera chega a ver este lugar do norte? É assim do mirante do fim até o começo da
-/// fuga, e no passo, por causa do outro mirante.
+/// A câmera chega a ver este lugar do norte? É assim do mirante do fim até o pátio da
+/// garagem, onde a fuga começa, e no passo, por causa do outro mirante.
 pub fn seen_from_north(z: f32) -> bool {
     let pass = &AREAS[GALE];
     let pass = pass.at.y as f32..(pass.at.y + pass.size.y) as f32;
-    z < (AREAS[GARAGE].at.y + 8) as f32 || pass.contains(&z)
+    z < (AREAS[GARAGE].at.y + 45) as f32 || pass.contains(&z)
 }
 
 /// Este lugar é da fuga, em que a câmera olha para trás?
@@ -473,6 +476,14 @@ pub fn patch(n: usize, x: std::ops::Range<i32>, z: std::ops::Range<i32>) -> land
         low: AREAS[n].at + IVec2::new(x.start, z.start) + MARGIN,
         size: IVec2::new(x.end - x.start, z.end - z.start),
     }
+}
+/// A porta do portão da abertura, com as raízes que a tapam.
+pub fn mouth() -> land::Area {
+    patch(GATE, 14..20, 34..37)
+}
+/// Quem está em `p` ainda tem o portão da abertura pela frente?
+pub fn before_gate(p: Vec2) -> bool {
+    p.y > spot(GATE, 0., 36.).y
 }
 /// A rachadura que fecha o beco do ferro-velho.
 pub fn alley() -> land::Area {

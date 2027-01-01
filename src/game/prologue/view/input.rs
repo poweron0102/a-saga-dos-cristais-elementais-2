@@ -1508,7 +1508,7 @@ mod tests {
     fn the_marked_root_burns_past_the_low_stones() {
         for at in [Vec2::new(25.5, 41.5), Vec2::new(27.5, 39.5)] {
             for who in [RUDEUS, MINE] {
-                let (mut g, mut h) = place(rooms::GATE, who, at, Vec2::new(19., 33.), 0);
+                let (mut g, mut h) = place(rooms::GATE, who, at, Vec2::new(19.5, 37.5), 0);
                 h.step(&mut g);
                 assert!(who == MINE || g.orders.spot[RUDEUS].is_some());
                 fire(&mut g, &mut h, 0);

@@ -277,7 +277,7 @@ fn pose(p: &mut Painter, shot: Shot, plans: &[Plan; 4]) -> Entity {
             for (k, piece) in &plan.0 {
                 let at = Vec3::new(k[0] as f32, k[1] as f32, k[2] as f32) - middle;
                 let cell = p.group(g, at, Quat::IDENTITY);
-                fit(p, cell, *k, *piece, !plan.has([k[0], k[1] + 1, k[2]]));
+                fit(p, cell, *k, *piece, plan);
             }
         }
         Shot::Part(part) => {
@@ -288,7 +288,7 @@ fn pose(p: &mut Painter, shot: Shot, plans: &[Plan; 4]) -> Entity {
             };
             let g = p.nest(turned, Vec3::ZERO, yaw(aside), Vec3::splat(size));
             let g = p.nest(g, Vec3::ZERO, seat_of(part, 0), Vec3::ONE);
-            machines::part(p, g, part, true);
+            machines::part(p, g, part, &machines::Links::default());
         }
     }
     root

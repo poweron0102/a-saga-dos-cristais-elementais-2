@@ -3,7 +3,7 @@
 //!
 //! O mapa é pintado em pedaços de [`PLOT`] blocos, só onde a câmera está olhando. Por
 //! isso o tamanho dele não pesa na placa de vídeo nem na entrada da sala.
-use super::relics;
+use super::{portal, relics};
 use crate::game::{
     prologue::{
         game::Game,
@@ -1019,6 +1019,12 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
             arch(p, sill, &look);
         }
         Prop::Coil(x, z) => coil(p, root, put(x, z), FRAC_PI_2),
+        Prop::Portal(x, z) => {
+            // Na altura do pátio, que é a do degrau de baixo.
+            let q = play(x, z);
+            let at = v(q.x, relief.top(q), q.y);
+            portal::front(p, root, at, faces(theme, Ground::Brick));
+        }
         Prop::Fall(x, z, h) => {
             let q = play(x, z);
             let pool = relief.top(q + Vec2::Y) + 2. - POOL;

@@ -263,7 +263,8 @@ pub enum Cue {
         slot: Option<usize>,
     },
     Mounted(usize),
-    Temper(u32, Effect),
+    /// A magia escorreu da máquina.
+    Slipped(Vec3, Effect),
     Dented(Vec3, u8),
     Dropped(Vec3),
     Scrap {
@@ -279,9 +280,9 @@ pub enum Cue {
     Rebuilt(Vec3),
     Revived(u32),
     Slice(Vec3, Vec2),
-    Loaded(Vec3, Effect),
-    Detonate(Vec3, Effect),
     Filled(u32, Effect),
+    /// A magia se gastou só para abrir o Relicário.
+    Spent(Vec3, Effect),
     Emptied(Vec3),
     // Caldeira
     Grabbed(Vec3, Effect),
@@ -422,8 +423,6 @@ pub struct World {
     later: Vec<(f32, Later)>,
     /// Distância até a dupla e as máquinas, para os inimigos.
     prey: Field,
-    /// Distância até os inimigos, por onde uma máquina passa.
-    hunt: Field,
     /// O pedaço do mapa que está andando, em passos. Ver [`REACH`].
     zone: Rect,
     replan: f32,
@@ -464,7 +463,6 @@ impl World {
             echoes: vec![],
             later: vec![],
             prey: default(),
-            hunt: default(),
             zone: default(),
             replan: 0.,
             ids: 0,
@@ -1057,31 +1055,6 @@ impl World {
             .map(|h| (h.at, h.feet()))
             .chain(self.machines.iter().map(|m| (m.at, m.ground)));
         self.prey = land.field(land.area(self.zone), prey, on_foot, STEP, false);
-        // Só a máquina sem piloto com inimigo por perto segue este mapa.
-        let hunters = self.machines.iter().filter(|m| {
-            m.wheels > 0
-                && m.command.is_none()
-                && self
-                    .foes
-                    .iter()
-                    .any(|f| f.fights() && f.at.distance(m.at) < machine::SIGHT + 1.)
-        });
-        let round = hunters
-            .map(|m| Rect::from_center_half_size(m.at, Vec2::splat(REACH * 0.6)))
-            .reduce(|a, b| a.union(b));
-        if let Some(round) = round {
-            // Uma máquina precisa de um bloco livre para cada lado.
-            let wide = |i: usize| {
-                let (a, b) = land.column(i);
-                (-1..=1).all(|x| (-1..=1).all(|y| land.index(a + x, b + y).is_some_and(on_foot)))
-            };
-            let targets = self
-                .foes
-                .iter()
-                .filter(|f| f.fights())
-                .map(|f| (f.at, f.feet()));
-            self.hunt = land.field(land.area(round), targets, wide, CURB, false);
-        }
     }
 
     fn pick_items(&mut self, dt: f32) {

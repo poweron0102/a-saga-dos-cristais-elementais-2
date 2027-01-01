@@ -890,8 +890,15 @@ pub fn brazier(p: &mut Painter, root: At, at: Vec3, phase: f32) {
         center + Vec3::Y * 0.31,
         v(0.86, 0.1, 0.86),
     );
+    flames(p, root, center, phase);
+    p.halo(root, 0xff8935, center + Vec3::Y * 0.6, 3.4);
+    p.lamp(root, center + Vec3::Y * 0.77, 0xff8935, 335000., 1.);
+}
+
+/// Três línguas de fogo que tremem, com o pé em `at`.
+pub fn flames(p: &mut Painter, root: At, at: Vec3, phase: f32) {
     for i in 0..3 {
-        let base = center + v((i - 1) as f32 * 0.19, if i == 1 { 0.82 } else { 0.56 }, 0.);
+        let base = at + v((i - 1) as f32 * 0.19, if i == 1 { 0.82 } else { 0.56 }, 0.);
         let fire = p.solo(
             root,
             Point,
@@ -902,8 +909,6 @@ pub fn brazier(p: &mut Painter, root: At, at: Vec3, phase: f32) {
         );
         p.commands.entity(fire).insert(Flame(phase + i as f32));
     }
-    p.halo(root, 0xff8935, center + Vec3::Y * 0.6, 3.4);
-    p.lamp(root, center + Vec3::Y * 0.77, 0xff8935, 335000., 1.);
 }
 
 pub fn crystals(p: &mut Painter, root: At, at: Vec3, c: u32, seed: u32) {

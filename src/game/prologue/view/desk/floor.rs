@@ -62,10 +62,13 @@ impl Floor {
             ((free / rows.max(1) as f32 - gap.y) / TILE.y).min(1.75)
         };
         let cols = if grown(2) >= 1.55 { 2 } else { 3 };
-        let tile = grown(cols);
-        let left = edge + cols as f32 * (TILE.x * tile + gap.x) + 14.;
         let wide = if w < 1440. { 330. } else { 374. };
         let right = Rect::new(w - edge - wide, BAR, w - edge, h);
+        // Três peças grandes por fileira não podem espremer a bancada.
+        let rest = right.min.x - 24. - SIZE.x * 0.97 - edge - 14.;
+        let most = (rest / cols as f32 - gap.x) / TILE.x;
+        let tile = grown(cols).min(most.max(1.3));
+        let left = edge + cols as f32 * (TILE.x * tile + gap.x) + 14.;
         let middle = Rect::new(left, BAR, right.min.x - 24., h);
         let foot = 62.;
         let room = (middle.size() - Vec2::Y * foot) / SIZE;

@@ -40,10 +40,10 @@ pub fn gate(s: &mut Sculptor) {
     s.floor(24..29, 8..12, 4., Brick)
         .floor(23..24, 9..12, 3.5, Stair)
         .ruin(6..9, 9..11, 6., 1.);
-    // Corredor tomado pelas raízes, com o canto que o fogo descobre.
+    // Corredor tomado pelas raízes, atrás do portão, com o canto que o fogo descobre.
     s.floor(14..20, 26..36, 1.5, Dirt)
         .stairs(14..20, 24..27, 1.5)
-        .tile(14..20, 27..35, Tile::Root)
+        .tile(14..20, 27..34, Tile::Root)
         .floor(20..26, 30..32, 1.5, Dirt)
         .tile(20..26, 30..32, Tile::Root)
         .yard(26..32, 27..35, 1.5, Grass)
@@ -52,11 +52,24 @@ pub fn gate(s: &mut Sculptor) {
     // Pátio do sul.
     s.yard(1..33, 36..52, 0., Grass)
         .floor(13..21, 35..52, 0., Dirt)
-        .stairs(14..20, 34..37, 0.)
+        .floor(13..21, 37..41, 0., Cobble)
         .hole(12..22, 41..46)
         .floor(9..12, 40..47, 0., Dirt)
         .floor(22..25, 40..47, 0., Dirt);
-    entry(s, 17, 51, 0.);
+    // O portão da abertura. Aqui está só o pé dos muros: o que se vê é `Prop::Portal`. As
+    // raízes tapam a porta, descem a escada e se espalham na frente dela.
+    s.floor(5..29, 37..38, 0., Cobble)
+        .block(5..14, 33..36, 3.5, Brick)
+        .block(20..29, 33..36, 3.5, Brick)
+        .block(5..11, 36..37, 0.5, Brick)
+        .block(23..29, 36..37, 0.5, Brick)
+        .block(11..14, 36..37, 3.5, Brick)
+        .block(20..23, 36..37, 3.5, Brick)
+        .stairs(14..20, 34..37, 0.)
+        .tile(14..20, 34..37, Tile::Root)
+        .tile(15..21, 37..38, Tile::Root);
+    // Perto o bastante para o portão já aparecer quando o jogo começa.
+    entry(s, 17, 47, 0.);
     s.stakes(0..1, 38..48)
         .stakes(0..1, 10..20)
         .stakes(32..33, 14..21)
@@ -73,14 +86,13 @@ pub fn gate(s: &mut Sculptor) {
         Prop::Arch(17., 4.),
         Prop::Brazier(12.8, 6.),
         Prop::Brazier(21.2, 6.),
-        Prop::Brazier(12.6, 37.2),
-        Prop::Brazier(21.4, 37.2),
-        Prop::Torch(13.4, 50.4),
-        Prop::Torch(20.6, 50.4),
+        Prop::Portal(17., 36.),
+        Prop::Torch(13.4, 47.4),
+        Prop::Torch(20.6, 47.4),
         Prop::Column(10., 24.2, 3.2),
         Prop::Column(24., 24.2, 1.6),
         Prop::Column(4.4, 45., 1.4),
-        Prop::Milestone(21.4, 48.),
+        Prop::Milestone(21.6, 49.6),
         Prop::Crates(30., 49.4, 3),
         Prop::Crates(3.6, 9.6, 2),
         Prop::Crystal(29.8, 28.6, 0x6fb6ff),
@@ -495,12 +507,19 @@ pub fn garage(s: &mut Sculptor) {
     // Saída do norte. Da ponte até ela, só chão liso e lajes: o carro passa.
     s.floor(11..25, 0..9, 3., Iron)
         .floor(14..22, 0..9, 3., Cobble)
-        .block(6..12, 0..4, 8., Iron)
         .block(24..30, 0..4, 8., Iron)
         .yard(2..34, 4..12, 3., Stone)
         .floor(12..24, 4..12, 3., Iron)
         .floor(17..19, 6..8, 3., Mosaic)
         .tile(17..19, 6..8, Tile::Plate);
+    // O santuário do Relicário, encostado na muralha: um degrau de mosaico entre dois
+    // muros, fechado por uma grade. A marca de quem o guardou fica no chão da frente.
+    s.block(3..12, 0..4, 8., Iron)
+        .floor(3..13, 4..12, 3., Stone)
+        .floor(4..9, 4..7, 3.5, Mosaic)
+        .block(3..4, 4..8, 4.5, Brick)
+        .block(9..10, 4..8, 4.5, Brick)
+        .tile(4..9, 7..8, Tile::Gate);
     // Quatro blocos: a esquiva não passa, o vento da Mine passa.
     s.gap(2..34, 12..16)
         .floor(15..21, 12..16, 3., Plank)
@@ -543,6 +562,9 @@ pub fn garage(s: &mut Sculptor) {
         Prop::Vault(18., -10.4, 12., 7.4, 8.),
         Prop::Torch(14.7, -0.4),
         Prop::Torch(21.3, -0.4),
+        Prop::Emblem(6.7, 9.3, 1.7, 0.35),
+        Prop::Torch(3.5, 7.5),
+        Prop::Torch(9.5, 7.5),
         Prop::Brazier(12.6, 5.4),
         Prop::Brazier(23.4, 5.4),
         Prop::Brazier(12.4, 37.4),

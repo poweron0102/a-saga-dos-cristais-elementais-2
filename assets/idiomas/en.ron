@@ -347,15 +347,9 @@
         "traco.leva": "brings the fight",
         "traco.segura": "takes the beating",
         "combo.titulo": "With Mine's magic",
-        "combo.relicario": "The Reliquary stores any spell that hits it",
-        "combo.dardo": "The Dart charges the weapon it hits",
-        "combo.onda": "The Wave echoes around the machine",
+        "combo.relicario": "The Reliquary stores what the spell would do after it hits",
         "combo.gelo": "Frozen enemies shatter: triple damage",
-        "combo.explosao": "A much bigger explosion",
         "combo.raizes": "Whoever is stuck stays in the way",
-        "combo.ar": "Push: the machine shoots forward",
-        "combo.fogo": "Red-hot Furnace: everything faster for 6 s",
-        "combo.terra": "Repairs it and hardens the plating for 10 s",
 
         // ---------- machine names ----------
         "maquina.vazia": "Empty",
@@ -433,7 +427,7 @@
         "peca.ima": "Magnet",
         "peca.ima.sobre": "Pulls automatons close. Put something cruel next to it.",
         "peca.relicario": "Reliquary",
-        "peca.relicario.sobre": "Swallows Mine's spell and repeats it. A weapon touching it starts firing that spell.",
+        "peca.relicario.sobre": "Stores what a spell would do after it hits, and a weapon touching it releases that. A spell with a single form burns out opening it.",
         "peca.barril": "Barrel",
         "peca.barril.sobre": "Explodes on a hard crash, with fire or when it breaks.",
         "peca.barril.magia": "the explosion releases the spell twice over",
@@ -781,11 +775,17 @@
             "R confiante: That's their job, collecting metal. My job is putting it back. That's what hammers are for.",
         ],
         "invocados": [
-            "M pensativa/pensar: Those rats came out of nowhere. Someone set off a spell here.",
+            "M pensativa/pensar: Those rats came out of nowhere. There's a guard spell here.",
             "R neutra/dar_de_ombros: Something old, from the Forge?",
-            "M neutra/apontar: No. Old magic fades, and this still glows. It's only a few weeks old.",
+            "M neutra/apontar: Old, yes. But old magic fades, and this one glows. Someone woke it up a few weeks ago.",
             "R espanto: So they were waiting for us.",
             "M neutra: Waiting for anyone who came up.",
+        ],
+        "escorreu": [
+            "R espanto: Hey! That one hit my machine!",
+            "M neutra: And slid right off. Magic only stays in living things, artificer.",
+            "R pensativa/pensar: Is that why it stayed in my hammer?",
+            "M ironica: It stayed in you. The hammer was just there.",
         ],
         "faltacorte": [
             "R sorrisao/comemorar: Did you see that? She ran over everything!",
@@ -987,10 +987,6 @@
             "M medo: Rudeus. Count with me: one, two, three...",
             "R grito/apontar: Stop counting and light something up!",
         ],
-        "tempera": [
-            "M alegre/dar_de_ombros: Can I heat up that saw?",
-            "R alegre: Go ahead. Just don't heat up the steering wheel.",
-        ],
         "voo": [
             "R grito/susto: AAAAAH! YOU COULD HAVE WARNED ME!",
             "M sorrisao/comemorar: I said \"trust me\"!",
@@ -1030,16 +1026,33 @@
             "R sorrisao/comemorar: There! Heavy enough.",
             "M brava: Speak for yourself.",
         ],
+        "cofre": [
+            "R espanto: It's a machine heart.",
+            "M pensativa: It's a vault for magic.",
+            "R alegre: A spell fits in there? Then put one in.",
+        ],
+        "licenca": [
+            "M confiante: Step aside.",
+        ],
+        "gastou": [
+            "M espanto: It didn't stay. The spell burned itself out just opening it.",
+            "R pensativa/dar_de_ombros: And nothing was left to keep?",
+            "M pensativa/pensar: Nothing. It would take a spell that keeps going after it hits.",
+            "R neutra: Is there one?",
+            "M triste: ...Not that I know of.",
+        ],
         // ---------- 7. Run ----------
         "trovao": [
             "M pensativa/dar_de_ombros: Was that thunder?",
-            "R espanto: Inside the mountain? I think that plate opened more than the door.",
+            "R medo: Inside the mountain? I think someone noticed the vault is gone.",
         ],
         "lenda": [
-            "R espanto/apontar: It's the Boiler! She's real!",
+            "R espanto: It's the Boiler! She's real!",
             "M grito/susto: WHAT DO YOU MEAN, REAL?",
             "R alegre: She was my grandma's bedtime story!",
-            "M grito/conversa_brava: THAT EXPLAINS A LOT!",
+        ],
+        "corre": [
+            "M grito: THAT EXPLAINS A LOT!",
         ],
         "olhos": [
             "R grito/apontar: I look ahead, you look behind!",
@@ -1109,9 +1122,9 @@
             "M triste/triste: There was something alight inside her.",
             "R triste: She was only doing her job.",
         ],
-        "relicario": [
-            "R espanto: It's a machine heart.",
-            "M neutra: It's a vault for magic. A whole spell fits in there.",
+        "paginas": [
+            "M espanto/apontar: Pages, in the same handwriting. \"On touch.\" \"On end.\"",
+            "M pensativa/pensar: A spell that keeps going after it hits. That one would stay in the vault.",
             "R alegre: So the two things work together.",
             "M piscadela: Don't tell anyone.",
         ],

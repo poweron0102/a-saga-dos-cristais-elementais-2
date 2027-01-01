@@ -1,6 +1,7 @@
 //! Um robô que joga o prólogo inteiro pelos mesmos comandos do jogador. Os testes o
 //! usam sem janela, e o laboratório o usa para filmar.
 use super::{
+    cutscene,
     game::{Game, Orders},
     kit::Good,
     rooms::{self, CANAL, CHASE, GALE, GARAGE, GATE, QUARRY, SCRAPYARD},
@@ -228,8 +229,8 @@ impl Bot {
             return;
         }
         if !g.world.burned {
-            if self.go(g, at(17., 38.), 0.6) && left(g, Tile::Root) > 0 {
-                let p = g.world.ground(at(17., 34.), 0.3);
+            if self.go(g, at(17., 39.6), 0.6) && left(g, Tile::Root) > 0 {
+                let p = g.world.ground(at(17., 36.5), 0.3);
                 self.ask(g, 0, p, None, 0.);
             }
             return;
@@ -564,18 +565,11 @@ impl Bot {
             }
             return;
         }
-        let Some(car) = car else {
-            return self.board(g);
-        };
-        if g.world.heroes[MINE].ride.is_some() {
-            let x = at(18., 0.).x;
-            let straight = (car.x - x).abs() < 0.7 || car.y > at(0., 21.).y;
-            let to = if straight {
-                Vec2::new(x, car.y - 4.)
-            } else {
-                Vec2::new(x, car.y)
-            };
-            self.drive(g, to);
+        // O baú do santuário, e dali em diante é cena.
+        if ride.is_some() {
+            g.orders.mount[RUDEUS] = true;
+        } else {
+            self.go(g, at(cutscene::CHEST.x, cutscene::CHEST.y + 0.9), 0.2);
         }
     }
 
@@ -1165,7 +1159,7 @@ mod tests {
     /// nenhuma outra a corta no meio.
     #[test]
     fn a_historia_do_caminho_e_contada_inteira() {
-        const TALE: [&str; 26] = [
+        const TALE: [&str; 31] = [
             "chegada",
             "guardas",
             "portao1",
@@ -1184,11 +1178,16 @@ mod tests {
             "bancos",
             "machucou",
             "sulcos",
+            "cofre",
+            "licenca",
+            "gastou",
             "trovao",
             "lenda",
+            "corre",
+            "carga",
             "avo",
             "dentro",
-            "relicario",
+            "paginas",
             "luz",
             "moldes",
             "fim",
@@ -1222,6 +1221,63 @@ mod tests {
             for line in crate::game::lang::talk(id) {
                 let text = crate::game::prologue::game::cue(line).3;
                 assert!(heard.contains(&text), "{id}: ninguém ouviu \"{text}\"");
+            }
+        }
+    }
+
+    /// A cena do Relicário corre até o fim de qualquer jeito que se chegue a ela: abrindo o
+    /// baú, com a Mine ainda do outro lado do vão, ou parando o carro direto na placa.
+    #[test]
+    fn a_cena_do_relicario_acaba_na_fuga() {
+        for way in ["no baú", "sem esperar", "pela placa"] {
+            let mut s = Session::new(Kit::arriving(GARAGE, Level::Normal), false);
+            let at = |x: f32, z: f32| rooms::spot(GARAGE, x, z);
+            let (mut bot, mut t, mut astray, mut seen) = (Bot::default(), 0., false, false);
+            loop {
+                s.tick();
+                t += TICK;
+                assert!(t < 200., "{way}: a cena não acabou");
+                let mut g = s.game.lock().unwrap();
+                g.cues.clear();
+                g.sounds.clear();
+                let down = g.world.land.lowered.is_some();
+                if down && !astray && !g.scene {
+                    let car = g.world.machines.first().map(|m| m.id);
+                    match way {
+                        "sem esperar" => {
+                            let floor = g.world.land.floor(at(6.5, 6.), 99.);
+                            g.world.heroes[RUDEUS].place(at(6.5, 6.), floor);
+                            astray = true;
+                        }
+                        "pela placa" => {
+                            if let Some(id) = car {
+                                g.world.ready_car(id, at(18., -2.6), 0.);
+                                astray = g.world.mount(RUDEUS, id) && g.world.mount(MINE, id);
+                            }
+                        }
+                        _ => astray = true,
+                    }
+                }
+                if g.scene && g.room == GARAGE {
+                    seen = true;
+                    assert!(g.world.immortal, "{way}: ninguém apanha na cena");
+                    assert_eq!(g.kit.has(Good::Part(Part::Reliquary)), 1, "{way}");
+                }
+                if g.room == CHASE && !g.scene {
+                    let w = &g.world;
+                    let hunted = w.boiler.as_ref().is_some_and(|b| b.chase.is_some());
+                    if hunted {
+                        assert!(seen && g.rider_casts() && !w.immortal && w.fleeing, "{way}");
+                        assert!(g.haul.is_none() && g.focus.is_none() && g.behind, "{way}");
+                        assert!(
+                            g.loot
+                                .iter()
+                                .all(|l| l.goods != [(Good::Part(Part::Reliquary), 1)])
+                        );
+                        break;
+                    }
+                }
+                bot.play(&mut g);
             }
         }
     }

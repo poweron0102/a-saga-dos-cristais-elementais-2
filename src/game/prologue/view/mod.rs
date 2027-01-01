@@ -15,9 +15,11 @@ mod hud;
 mod input;
 pub mod menus;
 mod pics;
+mod portal;
 mod relics;
 mod rings;
 pub mod seats;
+mod staging;
 pub mod touch;
 pub mod vista;
 mod wand;
@@ -82,6 +84,7 @@ impl Plugin for PrologueView {
                         actors::foes,
                         actors::machines,
                         actors::things,
+                        staging::dress,
                         actors::veil,
                         actors::trace,
                     )
@@ -98,6 +101,7 @@ impl Plugin for PrologueView {
                         scenery::turn,
                         actors::sails,
                         actors::tumble,
+                        (portal::part, portal::slide),
                         dungeon::flicker,
                         liquids::animate,
                         music,
@@ -202,13 +206,17 @@ pub struct Stage {
     /// Quanto a câmera já virou para trás, de 0 a 1, e o ponto que ela olha.
     pub swing: f32,
     pub eye: Vec3,
+    /// A câmera é a de uma cena, perto dos dois.
+    pub close: bool,
+    /// A sombra está ajustada para essa câmera.
+    near: bool,
     /// A luz de onde a câmera está.
     pub mood: Mood,
     #[cfg(feature = "lab")]
     robot: Option<super::bot::Bot>,
     /// Câmera de perto, para filmar: altura do quadro e se olha a Caldeira.
     #[cfg(feature = "lab")]
-    close: Option<(f32, bool)>,
+    zoomed: Option<(f32, bool)>,
     /// A dupla desliza pelo passeio do mapa gigante: blocos por segundo e quanto já
     /// andou.
     #[cfg(feature = "lab")]
@@ -332,11 +340,23 @@ impl Stage {
                 g.vista = Some(vista);
                 g.overlook();
             }
-            // projetos: mais duas máquinas na mochila, e a segunda tem os dois bancos.
+            // projetos: mais três máquinas na mochila. A segunda tem os dois bancos, e a
+            // terceira junta caixotes, placa e Relicário, para ver as emendas.
             ["projetos"] => {
-                use crate::game::rules::parts::{cart, duo_cart};
+                use crate::game::rules::parts::*;
+                let joints = Plan::build(&[
+                    (CORE, FRONT, Part::Block, None),
+                    ([0, 0, -1], RIGHT, Part::Block, None),
+                    ([0, 0, -1], FRONT, Part::Plate, None),
+                    ([1, 0, -1], UP, Part::Saw, None),
+                    (CORE, RIGHT, Part::Wheel, None),
+                    (CORE, BACK, Part::Reliquary, None),
+                    ([0, 0, 1], BACK, Part::Saw, None),
+                    (CORE, UP, Part::Block, None),
+                ]);
                 let mut g = self.game();
                 (g.kit.plans[1], g.kit.plans[2]) = (cart(), duo_cart());
+                g.kit.plans[3] = joints;
             }
             // dica <nome>: põe no ar uma dica da primeira vez, ou a de `chamar`.
             ["dica", name] => {
@@ -352,9 +372,9 @@ impl Stage {
                 }
             }
             ["perto", who, tall] => {
-                self.close = tall.parse().ok().map(|h| (h, *who == "caldeira"));
+                self.zoomed = tall.parse().ok().map(|h| (h, *who == "caldeira"));
             }
-            ["longe"] => self.close = None,
+            ["longe"] => self.zoomed = None,
             ["passeio", pace] => self.glide = pace.parse().ok().map(|p| (p, 0.)),
             ["dupla", x, z] => {
                 let (Ok(x), Ok(z)) = (x.parse::<f32>(), z.parse::<f32>()) else {
@@ -606,13 +626,15 @@ fn begin(
         see: [false; 2],
         lead: None,
         turn: crate::game::camera::ANGLE,
+        close: false,
+        near: false,
         swing: 0.,
         eye: Vec3::ZERO,
         mood: art::DAY,
         #[cfg(feature = "lab")]
         robot: opening.robot.then(default),
         #[cfg(feature = "lab")]
-        close: None,
+        zoomed: None,
         #[cfg(feature = "lab")]
         glide: None,
         #[cfg(feature = "lab")]
@@ -801,10 +823,11 @@ fn climate(
     };
     let mut art = p.art;
     art.eye = stage.turn;
-    if !mood.differs(stage.mood) {
+    let close = stage.close;
+    if !mood.differs(stage.mood) && close == stage.near {
         return;
     }
-    stage.mood = mood;
+    (stage.mood, stage.near) = (mood, close);
     art.tune(&mut materials, Some(mood), &p.settings);
     let a = mood.abyss.truncate() * haze;
     clear.0 = Color::linear_rgb(a.x, a.y, a.z);
@@ -812,8 +835,13 @@ fn climate(
         .looking_at(Vec3::ZERO, Vec3::Y);
     *sun.1 = CascadeShadowConfigBuilder {
         num_cascades: 1,
-        minimum_distance: 12.,
-        maximum_distance: camera::shadows(stage.swing),
+        // De perto a sombra só precisa cobrir o que a cena mostra, e fica mais nítida.
+        minimum_distance: if close { 0.2 } else { 12. },
+        maximum_distance: if close {
+            40.
+        } else {
+            camera::shadows(stage.swing)
+        },
         ..default()
     }
     .build();

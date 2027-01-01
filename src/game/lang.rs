@@ -382,10 +382,13 @@ mod tests {
     /// Toda conversa do roteiro está na tabela, com todos os passos, e o contrário.
     #[test]
     fn o_roteiro_e_a_tabela_combinam() {
-        let script = include_str!("prologue/script.rs");
+        let script = concat!(
+            include_str!("prologue/script.rs"),
+            include_str!("prologue/cutscene.rs")
+        );
         let mut asked: HashSet<String> = HashSet::new();
         let id = |call: &str| call.split('"').nth(1).unwrap().to_owned();
-        for call in ["say(", "shout("] {
+        for call in ["say(", "say_with(", "shout("] {
             // A primeira parte do arquivo vem antes de qualquer chamada.
             for rest in script.split(call).skip(1) {
                 if rest.trim_start().starts_with('"') {

@@ -25,7 +25,7 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 
 | Área | O que a Mine acha | Como se passa para a próxima |
 |---|---|---|
-| 1. O portão | já vem com Fogo | escada de pedra atrás das raízes queimadas |
+| 1. O portão | já vem com Fogo | o portão da abertura, com as raízes que o Fogo queima e a escada atrás dele |
 | 2. A pedreira, nova | **Terra**, e o Grimório abre | a estrada afundou em cima de terra fofa: Terra ergue cada trecho de volta |
 | 3. O ferro-velho | | a rachadura do beco dá na estrada que sobe a serra |
 | 4. O passo dos ventos, novo | **Ar** e a forma Sopro | o vento gira o moinho, que abre a porta para a escadaria |
@@ -80,6 +80,7 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 |---|---|---|---|---|
 | Magia da Mine | [grimorio.html](../prototipos/magia/grimorio.html) | [magia](../prototipos/magia/PROPOSTA.md) | Reformular sistema de magia | Usada em todos os protótipos seguintes |
 | Máquinas do Rudeus | [arsenal.html](../prototipos/arsenal/arsenal.html) | [arsenal](../prototipos/arsenal/PROPOSTA.md) | Reformular construção do Rudeus | Aprovado |
+| Carrinho em campo e Relicário em pente | [carrinho.html](../prototipos/carrinho/carrinho.html) | [carrinho](../prototipos/carrinho/PROPOSTA.md) | 31/12/2026 | **Jogabilidade recusada em 31/12/2026.** Fica só como histórico. No lugar, o carro voltou a caçar sozinho, com uma cabeça nova (ver [as regras](REGRAS.md#o-carrinho-e-o-relicário)) |
 | HUD | [hud.html](../prototipos/hud/hud.html) | [hud](../prototipos/hud/PROPOSTA.md) | Redesign da HUD | Aprovada |
 | Prólogo, bancos, estoque, fuga, chefe em partes | [prologo.html](../prototipos/prologo/prologo.html) | [prologo](../prototipos/prologo/PROPOSTA.md) | Ajuste de fases para Mine e Rudeus | **Aprovado em 23/12/2026** |
 | Relevo dos mapas, mira em 3D e contorno | na engine: `CRISTAIS_MAPA=1 cargo run --features lab` | [relevo](../prototipos/relevo/PROPOSTA.md) | 24/12/2026 | **Aprovado em 24/12/2026** |
@@ -183,7 +184,7 @@ Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
 - Combate primeiro. Fornalha no centro, peça gruda em peça, **encaixou, funciona**. Sem tubo e sem eixo.
 - Projeto salvo cai do céu: segurar `1` a `4`, soltar monta.
 - Cada peça amassa, fica em brasa e cai. Sem a Fornalha, a máquina entra em pane e explode.
-- Relicário guarda a magia inteira. A forma da magia age em qualquer máquina, e a máquina muda a magia.
+- Relicário guarda a magia inteira. A forma da magia age em qualquer máquina, e a máquina muda a magia. **Mudou em 31/12/2026:** magia só entra na máquina pelo Relicário (ver [as regras](REGRAS.md#o-carrinho-e-o-relicário)).
 - Banco do piloto e banco de carona são peças. Sem banco, ninguém sobe.
 - Peças são contadas, e a conta é uma só para os quatro projetos.
 - **Roda sobe meia laje e não sobe um bloco.** Escada de lajes e rampa são rota de máquina. Barranco de um bloco é só para quem está a pé.

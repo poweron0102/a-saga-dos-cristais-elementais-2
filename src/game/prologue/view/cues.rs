@@ -473,11 +473,21 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
                 0.6,
             );
         }
-        Cue::Temper(id, e) => {
-            if let Some(m) = g.world.machine(id) {
-                s.burst(m.pos() * SCALE + Vec3::Y * 0.8, e, 1.8);
+        Cue::Slipped(p, e) => {
+            // Gotas da cor da magia correm pela lataria até o chão.
+            let p = p * SCALE;
+            for k in 0..14 {
+                let side = Vec2::from_angle(k as f32 * 0.449) * 1.1;
+                let from = p + Vec3::new(side.x, s.rng.swing() * 0.3, side.y);
+                let way = Vec3::new(side.x, 0.2, side.y) * 0.7;
+                s.add(
+                    Bit::new(Look::Glow, from, way, 0.22, 0.8, Ink::lit(glow_of(e), 1.3))
+                        .falls(9., p.y - 1.2)
+                        .grows(0.6),
+                );
             }
-            sound.play("prisma", 0.4);
+            s.smoke(p, 2., 0.3);
+            sound.play("vapor", 0.25);
         }
         Cue::Dented(p, wear) => {
             s.chips(p * SCALE, 3. + f32::from(wear) * 2., 0x8a93a8, 3., f32::MIN);
@@ -510,7 +520,7 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.sparks(p * SCALE, 7., 0x9affc0);
             sound.play("metal", 0.35);
         }
-        Cue::Rebuilt(p) | Cue::Loaded(p, _) => {
+        Cue::Rebuilt(p) => {
             s.sparks(p * SCALE, 9., 0x9af2ff);
             s.ripple(p * SCALE, 0.8, 0.3, 0.3, Ink::lit(0x54e6ff, 1.4), 0.7);
             sound.play("confirmar", 0.35);
@@ -536,15 +546,18 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             );
             s.sparks(p, 5., 0xffc87a);
         }
-        Cue::Detonate(p, e) => {
-            s.boom(p * SCALE, 1.3, Some(e));
-            sound.play("explosao", 0.4);
-        }
         Cue::Filled(id, e) => {
             if let Some(m) = g.world.machine(id) {
                 s.burst(m.pos() * SCALE + Vec3::Y * 1.4, e, 1.);
             }
             sound.play("prisma", 0.4);
+        }
+        Cue::Spent(p, e) => {
+            let p = p * SCALE;
+            s.burst(p, e, 0.8);
+            s.ripple(p, 1.3, 0.4, 0.4, Ink::lit(0xffd36a, 1.3), 0.7);
+            s.smoke(p + Vec3::Y * 0.3, 3., 0.35);
+            sound.play("prisma", 0.35);
         }
         Cue::Emptied(p) => s.smoke(p * SCALE, 2., 0.4),
         // ---------- Caldeira ----------
@@ -767,11 +780,6 @@ pub fn linger(
             if b.cutting && s.count(dt * 34.) > 0 {
                 let front = v(b.dir.x, 0., b.dir.y) * 0.8;
                 s.sparks(at + front, 2., 0xffc87a);
-            }
-            if let Some((e, _)) = b.dose
-                && s.count(dt * 14.) > 0
-            {
-                s.burst(at, e, 0.12);
             }
         }
         let at = m.pos() * SCALE;
@@ -1125,7 +1133,7 @@ pub fn paint(
         let c0 = if i == RUDEUS { 0xffc65f } else { 0xff98c5 };
         c.stain(at, 1.25, Ink::flat(0x140c1e), 0.32);
         // No mirante ninguém comanda ninguém.
-        if g.vista.is_some_and(|v| v.open) {
+        if g.vista.is_some_and(|v| v.open) || g.lens.is_some() {
             continue;
         }
         if g.coop || g.who == i {
@@ -1345,18 +1353,6 @@ pub fn paint(
             Ink::flat(0x140c1e),
             0.34,
         );
-        if m.shell > 0. {
-            for b in &m.blocks {
-                let p = v(b.at.x, b.h, b.at.y) * SCALE;
-                c.cube(
-                    p,
-                    Vec3::splat(SIDE * 1.12),
-                    yaw(m.angle),
-                    Ink::flat(0x8a7a68),
-                    0.35,
-                );
-            }
-        }
     }
     if let Some(gh) = g.ghost {
         ghost(c, &g, gh, now);

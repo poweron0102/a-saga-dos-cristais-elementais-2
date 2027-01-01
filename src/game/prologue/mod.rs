@@ -5,6 +5,7 @@ pub mod bench;
 #[cfg(any(test, feature = "lab"))]
 pub mod bot;
 mod companion;
+pub mod cutscene;
 pub mod game;
 pub mod kit;
 pub mod rooms;

@@ -3,7 +3,11 @@
 use super::{Body, Pose, Stage, canvas::Canvas};
 use crate::game::{
     camera::{ANGLE, MainCamera, TILT},
-    prologue::game::{Game, Vista},
+    prologue::{
+        cutscene::{Anchor, Lens},
+        game::{Game, Vista},
+        rooms,
+    },
     rules::{MINE, RUDEUS, land::SCALE},
     settings::Settings,
     visuals::art::{pitch, yaw},
@@ -39,6 +43,92 @@ pub struct Rig {
     room: u32,
     /// Quanto da volta já deu, em tempo.
     swing: f32,
+    film: Film,
+}
+
+/// De onde se olha, para onde e com que abertura.
+#[derive(Clone, Copy)]
+struct View {
+    eye: Vec3,
+    at: Vec3,
+    fov: f32,
+}
+
+impl View {
+    fn toward(self, to: Self, k: f32) -> Self {
+        Self {
+            eye: self.eye.lerp(to.eye, k),
+            at: self.at.lerp(to.at, k),
+            fov: self.fov + (to.fov - self.fov) * k,
+        }
+    }
+}
+
+/// Segundos para a câmera da cena virar a do jogo.
+const RETURN: f32 = 2.6;
+
+/// As tomadas de uma cena: a de agora, a de antes, e há quanto tempo foi a troca.
+#[derive(Default)]
+struct Film {
+    take: u32,
+    now: Option<Lens>,
+    old: Option<(Lens, f32)>,
+    t: f32,
+}
+
+impl Film {
+    /// A câmera que vale neste quadro. `None` é a do jogo.
+    fn view(&mut self, stage: &Stage, g: &Game, game: View, dt: f32) -> Option<View> {
+        if g.lens.is_none() && self.now.is_some() || g.lens.is_some() && self.take != g.takes {
+            self.old = self.now.map(|l| (l, self.t));
+            (self.now, self.take, self.t) = (g.lens, g.takes, 0.);
+        }
+        self.t += dt;
+        let solve = |l: &Lens, t: f32| {
+            let base = match l.on {
+                Anchor::Spot => Vec3::ZERO,
+                Anchor::Pair => (seat(stage, g, RUDEUS) + seat(stage, g, MINE)) / 2.,
+                Anchor::Car => seat(stage, g, RUDEUS),
+            };
+            let (eye, at) = (base + l.eye * SCALE, base + l.at * SCALE);
+            // Um resto de mão segurando a câmera, para a tomada parada não parecer foto.
+            let sway = Vec3::new((t * 0.9).sin(), (t * 1.3).sin() * 0.6, (t * 0.7).cos()) * 0.012;
+            View {
+                eye: eye + (at - eye).normalize_or_zero() * l.push * SCALE * t + sway,
+                at,
+                fov: l.fov,
+            }
+        };
+        let smooth = |k: f32| {
+            let k = k.clamp(0., 1.);
+            k * k * (3. - 2. * k)
+        };
+        match (&self.now, &self.old) {
+            (Some(l), old) => {
+                let to = solve(l, self.t);
+                let k = smooth(self.t / l.ease.max(1e-3));
+                Some(match old {
+                    Some((o, t)) if k < 1. => solve(o, t + self.t).toward(to, k),
+                    _ => to,
+                })
+            }
+            (None, Some((o, t))) if self.t < RETURN => {
+                let k = smooth(self.t / RETURN);
+                Some(solve(o, t + self.t).toward(game, k))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Onde este herói está na tela, a pé ou no carro.
+fn seat(stage: &Stage, g: &Game, i: usize) -> Vec3 {
+    let h = &g.world.heroes[i];
+    let (who, at) = match h.ride.and_then(|id| g.world.machine(id)) {
+        Some(m) => (Body::Machine(m.id), m.pos()),
+        None => (Body::Hero(i), h.pos()),
+    };
+    stage.seen(who, Pose { at, angle: 0. }).0
 }
 
 /// O quadro do mirante: a dupla de um lado, de costas, e o vale do outro.
@@ -75,7 +165,7 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
         stage.seen(Body::Hero(i), now).0
     };
     #[cfg(feature = "lab")]
-    if let Some((tall, boss)) = stage.close {
+    if let Some((tall, boss)) = stage.zoomed {
         let at = match w.boiler.as_ref().filter(|_| boss) {
             Some(b) => {
                 let now = Pose {
@@ -149,9 +239,14 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
         let to = (a.xz() * SCALE - me.xz()).clamp_length_max(9.);
         middle += to * 0.13;
     }
-    let height = (size.y * 0.76)
+    let mut height = (size.y * 0.76)
         .max(size.x / aspect.max(0.5))
         .clamp(g.zoom(), g.zoom() + 9.);
+    // No pátio do portão o quadro abre e sobe um pouco, para ele caber inteiro.
+    if g.room == rooms::GATE && rooms::before_gate(me.xz() / SCALE) {
+        middle.y -= 2.6;
+        height += 3.;
+    }
     (Vec3::new(middle.x, y, middle.y), height)
 }
 
@@ -182,6 +277,7 @@ pub fn follow(
             height,
             room: g.serial,
             swing: back,
+            film: std::mem::take(&mut rig.film),
         };
     }
     let ease = |rate: f32| 1. - (-rate * dt).exp();
@@ -212,18 +308,34 @@ pub fn follow(
         0.
     };
     let jitter = Vec3::new((t * 61.).sin(), (t * 47.).cos(), (t * 53.).sin()) * force;
-    *camera.0 =
-        Transform::from_translation(stand(rig.at, rig.height, look) + jitter).with_rotation(look);
-    *camera.1 = Projection::Perspective(PerspectiveProjection {
+    let game = View {
+        eye: stand(rig.at, rig.height, look),
+        at: rig.at + Vec3::Y * 0.6,
         fov: FOV,
-        near: 1.,
+    };
+    let film = rig.film.view(&stage, &g, game, dt);
+    let (eye, look, back) = match film {
+        Some(v) => {
+            let look = Transform::from_translation(v.eye).looking_at(v.at, Vec3::Y);
+            (v.eye, look.rotation, look.rotation * Vec3::Z)
+        }
+        None => (game.eye, look, back),
+    };
+    // De perto o mesmo tremor balançaria demais.
+    let jitter = jitter * if film.is_some() { 0.35 } else { 1. };
+    *camera.0 = Transform::from_translation(eye + jitter).with_rotation(look);
+    *camera.1 = Projection::Perspective(PerspectiveProjection {
+        fov: film.map_or(FOV, |v| v.fov),
+        near: if film.is_some() { 0.2 } else { 1. },
         aspect_ratio: aspect,
         ..default()
     });
     canvas.right = look * Vec3::X;
     canvas.up = look * Vec3::Y;
     canvas.toward = back;
-    let here = rig.at;
+    let here = film.map_or(rig.at, |v| v.at);
+    let round = film.map_or(turn(swing), |_| back.x.atan2(back.z));
     drop(g);
-    (stage.turn, stage.swing, stage.eye) = (turn(swing), swing, here);
+    stage.close = film.is_some();
+    (stage.turn, stage.swing, stage.eye) = (round, swing, here);
 }

@@ -13,16 +13,17 @@ use crate::game::{
         BLOCK, Cue, Foe, Hero, Kind, MINE, Machine, Phase, RUDEUS, Who, angle_of, facing, gap,
         hammer::{BLOWS, SLAM},
         land::{SCALE, TUMBLE},
-        parts::{FRONT, Key, Part, Piece, SIDES},
-        spell::{Effect, Form, Rune},
+        parts::{FRONT, Key, Part, Piece, Plan, SIDES},
+        spell::{Form, Rune},
         turn,
     },
     visuals::{
         Look,
         art::{Shape::*, *},
         buckler::{self, Buckler},
+        clasp::{self, Clasp},
         foes,
-        machines::{self, Whirl},
+        machines::{self, Links, Whirl},
         mine::{self, Wardrobe, face, face::Face},
         motion::{Build, Feat, Motion},
         outline::{Outline, Veil},
@@ -135,6 +136,9 @@ pub struct Troupe {
 }
 
 impl Troupe {
+    pub fn hero(&self, i: usize) -> Option<Entity> {
+        self.heroes[i]
+    }
     pub fn foe(&self, id: u32) -> Option<Entity> {
         self.foes.get(&id).copied()
     }
@@ -245,6 +249,8 @@ struct Gesture {
     speed: f32,
     fresh: bool,
     whole: bool,
+    /// Tempo que se mistura com o que vinha antes.
+    fade: f32,
 }
 
 /// Osso que gira por cima do movimento.
@@ -274,6 +280,8 @@ pub struct Lead {
     was: [f32; 5],
     down: bool,
     line: u32,
+    /// O último gesto pedido por uma cena.
+    motion: u32,
     /// Ossos à espera do martelo e do escudo.
     grips: [Option<Entity>; 2],
     /// Onde a mão e a cabeça do martelo estavam, para o rastro do golpe.
@@ -340,6 +348,7 @@ fn raise(
                 fall: 0.,
                 was: [0.; 5],
                 down: false,
+                motion: 0,
                 line: 0,
                 grips: [None; 2],
                 trail: None,
@@ -380,12 +389,16 @@ fn dress_hero(
     let lit = Vec4::new(0., 0., 0., 0.08);
     let (player, face) = wardrobe.dress(scene.entity, Some(outer), mood, lit);
     let mut graph = AnimationGraph::new();
+    let mut arms = [None; 6];
     for e in wardrobe.children.iter_descendants(scene.entity) {
         let Ok((name, target)) = bones.get(e) else {
             continue;
         };
         if let Some(target) = target {
             graph.add_target_to_mask_group(*target, u32::from(!low(name)));
+        }
+        if let Some(i) = clasp::BONES.iter().position(|n| *n == name.as_str()) {
+            arms[i] = Some(e);
         }
         if let Some(i) = ["pescoco", "cabeca"]
             .iter()
@@ -411,6 +424,12 @@ fn dress_hero(
     lead.reels = reels(&mut graph, gltf, &names, true);
     lead.player = player;
     lead.face = face;
+    if lead.who == RUDEUS
+        && let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] = arms
+    {
+        let clasp = Clasp::new(outer, [a, b, c, d, e, f]);
+        wardrobe.commands.entity(outer).insert(clasp);
+    }
     if let Some(player) = player {
         wardrobe
             .commands
@@ -516,6 +535,7 @@ impl Lead {
             speed,
             fresh: true,
             whole,
+            fade: 0.07,
         });
     }
 
@@ -606,7 +626,7 @@ pub fn heroes(
     gltfs: Res<Assets<Gltf>>,
     mut troupe: ResMut<Troupe>,
     mut p: Painter,
-    mut leads: Query<(&mut Lead, &mut Transform, &mut Look)>,
+    mut leads: Query<(&mut Lead, &mut Transform, &mut Look, Option<&mut Clasp>)>,
     mut players: Query<&mut AnimationPlayer>,
     mut faces: Query<(&mut MorphWeights, &mut Face)>,
     mut shields: Query<&mut Buckler>,
@@ -625,14 +645,18 @@ pub fn heroes(
             }
             continue;
         };
-        let Ok((mut lead, mut place, mut look)) = leads.get_mut(e) else {
+        let Ok((mut lead, mut place, mut look, clasp)) = leads.get_mut(e) else {
             continue;
         };
+        if let Some(mut clasp) = clasp {
+            clasp.hold = g.grasp.at.map(|at| (at, g.grasp.half));
+        }
         buckler::equip(&mut p, e, &mut lead.grips);
         let h = &g.world.heroes[i];
         for mut shield in &mut shields {
             if shield.rig == e {
                 shield.raised = h.guard && h.swing <= 0. && h.parry <= 0.;
+                shield.slung = g.grasp.slung;
                 let shaft = shield.shaft(&bones);
                 let near = lead.trail.zip(shaft).filter(|_| lead.swishing(h));
                 if let Some((a, b)) = near.filter(|(a, b)| a[0].distance(b[0]) < 1.6) {
@@ -676,6 +700,15 @@ pub fn heroes(
         let blend = 1. - (-18. * dt).exp();
         lead.pace = lead.pace.lerp(moved, blend);
         lead.react(&g, h);
+        let ask = g.motions[i];
+        if ask.serial != lead.motion {
+            lead.motion = ask.serial;
+            lead.act(ask.clip, ask.from, ask.speed, true);
+            if let Some(x) = lead.gesture.as_mut().filter(|_| ask.from > 0.) {
+                x.fade = 0.2;
+            }
+        }
+        let kneels = i == RUDEUS && g.grasp.knee;
         let dir = facing(angle);
         place.translation = at;
         // Quem afunda na água ou no buraco some para baixo.
@@ -701,6 +734,8 @@ pub fn heroes(
             "flutuar"
         } else if running {
             gait(lead.pace, dir)
+        } else if kneels {
+            "reviver"
         } else if h.guard {
             "guarda"
         } else if let Some(act) = speech.filter(|_| !g.world.fighting()) {
@@ -744,14 +779,18 @@ pub fn heroes(
             for (half, want) in [below, above].into_iter().enumerate() {
                 let clip = &mine::clips()[want];
                 let mut take = Take::new(want, clip.looped);
-                take.fade = if running { 0.12 } else { 0.18 };
+                take.fade = match running {
+                    true => 0.12,
+                    false if kneels => 0.3,
+                    false => 0.18,
+                };
                 if clip.pace > 0. {
                     take.speed = (speed / (clip.pace * TALL)).clamp(0.6, 1.7);
                 }
                 if let Some(x) = gesture.filter(|x| x.clip == want) {
                     take.speed = x.speed;
                     if x.fresh {
-                        (take.from, take.fade) = (Some(x.t), 0.07);
+                        (take.from, take.fade) = (Some(x.t), x.fade);
                     }
                 }
                 lead.reels[half].run(&mut player, take, dt);
@@ -769,6 +808,8 @@ pub fn heroes(
                 (_, Some(x)) => mine::mien(mine::clips()[x.clip].name).unwrap_or("neutra"),
                 _ if h.sinking > 0. => "medo",
                 _ if g.world.fighting() => "confiante",
+                // Na cena, quem só ouve também vê a Caldeira.
+                _ if g.lens.is_some() && g.world.boiler.is_some() => "medo",
                 _ => "neutra",
             };
             face.mask = face::Mask::Mood(face::mood(mood));
@@ -1266,12 +1307,14 @@ pub fn veil(
         [0x54e6ff, 0xff98c5, 0xff5a3a].map(|c| veils.add(Veil::new(c, 0.3)))
     });
     let (w, h) = (g.world.land.w, g.world.land.h);
+    // Numa cena a câmera já foi posta onde dá para ver.
     let blocked = |from: Vec3| {
-        (1..34).any(|i| {
-            let p = from + canvas.toward * (0.55 + i as f32 * 0.35);
-            let (i, j) = (p.x.floor() as i32, p.z.floor() as i32);
-            i >= 0 && j >= 0 && i < w && j < h && g.scape[(j * w + i) as usize].top > p.y
-        })
+        !stage.close
+            && (1..34).any(|i| {
+                let p = from + canvas.toward * (0.55 + i as f32 * 0.35);
+                let (i, j) = (p.x.floor() as i32, p.z.floor() as i32);
+                i >= 0 && j >= 0 && i < w && j < h && g.scape[(j * w + i) as usize].top > p.y
+            })
     };
     let heroes = troupe
         .heroes
@@ -1352,16 +1395,22 @@ pub fn seat_of(part: Part, face: u8) -> Quat {
     }
 }
 
-/// Desenha a peça de um projeto na casa dela. `g` é a casa, sem o giro da peça.
-pub fn fit(p: &mut Painter, g: At, key: Key, piece: Piece, chimney: bool) {
+/// Desenha a peça de um projeto na casa dela, com o que a prende nas vizinhas. `g` é a
+/// casa, sem o giro da peça.
+pub fn fit(p: &mut Painter, g: At, key: Key, piece: Piece, plan: &Plan) {
     let seat = seat_of(piece.part, piece.dir);
-    if let (Part::Wheel, Some(on)) = (piece.part, piece.on) {
-        let to = Vec3::from_array(std::array::from_fn(|i| f32::from(on[i] - key[i])));
+    let to = piece
+        .on
+        .map(|on| Vec3::from_array(std::array::from_fn(|i| f32::from(on[i] - key[i]))));
+    if let (Part::Wheel, Some(to)) = (piece.part, to) {
         let cell = p.group(g, Vec3::NEG_Y * machines::DROP, seat);
         return machines::wheel(p, cell, seat.inverse() * to, piece.rolls());
     }
+    if let Some(to) = to {
+        machines::mount(p, g, piece.part, to, seat * Vec3::Z);
+    }
     let cell = p.group(g, Vec3::ZERO, seat);
-    machines::part(p, cell, piece.part, chimney);
+    machines::part(p, cell, piece.part, &Links::of(plan, key));
 }
 
 /// Quanto a máquina com rodas sobe, para elas pisarem no chão.
@@ -1374,7 +1423,6 @@ fn lift(m: &Machine) -> f32 {
 }
 
 fn assemble(p: &mut Painter, m: &Machine, root: At) {
-    let keys: Vec<Key> = m.blocks.iter().map(|b| b.key).collect();
     for b in &m.blocks {
         let at = v(
             b.local.x * SCALE,
@@ -1388,13 +1436,12 @@ fn assemble(p: &mut Painter, m: &Machine, root: At) {
             _ => Quat::IDENTITY,
         };
         let cell = p.nest(root, at, sag, Vec3::splat(SIDE));
-        let above = [b.key[0], b.key[1] + 1, b.key[2]];
         let piece = m.plan.get(b.key).unwrap_or(Piece {
             part: b.part,
             dir: b.face,
             on: None,
         });
-        fit(p, cell, b.key, piece, !keys.contains(&above));
+        fit(p, cell, b.key, piece, &m.plan);
         let g = p.group(cell, Vec3::ZERO, seat_of(b.part, b.face));
         if b.wear > 0 {
             // Amassado: remendos escuros nas quinas.
@@ -1473,13 +1520,7 @@ pub fn machines(
         } else if m.panic > 0. {
             (2, 0.5 + (now * 20.).sin() * 0.4)
         } else {
-            match m.effect {
-                Some(Effect::Fire | Effect::Magma | Effect::Blast) => (2, 0.3),
-                Some(Effect::Ice | Effect::Water) => (1, 0.32),
-                Some(Effect::Steam | Effect::Air) => (3, 0.18),
-                Some(Effect::Roots) => (4, 0.35),
-                _ => (0, 0.),
-            }
+            (0, 0.)
         };
         let next = Look {
             lit: p.lamps.sample(at + Vec3::Y * 0.9),
@@ -1572,7 +1613,7 @@ pub fn things(
             match good {
                 Some((Good::Part(part), _)) => {
                     let inside = p.nest(root, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(0.55));
-                    machines::part(&mut p, inside, *part, false);
+                    machines::part(&mut p, inside, *part, &Links::default());
                     p.halo(root, 0xffd36a, Vec3::ZERO, 1.7);
                 }
                 Some((Good::Rune(r), _)) => rune(&mut p, root, *r),

@@ -118,10 +118,16 @@ impl Kit {
     /// Save do tempo das seis salas: vai para a mesma sala no mapa novo. O que se
     /// ganha em outro lugar agora vem pronto.
     fn moved(self) -> Self {
-        if self.map == MAP {
-            return self;
-        }
         use super::rooms::{CANAL, CHASE, GARAGE, GATE, HEART, SCRAPYARD};
+        if self.map == MAP {
+            let mut kit = self;
+            // O Relicário já esteve dentro da Caldeira. Agora quem foge dela já o leva.
+            let relic = Good::Part(Part::Reliquary);
+            if kit.room >= CHASE && kit.has(relic) == 0 {
+                kit.gain(relic, 1);
+            }
+            return kit;
+        }
         let old = [GATE, SCRAPYARD, CANAL, GARAGE, CHASE, HEART];
         Self {
             seconds: self.seconds,
@@ -267,6 +273,7 @@ impl Kit {
                     kit.gain(P(Part::Block), 1);
                     kit.gain(P(Part::Driver), 1);
                     kit.gain(P(Part::Rider), 1);
+                    kit.gain(P(Part::Reliquary), 1);
                     kit.plans[0] = duo_cart();
                 }
                 _ => {}
@@ -315,6 +322,11 @@ mod tests {
         let text = ron::to_string(&kit).unwrap();
         assert_eq!(ron::from_str::<Kit>(&text).unwrap(), kit);
         assert_eq!(kit.clone().moved(), kit);
+        // Quem já tinha passado da garagem quando o Relicário mudou de lugar o recebe.
+        let relic = Good::Part(Part::Reliquary);
+        let mut old = kit.clone();
+        old.stock.remove(&relic);
+        assert_eq!(old.moved().has(relic), 1);
         assert!(kit.built(&[Part::Driver, Part::Rider]).is_some());
     }
 

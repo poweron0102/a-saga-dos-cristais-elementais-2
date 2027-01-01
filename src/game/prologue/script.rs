@@ -2,6 +2,7 @@
 //! são os dois. Aqui está só quando cada conversa acontece. O que se diz está na tabela
 //! de textos, em `assets/idiomas/`, pelo nome da conversa.
 use super::{
+    cutscene,
     game::{Cx, Game, Hint, Task, Turn, Vista},
     kit::Good,
     rooms::{self, CANAL, CHASE, GALE, GARAGE, GATE, HEART, QUARRY, SCRAPYARD, spot},
@@ -11,7 +12,7 @@ use crate::game::rules::{
     boiler::{Act, Boiler, MOUTH},
     land::{Area, Crossing, Tile},
     parts::{self, Part},
-    spell::{Form, Gem, Rune},
+    spell::{Form, Gem, Rune, Trigger},
 };
 use bevy::prelude::*;
 
@@ -28,7 +29,7 @@ fn left(g: &Game, area: usize, tile: Tile) -> usize {
     g.world.land.count(rooms::bounds(area), tile)
 }
 /// Abre os portões da área.
-fn unlock(g: &mut Game, area: usize) {
+pub(super) fn unlock(g: &mut Game, area: usize) {
     g.world.open(Tile::Gate, rooms::bounds(area));
 }
 fn part(p: Part, n: u32) -> (Good, u32) {
@@ -66,6 +67,12 @@ pub fn begin(cx: &impl Fn(usize) -> Cx) {
         let at = cx.mark(if area == CANAL { '8' } else { '7' });
         cx.place(at, true, &[]);
     }
+    // A primeira magia que acerta uma máquina escorre dela, e os dois comentam.
+    cx(SCRAPYARD).along(|cx| async move {
+        cx.until(|g| g.slipped && g.quiet() && !g.scene && !g.world.fighting())
+            .await;
+        cx.say("escorreu");
+    });
     secret(cx(GATE), &[gem(Gem::Fire)], "Canto das raízes", "fogo2");
     secret(
         cx(QUARRY),
@@ -143,7 +150,7 @@ async fn gate(cx: Cx) {
     cx.secs(1.2).await;
     cx.say("chegada");
     cx.along(|cx| async move {
-        cx.until(|g| passed(g, 50.)).await;
+        cx.until(|g| passed(g, 46.5)).await;
         cx.say("dormindo");
     });
     cx.along(|cx| async move {
@@ -165,8 +172,17 @@ async fn gate(cx: Cx) {
     let whole = cx.with(|g| {
         g.won();
         g.world.keep_roots = false;
-        g.mark = Some((at(17., 34.), 0.4));
+        g.mark = Some((at(18., 38.6), 0.4));
         left(g, GATE, Tile::Root)
+    });
+    // Sem as raízes na frente, as folhas do portão correm para os lados.
+    cx.along(move |cx| async move {
+        cx.until(|g| g.world.land.count(rooms::mouth(), Tile::Root) == 0)
+            .await;
+        cx.with(|g| {
+            let door = g.world.ground(at(17., 35.), 0.);
+            g.world.cue(Cue::Gate(door));
+        });
     });
     let cut = move |g: &mut Game| g.world.burned || left(g, GATE, Tile::Root) + 4 < whole;
     cx.along(move |cx| async move {
@@ -648,6 +664,7 @@ async fn garage(cx: Cx) {
         part(Part::Block, 1),
     ];
     let chest = cx.place(p, true, &goods);
+    let relic = cutscene::shrine(&cx);
     cx.along(|cx| async move {
         cx.until(|g| g.world.near(at(33., 26.5), 2.6) && !g.world.fighting())
             .await;
@@ -681,12 +698,6 @@ async fn garage(cx: Cx) {
         g.sound("rugido", 0.4);
     });
     cx.say("horda");
-    cx.along(|cx| async move {
-        cx.secs(9.).await;
-        if cx.with(|g| g.world.machines.iter().all(|m| m.effect.is_none())) {
-            cx.say("tempera");
-        }
-    });
     cx.fight(
         &[
             &[(Kind::Rat, 12), (Kind::Automaton, 5)],
@@ -714,11 +725,11 @@ async fn garage(cx: Cx) {
     cx.clue("ponte", lowered, &[1.5, 16., 22.]).await;
     cx.until(lowered).await;
     cx.say("baixou");
-    // A porta de carga: quem a abre é o peso do carro com os dois dentro.
-    let dock = at(18., -2.6);
     cx.with(|g| {
         g.mind.errand = None;
-        g.mark = Some((dock, 1.6));
+        g.mark = Some((at(cutscene::CHEST.x, cutscene::CHEST.y), 0.9));
+        // A mesma alavanca levanta a grade do santuário.
+        g.world.open(Tile::Gate, rooms::patch(GARAGE, 4..9, 7..8));
     });
     cx.along(|cx| async move {
         // Ela atravessa a ponte e o alcança do outro lado.
@@ -732,35 +743,32 @@ async fn garage(cx: Cx) {
         if cx.with(|g| g.room == GARAGE) {
             cx.say("machucou");
         }
-        cx.until(|g| passed(g, 4.5) && g.quiet() || g.room != GARAGE)
+        cx.until(|g| passed(g, 9.) && g.quiet() || g.room != GARAGE)
             .await;
         if cx.with(|g| g.room == GARAGE) {
             cx.say("sulcos");
         }
     });
+    // A porta de carga só cede ao peso do carro com os dois dentro.
+    let dock = at(cutscene::DOCK.x, cutscene::DOCK.y);
     cx.along(move |cx| async move {
-        cx.until(move |g| g.world.near(dock, 2.2)).await;
-        if cx.with(|g| g.rider_casts()) {
-            return;
+        cx.until(move |g| g.scene || g.world.near(dock, 2.2)).await;
+        if !cx.with(|g| g.scene || g.rider_casts()) {
+            cx.say("peso");
         }
-        cx.say("peso");
     });
+    // O baú espera os dois acabarem de conversar, e não para sempre.
+    let mut t = 0.;
     cx.until(move |g| {
-        let car = g.world.heroes[RUDEUS]
-            .ride
-            .and_then(|id| g.world.machine(id));
-        car.is_some_and(|m| m.at.distance(dock) < 2.4) && g.rider_casts()
+        t += TICK;
+        t > 25. || g.kit.said.contains("sulcos") && g.quiet()
     })
     .await;
-    cx.with(|g| {
-        unlock(g, GARAGE);
-        g.mark = Some((at(18., -9.), 0.4));
-        let p = g.world.ground(dock, 0.);
-        g.world.cue(Cue::Plate(p));
-    });
-    cx.say("carga");
-    cx.until(|g| g.rider_casts() && past(g, GARAGE, -8.)).await;
-    cx.with(|g| g.arrive(CHASE));
+    cx.with(|g| cutscene::lock(g, relic, false));
+    // Quem parou o carro direto na placa, sem abrir o baú, cai na mesma cena.
+    cx.until(move |g| !g.world.lies(relic) || g.rider_casts() && g.world.near(dock, 2.))
+        .await;
+    cutscene::heist(&cx, relic).await;
 }
 
 // ---------- 7. Corre ----------
@@ -815,69 +823,14 @@ fn board(g: &mut Game, from: Vec2) -> u32 {
     car
 }
 
-/// O carro com os dois já vem andando: a câmera dá a volta dentro do túnel, e ela
-/// arrebenta a boca dele assim que eles saem do outro lado.
-async fn break_out(cx: &Cx) {
-    cx.with(|g| {
-        g.scene = true;
-        g.clear_hints();
-        g.who = RUDEUS;
-        g.ghost = None;
-        g.music = None;
-        let w = &mut g.world;
-        w.foes.retain(|f| f.kind == Kind::Barrel);
-        w.arrivals.clear();
-        let id = w.heroes[RUDEUS].ride.unwrap();
-        // Outra máquina que estivesse em campo fica para trás.
-        for other in w.machines.iter().map(|m| m.id).collect::<Vec<_>>() {
-            if other != id {
-                w.recall(other, true);
-            }
-        }
-        patch_up(g);
-    });
-    // Quem veio depressa ainda não ouviu estas. Os sulcos seguem túnel adentro.
-    cx.say("machucou");
-    cx.say("sulcos");
-    cx.say("trovao");
-    let mouth = spot(CHASE, 10., rooms::LONG as f32 + 1.);
-    // Vão devagar enquanto conversam, e não saem do túnel antes de acabar.
-    cx.until(move |g| {
-        let car = g.world.heroes[RUDEUS].at;
-        let pace = g.world.heroes[RUDEUS]
-            .ride
-            .and_then(|id| g.world.machine(id))
-            .map_or(0., |m| m.vel.length());
-        let calm = !g.quiet();
-        let hold = calm && (pace > 2. || car.y < mouth.y - 8.);
-        let to = Vec2::new(((mouth.x - car.x) * 1.2).clamp(-0.8, 0.8), -1.);
-        g.haul = (!hold).then_some(to);
-        car.y < mouth.y - 10.5
-    })
-    .await;
-    cx.with(|g| {
-        g.scene = false;
-        g.haul = None;
-        let car = g.world.heroes[RUDEUS].ride.unwrap();
-        for k in 0..7 {
-            let side = Vec2::new((k as f32 - 3.) * 0.8, 0.);
-            let p = g.world.ground(mouth + side, 0.8 + (k % 3) as f32 * 0.7);
-            g.world.cue(Cue::Crumble(p));
-        }
-        let p = g.world.ground(mouth, 1.);
-        g.world.cue(Cue::Boom {
-            at: p,
-            r: 3.2,
-            effect: None,
-        });
-        let mut b = Boiler::new(&mut g.world, mouth, 0.);
-        b.pursue(car);
-        g.world.boiler = Some(b);
-    });
+/// Um pedaço de muro se desfaz ali, a esta altura do chão.
+pub(super) fn crumble(g: &mut Game, at: Vec2, up: f32) {
+    let p = g.world.ground(at, up);
+    g.world.cue(Cue::Crumble(p));
 }
 
 /// O Rudeus martela o carro sem parar de dirigir.
-fn patch_up(g: &mut Game) {
+pub(super) fn patch_up(g: &mut Game) {
     for i in 0..16 {
         g.world.after(0.2 + i as f32 * 0.09, |w| {
             if let Some(id) = w.heroes[RUDEUS].ride {
@@ -898,7 +851,7 @@ async fn chase(cx: Cx) {
         g.rider_casts()
     });
     if rolling {
-        break_out(&cx).await;
+        cutscene::break_out(&cx).await;
     } else {
         cx.with(|g| set_off(g, stops[0]));
         cx.secs(0.5).await;
@@ -964,7 +917,9 @@ async fn chase(cx: Cx) {
         cx.say("semPlaca");
     });
     cx.shout("segura");
+    // Quem recomeça daqui ainda não ouviu estas.
     cx.say("lenda");
+    cx.say("corre");
     cx.with(|g| {
         g.hint(Hint::Flee);
         g.sound("rugido", 0.8);
@@ -1227,14 +1182,20 @@ async fn heart(cx: Cx) {
         g.sound("vitoria", 0.7);
         let (low, high) = (at(10., 13.), at(32., 34.));
         let p = g.world.boiler.as_ref().unwrap().at.clamp(low, high);
+        // Ela pode morrer em cima de entulho, e ali dentro ninguém alcançaria nada.
+        let (w, land) = (&g.world, &g.world.land);
+        let free = |i: usize, d: f32| (land.walkable(i) && !w.cut_off(land.spot(i))).then_some(d);
+        let p = land.nearest(p, free).map_or(p, |i| land.spot(i));
         g.mark = Some((p, 1.4));
         p
     });
-    let heart = cx.place(p, false, &[part(Part::Reliquary, 1)]);
+    // As páginas que faltavam: com elas uma magia continua depois de bater.
+    let pages = [Trigger::Touch, Trigger::End].map(|t| (Good::Rune(Rune::Trigger(t)), 1));
+    let pages = cx.place(p, false, &pages);
     cx.say("dentro");
-    cx.taken(heart).await;
+    cx.taken(pages).await;
     cx.with(|g| g.mark = None);
-    cx.say("relicario");
+    cx.say("paginas");
     cx.until(|g| g.quiet()).await;
     cx.with(|g| {
         unlock(g, HEART);
