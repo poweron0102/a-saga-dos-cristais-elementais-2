@@ -314,6 +314,7 @@
         "oficina.exposta": "Furnace exposed on {n} sides",
         "oficina.exposta.sobre": "If it breaks, the machine blows up. Attach parts to protect it.",
         "oficina.fornalha_fica": "The Furnace is the heart. It stays.",
+        "oficina.falta_fornalha": "Needs another Furnace",
         "oficina.todos_os_lados": "This part is the same on every side.",
         "oficina.roda_atravessada": "A sideways wheel doesn't pull the machine.",
         "oficina.espelho_ligado": "Mirror on",
@@ -726,11 +727,6 @@
             "R sorrisao/comemorar: That was beautiful!",
             "M emburrada: ...It's just earth, artificer. Move.",
         ],
-        "bau_do_poco": [
-            "R alegre/apontar: There's a chest out there in the middle.",
-            "M pensativa/pensar: With water all around it. And no soft earth here.",
-            "R confiante: Then we'll be back.",
-        ],
         "estrada-0": [
             "R triste/apontar: Look at the road down there. All in one piece.",
             "M pensativa/pensar: On top of soft earth. Just like the stairs.",
@@ -941,13 +937,12 @@
             "R alegre: That was a compliment, you know.",
             "M corada: ...I know. Move.",
         ],
-        "onda": [
-            "M espanto/apontar: Another page, in the same handwriting! Magic that goes out in every direction.",
-            "R pensativa/dar_de_ombros: Including mine?",
-            "M ironica: Especially yours.",
+        "bloco": [
+            "R alegre: A block! One more piece of cart.",
+            "M pensativa/pensar: First a page of magic, now a machine part. On the same road.",
         ],
         "margem": [
-            "R pensativa/apontar: A gear in the margin, again. Whoever wrote this knew how to build machines.",
+            "R pensativa/apontar: That gear in the margin of your page. Whoever wrote it knew how to build machines.",
             "M pensativa/pensar: Magic and machines together. I never found a book that talked about that.",
             "R tedio/dar_de_ombros: I asked about it once, at the Order. They changed the subject.",
             "M terna: ...So did the Conclave.",
@@ -1119,18 +1114,14 @@
             "R neutra: I heard it.",
         ],
         "dentro": [
-            "M triste/triste: There was something alight inside her.",
+            "M triste/triste: She only wanted the vault back.",
             "R triste: She was only doing her job.",
         ],
-        "paginas": [
-            "M espanto/apontar: Pages, in the same handwriting. \"On touch.\" \"On end.\"",
-            "M pensativa/pensar: A spell that keeps going after it hits. That one would stay in the vault.",
-            "R alegre: So the two things work together.",
-            "M piscadela: Don't tell anyone.",
-        ],
         "luz": [
-            "M espanto: Rudeus, that's the light of a Vein. I know that color.",
-            "R pensativa/pensar: And the vault is small. They must have made one first, as a test.",
+            "M espanto: Rudeus, look at the vault. That's the light of a Vein. I know that color.",
+            "R neutra: And you only noticed now?",
+            "M emburrada: I was busy running.",
+            "R pensativa/pensar: And it's small. They must have made one first, as a test.",
             "M neutra: The magic in it is the same magic that brought the rats.",
             "R espanto/apontar: What about this mark? A gear with a rune inside.",
             "M pensativa/pensar: Neither guild uses that.",

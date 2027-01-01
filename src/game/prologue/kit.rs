@@ -126,6 +126,21 @@ impl Kit {
             if kit.room >= CHASE && kit.has(relic) == 0 {
                 kit.gain(relic, 1);
             }
+            // A Onda já foi achada no canal. Agora a Mine começa com ela.
+            kit.gain(Good::Rune(Rune::Form(Form::Wave)), 1);
+            if !kit.book && kit.circles[1].is_empty() {
+                kit.circles[1] = circle(&[((1, 0), "onda")]);
+            }
+            // A Oficina já teve quatro projetos. Fica o que serve para a fuga, ou o
+            // primeiro que anda, e as peças dos outros voltam para o estoque.
+            let keep = kit
+                .built(&[Part::Driver, Part::Rider])
+                .or_else(|| kit.plans.iter().position(Plan::ready));
+            let bays = kit.bays();
+            if let Some(i) = keep.filter(|i| *i >= bays) {
+                kit.plans.swap(0, i);
+            }
+            kit.plans[bays..].fill_with(Plan::default);
             return kit;
         }
         let old = [GATE, SCRAPYARD, CANAL, GARAGE, CHASE, HEART];
@@ -153,7 +168,12 @@ impl Kit {
     }
     pub fn gain(&mut self, g: Good, n: u32) {
         let have = self.stock.entry(g).or_default();
-        *have = if g.endless() { 1 } else { *have + n };
+        let form = matches!(g, Good::Rune(Rune::Form(_)));
+        *have = if form { 1 } else { *have + n };
+    }
+    /// Quantos projetos a Oficina tem: um por Fornalha. O prólogo só dá uma.
+    pub fn bays(&self) -> usize {
+        (self.has(Good::Part(Part::Furnace)) as usize).clamp(1, self.plans.len())
     }
     /// Quantas estão em uso, somando os quatro projetos ou as quatro magias.
     fn used(&self, g: Good) -> u32 {
@@ -239,9 +259,12 @@ impl Kit {
                     kit.gain(form(Form::Dart), 1);
                     kit.gain(gem(Gem::Fire), 1);
                     kit.circles[0] = circle(&[((1, 0), "dardo"), ((0, 1), "fogo")]);
+                    kit.gain(form(Form::Wave), 1);
+                    kit.circles[1] = circle(&[((1, 0), "onda")]);
                 }
                 SCRAPYARD => {
                     kit.gain(gem(Gem::Earth), 1);
+                    kit.circles[3] = std::mem::take(&mut kit.circles[1]);
                     kit.circles[1] = circle(&[((1, 0), "dardo"), ((0, 1), "terra")]);
                     kit.book = true;
                 }
@@ -264,12 +287,12 @@ impl Kit {
                 }
                 GARAGE => {
                     kit.gain(gem(Gem::Water), 1);
-                    kit.gain(form(Form::Wave), 1);
+                    kit.gain(P(Part::Block), 1);
                     kit.circles[2] =
                         circle(&[((1, 0), "sopro"), ((0, 1), "agua"), ((1, -1), "ar")]);
                 }
                 CHASE => {
-                    // O segundo bloco vem do baú, e o terceiro do segredo.
+                    // Um bloco vem do baú daqui. Os que faltam são dos segredos.
                     kit.gain(P(Part::Block), 1);
                     kit.gain(P(Part::Driver), 1);
                     kit.gain(P(Part::Rider), 1);
@@ -328,6 +351,19 @@ mod tests {
         old.stock.remove(&relic);
         assert_eq!(old.moved().has(relic), 1);
         assert!(kit.built(&[Part::Driver, Part::Rider]).is_some());
+    }
+
+    #[test]
+    fn cada_fornalha_da_um_projeto() {
+        let mut kit = Kit::arriving(super::super::rooms::CHASE, Level::Normal);
+        let cart = kit.plans[0].clone();
+        assert_eq!(kit.bays(), 1);
+        // Save do tempo dos quatro projetos: o carro da fuga estava no terceiro.
+        kit.plans.swap(0, 2);
+        let old = kit.clone().moved();
+        assert!(old.plans[0] == cart && old.plans[1..].iter().all(|p| !p.ready()));
+        kit.gain(Good::Part(Part::Furnace), 1);
+        assert_eq!(kit.bays(), 2);
     }
 
     #[test]

@@ -902,6 +902,8 @@ mod tests {
     #[test]
     fn the_cross_picks_and_asks_for_a_spell() {
         let (mut g, mut h) = (game(false), Hand::new(RUDEUS));
+        g.kit.circles[3].clear();
+        g.reread();
         assert_eq!(g.pick[MINE], 0);
         h.tap(&mut g, B::DPadRight);
         assert_eq!(g.pick[MINE], 1);

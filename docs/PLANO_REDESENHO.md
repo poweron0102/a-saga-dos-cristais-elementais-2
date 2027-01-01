@@ -29,7 +29,7 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 | 2. A pedreira, nova | **Terra**, e o Grimório abre | a estrada afundou em cima de terra fofa: Terra ergue cada trecho de volta |
 | 3. O ferro-velho | | a rachadura do beco dá na estrada que sobe a serra |
 | 4. O passo dos ventos, novo | **Ar** e a forma Sopro | o vento gira o moinho, que abre a porta para a escadaria |
-| 5. O canal | **Água**, numa nascente, e a forma Onda | portão do canal |
+| 5. O canal | **Água**, numa nascente, e um Bloco | portão do canal |
 | 6. A garagem | | porta de carga: só abre com o peso do carro e dos dois |
 | 7. A fuga | | o túnel desce até a lava, e a Caldeira irrompe da boca dele |
 | 8. O coração da Forja | | |
@@ -199,7 +199,7 @@ Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
 - Chefes em partes, e uma parte pode ter um jeito próprio de ser atingida.
 - Máquinas inimigas. Aurélia usa uma cópia da sua, e o fim é um conserto.
 - Fuga com a câmera para trás.
-- Peças chegam por setor. Cabeça, Repetidora e runas mais fortes, só na loja da vila.
+- Peças chegam por setor e pelas missões da cidade. As mais fortes só se acham, nos abrigos da Aurélia. A lista está nas [regras](REGRAS.md#o-que-se-ganha-e-quando).
 - O caminho principal pode exigir o que já foi dado. Cada setor tem pelo menos dois caminhos que pedem algo de outro.
 
 ### Mapas com altura
@@ -339,7 +339,7 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 **Pronto quando:** você joga e aprova. **É a parada mais importante do plano.** Só depois disso o ramo substitui o jogo atual em `main`.
 
 ### Etapa 6: a vila
-- Loja de cristais, blocos e peças fortes, paga em Fragmentos.
+- Quadro de desafios com prêmios, no lugar da loja e dos Fragmentos **[decidido]**.
 - Pátio de treino com hordas para testar projetos.
 - As falas da vila são reescritas: as de hoje contam a história antiga e citam prisma, runa e sucata.
 
@@ -390,8 +390,8 @@ Nada aqui impede as etapas 0 a 2. O número diz quando preciso da resposta.
 1. **Grimório no meio da luta** abre pausando, como na seção 2? (etapa 4)
 2. **Cura dos heróis** continua, em `H`? (etapa 4)
 3. **Dicas da primeira vez:** ícone com a tecla, como no prólogo, ou tecla com nome, como na lista do `Q`? (etapa 4)
-4. **Façanhas:** a explicação fica num quadro do Tico na vila, na pausa, ou saem? (etapa 6)
+4. **Façanhas:** resolvido em 01/01/2027. Ficam num quadro no pátio de treino, e cada uma dá um prêmio.
 5. **Setores:** testo as salas novas direto no jogo, sem arte, ou você prefere um protótipo no navegador antes, como até aqui? Sugiro direto no jogo, porque as peças já vão existir. (etapa 7)
-6. **Loja:** o que mais entra além de Cabeça e Repetidora? A sugestão atual é Ampliar, Acelerar e Eco. (etapa 6)
-7. **Segundo cristal de Ar**, que libera o gelo duro: prêmio das Torres, loja, ou os dois? Sugiro prêmio das Torres e também loja, mais caro, porque a ordem dos setores é livre. (etapa 6)
+6. **Loja:** resolvido em 01/01/2027. Não há loja nem moeda. As peças fortes só se acham, e o quadro de desafios dá o resto.
+7. **Segundo cristal de Ar**, que libera o gelo duro: resolvido. Vem do segredo do passo, no prólogo, e das Torres.
 8. **Canal do prólogo:** na versão aprovada, Terra e Magma também atravessavam. Com as receitas novas, só gelo frágil e raízes, e as falas do banco de areia e da calçada de lava ficam para depois. Tudo bem, ou o prólogo ganha mais um cristal de Terra para manter a areia? Sugiro deixar só os dois. (etapa 5)

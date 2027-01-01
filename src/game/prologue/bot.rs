@@ -47,6 +47,12 @@ impl Bot {
             ..default()
         };
         self.rest -= TICK;
+        // Ele não usa a Onda, e precisa da casa dela para as outras magias.
+        for c in &mut g.kit.circles {
+            if c.len() == 1 && c.values().all(|r| *r == Rune::Form(Form::Wave)) {
+                c.clear();
+            }
+        }
         if g.scene || g.curtain.is_some() || !me.able() {
             return;
         }
@@ -1159,7 +1165,7 @@ mod tests {
     /// nenhuma outra a corta no meio.
     #[test]
     fn a_historia_do_caminho_e_contada_inteira() {
-        const TALE: [&str; 31] = [
+        const TALE: [&str; 30] = [
             "chegada",
             "guardas",
             "portao1",
@@ -1173,7 +1179,7 @@ mod tests {
             "mirante",
             "girou",
             "quatro",
-            "onda",
+            "bloco",
             "margem",
             "bancos",
             "machucou",
@@ -1187,7 +1193,6 @@ mod tests {
             "carga",
             "avo",
             "dentro",
-            "paginas",
             "luz",
             "moldes",
             "fim",

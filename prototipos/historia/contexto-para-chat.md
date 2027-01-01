@@ -1,5 +1,7 @@
 # A Saga dos Cristais Elementais 2: contexto para continuar a história
 
+> **Desatualizado desde 01/01/2027.** A história completa e em dia está em [docs/HISTORIA.md](../../docs/HISTORIA.md).
+
 > Documento feito em 30/12/2026 para conversar sobre a história com uma IA que não vê o código do jogo. As falas da seção 8 foram copiadas da tabela de textos do jogo.
 
 ## 1. Como usar este documento

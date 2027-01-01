@@ -331,6 +331,7 @@
         "oficina.exposta": "Fornalha exposta em {n} lados",
         "oficina.exposta.sobre": "Se ela quebrar, a máquina explode. Encoste peças para proteger.",
         "oficina.fornalha_fica": "A Fornalha é o coração. Ela fica.",
+        "oficina.falta_fornalha": "Falta outra Fornalha",
         "oficina.todos_os_lados": "Essa peça é igual de todos os lados.",
         "oficina.roda_atravessada": "Roda atravessada não puxa a máquina.",
         "oficina.espelho_ligado": "Espelho ligado",
@@ -763,11 +764,6 @@
             "R sorrisao/comemorar: Isso foi lindo!",
             "M emburrada: ...É só terra, artífice. Anda.",
         ],
-        "bau_do_poco": [
-            "R alegre/apontar: Tem um baú ali no meio.",
-            "M pensativa/pensar: E água em volta. Terra fofa aqui não tem.",
-            "R confiante: Então a gente volta.",
-        ],
         "estrada-0": [
             "R triste/apontar: Olha a estrada lá embaixo. Inteirinha.",
             "M pensativa/pensar: Em cima de terra fofa. Igual à escada.",
@@ -978,13 +974,12 @@
             "R alegre: Era elogio, viu?",
             "M corada: ...Eu sei. Anda.",
         ],
-        "onda": [
-            "M espanto/apontar: Outra página, com a mesma letra! Magia que sai para todos os lados.",
-            "R pensativa/dar_de_ombros: Inclusive para o meu?",
-            "M ironica: Principalmente.",
+        "bloco": [
+            "R alegre: Um bloco! Mais um pedaço de carrinho.",
+            "M pensativa/pensar: Primeiro uma página de magia, agora peça de máquina. No mesmo caminho.",
         ],
         "margem": [
-            "R pensativa/apontar: Engrenagem na margem, de novo. Quem escreveu sabia fazer máquina.",
+            "R pensativa/apontar: Aquela engrenagem na margem da sua página. Quem escreveu sabia fazer máquina.",
             "M pensativa/pensar: Magia e máquina juntas. Nunca achei um livro que falasse disso.",
             "R tedio/dar_de_ombros: Perguntei uma vez na Ordem. Mudaram de assunto.",
             "M terna: ...No Conclave também.",
@@ -1156,18 +1151,14 @@
             "R neutra: Eu ouvi.",
         ],
         "dentro": [
-            "M triste/triste: Tinha uma coisa acesa dentro dela.",
+            "M triste/triste: Ela só queria o cofre de volta.",
             "R triste: Ela só estava fazendo o serviço dela.",
         ],
-        "paginas": [
-            "M espanto/apontar: Páginas, com a mesma letra. \"Ao tocar.\" \"Ao acabar.\"",
-            "M pensativa/pensar: É uma magia que continua depois de bater. Essa ficaria no cofre.",
-            "R alegre: Então as duas coisas funcionam juntas.",
-            "M piscadela: Não conta pra ninguém.",
-        ],
         "luz": [
-            "M espanto: Rudeus, essa luz é de Veio. Eu conheço essa cor.",
-            "R pensativa/pensar: E o cofre é pequeno. Devem ter feito um antes, pra testar.",
+            "M espanto: Rudeus, olha o cofre. Essa luz é de Veio. Eu conheço essa cor.",
+            "R neutra: E você só viu agora?",
+            "M emburrada: Eu estava ocupada fugindo.",
+            "R pensativa/pensar: E ele é pequeno. Devem ter feito um antes, pra testar.",
             "M neutra: A magia que está nele é a mesma que trouxe os ratos.",
             "R espanto/apontar: E essa marca? Uma engrenagem com uma runa dentro.",
             "M pensativa/pensar: Nenhuma das guildas usa isso.",

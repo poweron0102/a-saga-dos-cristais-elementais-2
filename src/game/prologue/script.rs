@@ -12,7 +12,7 @@ use crate::game::rules::{
     boiler::{Act, Boiler, MOUTH},
     land::{Area, Crossing, Tile},
     parts::{self, Part},
-    spell::{Form, Gem, Rune, Trigger},
+    spell::{Form, Gem, Rune},
 };
 use bevy::prelude::*;
 
@@ -289,28 +289,12 @@ async fn quarry(cx: Cx) {
     cx.clue("degraus", move |g| !stuck(g), &[0.6, 13., 18.])
         .await;
     cx.until(move |g| !stuck(g)).await;
-    let shore = at(33., 38.);
-    let beside = cx.with(|g| g.world.near(shore, 5.));
     cx.with(|g| {
         g.mark = None;
         g.drop_hint(Hint::Book);
     });
     cx.secs(0.9).await;
     cx.say("subiu");
-    // O baú da ilha está à vista, e a Terra que acabou de funcionar não serve ali.
-    cx.along(move |cx| async move {
-        let found = |g: &Game| g.kit.secrets.contains("Poço da pedreira");
-        cx.until(move |g| beside || found(g) || g.world.near(shore, 5.) && !g.world.fighting())
-            .await;
-        // Quem já tem como atravessar não precisa ouvir que é para depois.
-        let later = cx.with(|g| {
-            let has = |e| g.kit.has(Good::Rune(Rune::Gem(e))) > 0;
-            !found(g) && !has(Gem::Air) && !has(Gem::Water)
-        });
-        if later {
-            cx.say("bau_do_poco");
-        }
-    });
     // Depois a estrada, com a mesma terra e três vezes maior.
     cx.until(move |g| whole(g) || across(g) || g.world.near(brink, 4.))
         .await;
@@ -633,9 +617,9 @@ async fn canal(cx: Cx) {
         g.mark = Some((p, 1.));
         unlock(g, CANAL);
     });
-    let page = cx.place(p, true, &[form(Form::Wave)]);
-    cx.taken(page).await;
-    cx.say("onda");
+    let chest = cx.place(p, true, &[part(Part::Block, 1)]);
+    cx.taken(chest).await;
+    cx.say("bloco");
     cx.with(|g| g.mark = Some((g.door(), 0.4)));
     // O cano fica no alto da praça, perto do portão. Quem já está lá fala dele primeiro, e
     // dentro da montanha já não se fala mais.
@@ -1177,25 +1161,11 @@ async fn heart(cx: Cx) {
         }
     });
     cx.secs(1.6).await;
-    let p = cx.with(|g| {
+    cx.with(|g| {
         g.hush();
         g.sound("vitoria", 0.7);
-        let (low, high) = (at(10., 13.), at(32., 34.));
-        let p = g.world.boiler.as_ref().unwrap().at.clamp(low, high);
-        // Ela pode morrer em cima de entulho, e ali dentro ninguém alcançaria nada.
-        let (w, land) = (&g.world, &g.world.land);
-        let free = |i: usize, d: f32| (land.walkable(i) && !w.cut_off(land.spot(i))).then_some(d);
-        let p = land.nearest(p, free).map_or(p, |i| land.spot(i));
-        g.mark = Some((p, 1.4));
-        p
     });
-    // As páginas que faltavam: com elas uma magia continua depois de bater.
-    let pages = [Trigger::Touch, Trigger::End].map(|t| (Good::Rune(Rune::Trigger(t)), 1));
-    let pages = cx.place(p, false, &pages);
     cx.say("dentro");
-    cx.taken(pages).await;
-    cx.with(|g| g.mark = None);
-    cx.say("paginas");
     cx.until(|g| g.quiet()).await;
     cx.with(|g| {
         unlock(g, HEART);

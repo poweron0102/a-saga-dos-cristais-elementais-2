@@ -48,7 +48,7 @@ pub fn around(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign
     let e = caption(ui, hold, BAR / 2. - size * 0.66, &name, size, CREAM);
     let font = ui.font(40.).with_font_size(size);
     ui.cmd.entity(e).insert(font);
-    if sign.gear.pad() {
+    if sign.gear.pad() && homes(&g.kit, sign.tab) > 1 {
         let keys = [Knob::Lb, Knob::Rb].map(|k| press(sign.gear, "", k));
         caps(ui, hold, (room / 2. - 28., 8.), &keys.concat(), 20.);
     }
@@ -102,10 +102,11 @@ fn tabs(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign) -> f
     x
 }
 
-/// Os quatro projetos ou magias, com a moldura que eles têm no jogo.
+/// Os projetos ou as magias, com a moldura que eles têm no jogo.
 fn slots(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign, x: f32) -> f32 {
     let shop = sign.tab == Tab::Shop;
-    for (i, circle) in g.kit.circles.iter().enumerate() {
+    let n = homes(&g.kit, sign.tab);
+    for (i, circle) in g.kit.circles.iter().enumerate().take(n) {
         let on = i == sign.slot;
         let node = rect(x + i as f32 * 94., 9., 86., 86.);
         let tone = on.then_some(if shop { GOLD } else { PINK });
@@ -123,7 +124,7 @@ fn slots(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Sign, x: 
             book::badge(ui, studio, hold, circle, 1.6);
         }
     }
-    x + 4. * 94.
+    x + n as f32 * 94.
 }
 
 /// Os botões redondos no pé da coluna, com o nome embaixo.

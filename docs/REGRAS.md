@@ -193,7 +193,7 @@ Decidido em 31/12/2026.
 - **Em paz ele segue a dupla** e para perto dela. Se não há caminho, por causa de degrau alto, rio ou vão estreito, espera onde está.
 - **Magia não entra no carro, [decidido]** nem o vento o empurra: ela escorre. O que ela faz nos inimigos continua valendo quando o carro bate: congelado estilhaça.
 - **Só o Relicário guarda magia. [decidido]** Fica presa a parte que vinha **depois** do nível que o acertou: num Dardo que solta uma Onda, fica a Onda. O nível que bateu se gasta, então magia de um nível só some e nada fica.
-- **No prólogo ele não funciona. [decidido]** A dupla o pega antes da fuga, mas só tem magia de um nível. Os gatilhos vêm da Caldeira.
+- **No prólogo ele não funciona. [decidido]** A dupla o pega antes da fuga, mas só tem magia de um nível. Os gatilhos vêm da biblioteca do Conclave, na cidade.
 
 **Ainda fora do jogo:**
 
@@ -220,24 +220,83 @@ Daí a medida das fases, em passos: até 3 no prólogo, até 4 no caminho princi
 
 ### O que se ganha, e quando
 
-As peças chegam por setor, e as mais fortes só na loja **[decidido]**. A distribuição é **[sugestão]**. As regras de todas essas peças e formas já existem em `src/game/rules/`, mas só as do prólogo são entregues hoje.
+**As coisas mais fortes só se acham**, em abrigos da Aurélia e em lugares escondidos no caminho dos Veios. **[decidido]** em 01/01/2027; antes elas ficavam só na loja. A quantidade abaixo, os abrigos, os desenhos e as receitas também estão **[decididos]**. As regras de todas essas peças e magias já existem em `src/game/rules/`, mas só as do prólogo são entregues hoje.
 
-| Etapa | Rudeus | Mine | Inimigo novo |
-|---|---|---|---|
-| **Prólogo** | Bloco, Roda, Serra, os dois bancos e, nos segredos, Blindagem | Um cristal de cada, Dardo, Sopro e Onda. Círculo de 7 casas | Autômato, Rato, Lançador |
-| **Fim do prólogo** | Relicário, pego antes da fuga e que só passa a servir aqui | Ao tocar, Ao acabar e o círculo de 19 casas, que ainda faltam | |
-| **Fogo** | Lança-chamas, Barril, Rojão | Selo, Rastro, Dividir | Pavio curto |
-| **Água** | Bobina, Ímã | Elo, Em pulsos | Escudeiro |
-| **Terra** | Punho, Espinhos, Canhão | Muro, Atravessar, Ricochete | Golem |
-| **Ar** | Ventilador, Mola, Rotor | Órbita, Guiar | Vespa |
-| **Só na loja** | Cabeça, Repetidora | Ampliar, Acelerar, Eco | |
+Formas e Fornalhas à parte, tudo é contado. Por isso gatilhos e glifos vêm em pares, e armas também, para o espelho da Oficina.
+
+| Prólogo | O que se ganha |
+|---|---|
+| **Rudeus** | Uma Fornalha, 3 Blocos, 4 Rodas, Serra, os dois bancos, Relicário. Nos segredos, mais 2 Rodas, 3 Blocos e 3 Blindagens |
+| **Mine** | Começa com Dardo, Onda e um cristal de Fogo. Acha os outros três cristais e o Sopro. Nos segredos, mais um de Fogo, um de Ar e um de Água. Círculo de 7 casas |
+| **Inimigos** | Autômato, Rato, Lançador |
+
+**Missões da cidade**
+
+| Veios | Missão | Prêmio |
+|---|---|---|
+| 0 | Tico, a Faísca | 2 Rodas e um desenho do Tobias, achado no porão |
+| 0 | Varga, o casaco | Blindagem e **2 Espinhos** |
+| 0 | Odete, a sopa | 2 cristais do que a Mine tem menos (no empate, sorteio entre os empatados) e **2 Barris** |
+| 1 | Íris, a canção | **2 Guiar**, mais mana e uma receita |
+| 1 | Selênio, a biblioteca | **2 Ao tocar, 2 Ao acabar**, círculo de 19 casas e 3 receitas |
+| 1 | Brasa, o depósito | **Segunda Fornalha**, 4 Rodas, 2 Blocos e mais dano |
+| 2 | O relógio da torre | 2 Rodas, **2 Em pulsos, 2 Repetidoras e um segundo Relicário**, na sala trancada do alto |
+| 2 | Nilo, o barco | 2 Blocos e **um Ímã** |
+| 2 | Varga, os ratos | 2 cristais do que a Mine tem menos, 2 Blindagens e um desenho |
+| 3 | Odete, a mesa | Uma Serra e mais vida |
+| 3 | Tico, o carrinho | Blindagem, **2 Molas** e um desenho |
+
+**Setores**
+
+| | Fase 1 | Fase 2 | Fase 3 | Segredos | Inimigo novo |
+|---|---|---|---|---|---|
+| **Fogo** | 2 Lança-chamas, Selo | 2 Rastro | 2 Rojões | Lança-chamas, Rojão, 2 Barris | Pavio curto |
+| **Água** | 2 Bobinas, Elo | 2 Dividir | Ímã | Bobina, 2 Molas, Em pulsos | Escudeiro |
+| **Terra** | 2 Punhos, Muro | 2 Atravessar | Canhão | Punho, Canhão, 2 Espinhos | Golem |
+| **Ar** | 2 Ventiladores, Órbita | Rotor | 2 Ricochete | 2 Serras, Ventilador, Rotor | Vespa |
+
+- **Toda fase paga também:** 2 Blocos na primeira, 2 Rodas na segunda e 2 cristais do setor na terceira.
+- **São seis segredos por setor:** os três da tabela, um com 2 cristais, um com um desenho do Tobias e um com uma receita da Aurélia.
+- **Todo guardião solto deixa** 3 cristais do elemento dele e 2 Blindagens, feitas dos ferros que o prendiam. Também aumenta a Carga.
+- **Toda estrada até um Veio tem três baús:** 2 Blocos, 2 Rodas e 2 cristais do que a Mine tem menos.
+
+**Abrigos da Aurélia**
+
+Um escondido na estrada de cada Veio. Foi onde ela dormiu e estudou nesses anos. A porta tem a marca e só abre com os dois juntos: Rudeus gira a engrenagem enquanto a Mine acende a runa. Dentro há uma página do diário dela e um desenho do Tobias.
+
+Na Forja Velha não há nada para achar: a dupla só volta lá para a luta final. **[decidido]**
+
+| Abrigo | Rudeus | Mine |
+|---|---|---|
+| Estrada do Fogo | **Terceira Fornalha** | 2 Ampliar |
+| Estrada da Água | 2 Cabeças | 2 Eco |
+| Estrada da Terra | **Quarta Fornalha** e mais um Relicário | |
+| Estrada do Ar | 2 Repetidoras | 2 Acelerar |
+
+**Desenhos e receitas.** São papéis que a dupla acha e que montam sozinhos uma máquina ou uma magia, se houver as peças. Os 15 desenhos são os [projetos prontos](../prototipos/arsenal/PROPOSTA.md) do protótipo: 3 na cidade, 4 nos abrigos das estradas e 8 nos setores. As receitas são 12: 4 na cidade e 8 nos setores.
+
+**A conta fecha.** Com tudo isso dá para montar qualquer um dos 15 desenhos, e quaisquer dois ao mesmo tempo, sem comprar nada.
+
+**Sem loja e sem moeda. [decidido]** Hoje a vila antiga vende só melhorias de Vida, Dano, Mana e Carga, pagas com Fragmentos que os inimigos soltam. O prólogo não tem moeda nenhuma. As peças não se gastam, só ficam ocupadas, e por isso não há o que repor. No lugar da loja:
+
+- **Vida, Mana e Dano** continuam com três níveis cada. O primeiro vem das missões da Odete, da Íris e da Brasa.
+- **O quadro de desafios do pátio de treino [decidido]** tem as 17 Façanhas, e cada uma dá um prêmio. A divisão é **[sugestão]**:
+
+| Desafios | Prêmio |
+|---|---|
+| 8 | Uma arma repetida: 3 Punhos, 3 Serras, um Lança-chamas e uma Bobina |
+| 6 | Os outros níveis de Vida, Mana e Dano |
+| 3 | Mais Carga: 2 por carro e 4 no total |
+
+**De onde vem a Carga. [sugestão]** O prólogo tem limite de 16 por carro e 32 no total. Cada guardião solto soma 2 por carro e 4 no total, o que dá 24 e 48. Os três desafios completam **30 por carro e 60 no total**. Com os guardiões dá para montar 9 dos 15 desenhos. Os outros seis, mais pesados, pedem os desafios.
 
 - **Gatilho só depois do prólogo.** Com 7 casas toda forma encosta na Mine e sai no clique, então o gatilho não liga nada.
+- **Um projeto de carrinho por Fornalha. [decidido]** O prólogo dá uma. A segunda é a da Brasa, na cidade. A terceira e a quarta ficam escondidas em dois setores, para quem explora. **[decidido]** Seriam os abrigos do Fogo e da Terra. **[sugestão]**
 - **Inimigo vencido se espalha.** Fechou o setor do Fogo, o Pavio curto aparece nos outros. A dificuldade sobe sem fixar a ordem.
-- **Cada cristal de setor aumenta a Carga,** de 16 por projeto e 32 em campo até 30 e 60. O círculo de 37 casas vem no segundo.
+- **O círculo de 37 casas** vem com o segundo guardião.
 - **Hordas:** a arena do protótipo chama de 8 a 28 inimigos por onda, contra 1 a 6 nos setores de hoje. Com 4, uma máquina acaba a luta antes de ela começar. As salas precisam de cerca do dobro do chão, para um carro fazer curva.
 
-**Estoque e loja.** Tudo é contado, e a conta é uma só **[decidido]**. Não acabam a Fornalha, uma por máquina, e as formas da Mine. Vem mais de baús escondidos e da loja, e cada setor paga um punhado do próprio elemento. A loja vende quantidade (cristal, Bloco, Roda) e força (a última linha da tabela), e o preço sobe a cada compra da mesma peça.
+**Estoque.** Tudo é contado, e a conta é uma só **[decidido]**. Não acabam a Fornalha, uma por máquina, e as formas da Mine. Vem mais de missões, fases, baús escondidos, abrigos e desafios.
 
 ### Caminhos que pedem outro setor
 
@@ -247,13 +306,13 @@ Os dois do prólogo já estão no jogo, fechados. O resto é **[sugestão]**.
 |---|---|---|---|
 | Prólogo, canal | Porta de bobina | Bobina, ou raio | Água |
 | Prólogo, garagem | Baú do outro lado de um vão de 10 blocos | Carro com Rojão | Fogo |
-| Fogo | Sacada alta demais | Mola | Ar |
+| Fogo | Sacada alta demais | Mola | Água ou cidade |
 | Fogo | Parede de basalto inteiro | Punho ou Canhão | Terra |
 | Água | Comporta soldada, que pede fogo contínuo | Lança-chamas | Fogo |
 | Água | Moinho seco, que pede vento contínuo | Ventilador | Ar |
 | Terra | Cofre com porta de bobina | Bobina | Água |
 | Terra | Fenda de 8 passos | Carro com Rojão | Fogo |
-| Ar | Baú de ferro numa ilha solta | Ímã | Água |
+| Ar | Baú de ferro numa ilha solta | Ímã | Água ou cidade |
 | Ar | Balança que só desce com peso de rocha | Muro de Terra | Terra |
 
 ### A arma e as fases de cada setor
@@ -267,7 +326,9 @@ As ideias de fase são **[sugestão]**, ainda só em texto.
 | **Terra** | Desabamento. Rocha rachada abre com martelo, rojão, punho, serra, canhão, barril ou Explosão | Quase tudo quebra. A dupla abre o caminho dela, e o Golem abre o dele | Barulho derruba o teto: Canhão e Barril sim, Serra e Repetidora não. Lute quieto, ou use o barulho para esmagar o Golem | Uma bola de pedra gigante precisa chegar ao portão. Martelo, Punho, carro e vento a empurram, e ela passa por cima da horda |
 | **Ar** | A beirada. O vento empurra todo mundo, peso segura e escudo ancora | As pás de um moinho varrem o chão. Qualquer vento as acelera ou inverte | Pista de saltos: vãos de 3 e 4 passos no caminho, de 8 a 11 em segredo | Um anel em volta do abismo, com o vento girando. É sumô: quase ninguém morre de dano |
 
-**Reator [sugestão]:** uma plataforma desce e para em quatro andares, cada um misturando dois setores: lava com enchente, bola de pedra com vento, desabamento com rio, fogo com rajada. No último, duas máquinas inimigas ao mesmo tempo. Depois da chefe final, a última fuga de carro.
+**O lugar final é a Forja Velha**, pelo outro lado da montanha, e não mais o Reator. Abre com três Veios soltos: o quarto cofre a Aurélia leva, numa perseguição de carro com a câmera para a frente. **[decidido]** Veja a [história](HISTORIA.md#9-a-revelação-no-quarto-veio).
+
+**Só a luta final acontece ali. [decidido]** A plataforma que descia por quatro andares sai. A fuga de carro depois da chefe também: a perseguição já faz esse papel.
 
 ### Chefes
 
@@ -292,7 +353,7 @@ O jeito de cada um é **[sugestão]**:
 ### Vila
 
 - O pátio de treino vira a arena do protótipo: chamar inimigos e testar projetos.
-- As 17 Façanhas do [arsenal](../prototipos/arsenal/PROPOSTA.md) ficam num quadro, com o desenho do que fazer, e cada uma paga Fragmentos **[sugestão]**.
+- As 17 Façanhas do [arsenal](../prototipos/arsenal/PROPOSTA.md) ficam num quadro, com o desenho do que fazer, e cada uma paga um prêmio, como está em [O que se ganha](#o-que-se-ganha-e-quando) **[decidido]**.
 
 ### O que ainda precisa ser criado
 
@@ -305,7 +366,7 @@ O jeito de cada um é **[sugestão]**:
 | Pavio curto, Escudeiro, Golem e Vespa nas regras novas | Os quatro setores | Falta |
 | Golem que quebra parede | Terra | Falta |
 | Rajada que move máquina e derruba da beirada | Ar | Falta. A dos setores de hoje só empurra herói e inimigo |
-| Loja | Vila | Falta. O estoque contado já existe |
+| Quadro de desafios | Vila | Falta. Fica no lugar da loja **[decidido]** |
 
 Ficam para depois de tudo: jogo a dois pela internet e trilha orquestral.
 

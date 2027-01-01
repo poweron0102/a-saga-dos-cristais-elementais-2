@@ -155,8 +155,15 @@ struct Palm {
 }
 
 impl Palm {
-    /// O que os botões deste controle pedem agora.
-    fn read(&mut self, pad: &Gamepad, gear: Gear, tab: Tab, slot: usize, dt: f32) -> Vec<Do> {
+    /// O que os botões deste controle pedem agora. `slot` é a casa aberta e quantas há.
+    fn read(
+        &mut self,
+        pad: &Gamepad,
+        gear: Gear,
+        tab: Tab,
+        slot: (usize, usize),
+        dt: f32,
+    ) -> Vec<Do> {
         use GamepadButton as B;
         let tap = |b: B| pad.just_pressed(b);
         let mut acts = vec![];
@@ -179,8 +186,9 @@ impl Palm {
         }
         // ---------- botões ----------
         let next = i32::from(tap(B::RightTrigger)) - i32::from(tap(B::LeftTrigger));
-        if next != 0 {
-            acts.push(Do::Slot((slot as i32 + next).rem_euclid(4) as usize));
+        if next != 0 && slot.1 > 1 {
+            let to = (slot.0 as i32 + next).rem_euclid(slot.1 as i32);
+            acts.push(Do::Slot(to as usize));
         }
         for (b, act) in [
             (B::LeftTrigger2, Do::Undo),
@@ -524,10 +532,11 @@ pub fn listen(
     desk.feel(&touches, &mut acts);
     let dt = time.delta_secs();
     let slot = desk.slot(tab);
+    let slots = homes(&stage.game().kit, tab);
     desk.wipe = 0.;
     for (e, pad) in &pads {
         let palm = desk.palms.entry(e).or_default();
-        acts.append(&mut palm.read(pad, hands.brand(pad), tab, slot, dt));
+        acts.append(&mut palm.read(pad, hands.brand(pad), tab, (slot, slots), dt));
         // Um toque curto não chega a mexer no botão.
         let held = palm.wipe.map_or(0., |t| (t - TAP / 2.) / (WIPE - TAP / 2.));
         desk.wipe = desk.wipe.max(held);
@@ -544,6 +553,7 @@ pub fn listen(
     if let Some(i) = [Digit1, Digit2, Digit3, Digit4]
         .iter()
         .position(|k| keys.just_pressed(*k))
+        .filter(|i| *i < slots)
     {
         acts.push(Do::Slot(i));
     }
@@ -1153,6 +1163,14 @@ fn button(ui: &mut Ui, parent: Entity, node: Node, act: Do, on: Option<u32>) -> 
     e
 }
 
+/// Quantos projetos ou magias dá para abrir.
+fn homes(kit: &Kit, tab: Tab) -> usize {
+    match tab {
+        Tab::Shop => kit.bays(),
+        Tab::Book => kit.circles.len(),
+    }
+}
+
 /// As famílias de peças que se tem, para a estante desta aba.
 fn stock(kit: &Kit, tab: Tab) -> Vec<(&'static str, Vec<Good>)> {
     match tab {
@@ -1631,7 +1649,8 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
     } else {
         (426., (w - 440.) / 4.)
     };
-    if gear.pad() {
+    let many = homes(&g.kit, tab) > 1;
+    if gear.pad() && many {
         for (x, b) in [(426., Knob::Lb), (w - 55., Knob::Rb)] {
             caps(ui, frame, (x, 22.), &press(gear, "", b), 24.);
         }
@@ -1640,6 +1659,12 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
         let on = i == sign.slot;
         let tone = on.then_some(if shop { GOLD } else { PINK });
         let node = rect(left + i as f32 * step, 10., step - 10., 50.);
+        if i >= homes(&g.kit, tab) {
+            let e = ui.panel(frame, node, NAVY, 0.45);
+            let text = t!("oficina.falta_fornalha");
+            ui.label(e, 14., 16., text, tab_size(step - 34., 14.5), MUTED);
+            continue;
+        }
         let e = button(ui, frame, node, Do::Slot(i), tone);
         let name = if shop {
             shop::badge(ui, studio, e, i, 1.);
@@ -1677,7 +1702,7 @@ fn around_table(ui: &mut Ui, studio: &Studio, frame: Entity, g: &Game, sign: &Si
     }
     // ---------- rodapé ----------
     ui.panel(frame, rect(0., h - 96., w, 96.), 0x101a2b, 1.);
-    let verbs = legend(ui, frame, h - 79., gear, shop);
+    let verbs = legend(ui, frame, h - 79., gear, tab, many);
     // ---------- botões da direita ----------
     let line = row(ui, frame, 10.);
     ui.cmd.entity(line).insert(Node {
@@ -1770,15 +1795,16 @@ fn caps(ui: &mut Ui, parent: Entity, (x, y): (f32, f32), keys: &[Key], size: f32
 
 /// O rodapé: o que cada tecla faz, na ordem em que se precisa. No controle, devolve os
 /// textos de A e B, que mudam com a peça na mão.
-fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Entity> {
+fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, tab: Tab, many: bool) -> Vec<Entity> {
     use Key::{Cap, Left, Right};
+    let shop = tab == Tab::Shop;
     let pad = gear.pad();
     let on = |all: &[Knob]| {
         all.iter()
             .flat_map(|b| press(gear, "", *b))
             .collect::<Vec<_>>()
     };
-    let rows = match (pad, shop) {
+    let mut rows = match (pad, shop) {
         (true, true) => [
             vec![
                 (on(&[Knob::Cross]), "mesa.peca"),
@@ -1835,6 +1861,10 @@ fn legend(ui: &mut Ui, frame: Entity, y: f32, gear: Gear, shop: bool) -> Vec<Ent
             ],
         ],
     };
+    if !many {
+        rows.iter_mut()
+            .for_each(|r| r.retain(|(_, name)| *name != "mesa.projeto"));
+    }
     let mut verbs = vec![];
     for (k, list) in rows.into_iter().enumerate() {
         let line = row(ui, frame, 8.);
@@ -1895,7 +1925,7 @@ mod tests {
             Self { pad, palm, tab }
         }
         fn read(&mut self) -> Vec<Do> {
-            let acts = self.palm.read(&self.pad, Gear::Xbox, self.tab, 0, DT);
+            let acts = self.palm.read(&self.pad, Gear::Xbox, self.tab, (0, 4), DT);
             self.pad.digital_mut().clear();
             acts
         }
