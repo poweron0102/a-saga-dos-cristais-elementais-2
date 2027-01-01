@@ -3,11 +3,12 @@
 //!
 //! O mapa é pintado em pedaços de [`PLOT`] blocos, só onde a câmera está olhando. Por
 //! isso o tamanho dele não pesa na placa de vídeo nem na entrada da sala.
-use super::{portal, relics};
+use super::{portal, relics, town};
 use crate::game::{
     prologue::{
+        city,
         game::Game,
-        rooms::{self, Prop, Theme},
+        rooms::{Map, Prop, Theme},
         sculpt::{Ground, LAVA, MARGIN, POOL, Scape, VALLEY, drift},
     },
     rules::land::{CELL, Crossing, Land, Lean, SCALE, TALL, Tile},
@@ -36,14 +37,18 @@ pub const SUN: f32 = 1.65;
 /// trás: o sol gira junto, para cada degrau continuar com um lado claro.
 pub fn climate(g: &Game, z: f32, swing: f32) -> Mood {
     let turn = SUN + swing * (PI + 0.5);
-    if g.room == rooms::BENCH_ROOM {
-        return mood(Theme::Canal, turn);
-    }
-    let (from, to, k) = rooms::climate(z);
+    let map = Map::of(g.room);
+    let (from, to, k) = map.climate(z);
     let k = k * k * (3. - 2. * k);
+    let mut now = mood(from, turn).toward(mood(to, turn), k);
+    if from == Theme::Ash {
+        // O céu da cidade abre um pouco a cada Veio solto.
+        let freed = g.kit.freed.iter().filter(|f| **f).count();
+        now = now.toward(mood(Theme::Canal, turn), freed as f32 * 0.2);
+    }
     Mood {
-        level: rooms::mist(z),
-        ..mood(from, turn).toward(mood(to, turn), k)
+        level: map.mist(z),
+        ..now
     }
 }
 
@@ -55,10 +60,7 @@ pub fn haze(g: &Game, z: f32) -> Vec3 {
         Theme::Night => Vec3::new(0.94, 0.93, 0.86),
         _ => Vec3::splat(0.5),
     };
-    if g.room == rooms::BENCH_ROOM {
-        return of(Theme::Canal);
-    }
-    let (from, to, k) = rooms::climate(z);
+    let (from, to, k) = Map::of(g.room).climate(z);
     of(from).lerp(of(to), k)
 }
 
@@ -104,6 +106,27 @@ fn mood(theme: Theme, turn: f32) -> Mood {
             abyss: c(0xc8401c, 0.42, 0.05),
             level: 0.,
         },
+        Theme::Ash => Mood {
+            sky: c(0xa9b0bc, 0.62, 1.),
+            earth: c(0x5c5a66, 0.76, 0.9),
+            sun: c(0xe6dccb, 1.16, turn),
+            abyss: c(0x5d6270, 0.62, 0.09),
+            level: 0.,
+        },
+        Theme::Hearth => Mood {
+            sky: c(0xd8bca4, 0.52, 1.),
+            earth: c(0x6a4a42, 0.78, 0.7),
+            sun: c(0xffe0bc, 1.25, turn),
+            abyss: c(0x120b0a, 0.5, 0.3),
+            level: 0.,
+        },
+        Theme::Cellar => Mood {
+            sky: c(0x7c84a4, 0.44, 1.),
+            earth: c(0x35304a, 0.7, 0.7),
+            sun: c(0xa9b4d4, 0.7, turn),
+            abyss: c(0x0a0b12, 0.5, 0.3),
+            level: 0.,
+        },
         Theme::Night => Mood {
             sky: c(0x8c96d8, 0.52, 1.),
             earth: c(0x4c4a80, 0.6, 1.5),
@@ -142,6 +165,22 @@ fn faces(theme: Theme, kind: Ground) -> (u32, u32, f32) {
         (Canal, _) | (_, Plank | Pit | Slabs | Lava) => canal,
         // A mesma pedra clara do passo, que a noite azula.
         (Night, _) => faces(Gale, kind),
+        (Ash, Grass) => (0x8a9076 | GRASS, 0x746a64 | ROCK, 0.17),
+        (Ash, Dirt) => (0xa3927f | PLASTER, 0x746a64 | ROCK, 0.1),
+        (Ash, Cobble) => (0xb5aba0 | COBBLE, 0x7d746e | BRICK, 0.14),
+        (Ash, Stone) => (0xa49c98 | SLATE, 0x766e70 | BRICK, 0.14),
+        (Ash, Stair) => (0xc9c0b4 | SLATE, 0x938a84 | SLATE, 0.16),
+        (Ash, Mosaic) => (0x8fa6a2 | MOSAIC, 0x766e70 | BRICK, 0.),
+        (Ash, Brick) => (0x9a8f8a | SLATE, 0x857870 | BRICK, 0.16),
+        (Ash, Rock) => (0x8f8883 | ROCK, 0x777069 | ROCK, 0.),
+        (Ash, Iron) => (0x9a6b42 | PLATE, 0x6f5240 | PLATE, 0.1),
+        (Ash, Bed) => (0x5c6468 | ROCK, 0x6c6a66 | ROCK, 0.),
+        (Hearth, Stone) => (0xb59a80 | SLATE, 0x8a6a54 | BRICK, 0.14),
+        (Hearth, Brick) => (0xa98468 | SLATE, 0x94694e | BRICK, 0.16),
+        (Hearth, Mosaic) => (0xb08c6c | SLATE, 0x8a6a54 | BRICK, 0.),
+        (Hearth, _) => faces(Earth, kind),
+        (Cellar, Stone) => (0x857c86 | SLATE, 0x625a66 | BRICK, 0.14),
+        (Cellar, _) => faces(Cold, kind),
         (Cold, Grass) => (0x7ba583 | GRASS, 0x7d6f78 | ROCK, 0.17),
         (Cold, Dirt) => (0xaea6ae | PLASTER, 0x7d6f78 | ROCK, 0.1),
         (Cold, Cobble) => (0xc3cbe0 | COBBLE, 0x8088a6 | BRICK, 0.14),
@@ -203,12 +242,22 @@ fn play(x: f32, z: f32) -> Vec2 {
 }
 
 struct Relief {
+    map: Map,
+    /// Os Veios que já foram soltos.
+    freed: [bool; 4],
     w: i32,
     h: i32,
     scape: Vec<Scape>,
 }
 
 impl Relief {
+    /// Este ponto é da cidade, e o Veio do bairro dele já foi solto?
+    fn awake(&self, x: i32, z: i32) -> bool {
+        self.map == Map::City && {
+            let z = (z - MARGIN) as f32;
+            city::theme(z) == Theme::Ash && self.freed[city::quarter((x - MARGIN) as f32, z)]
+        }
+    }
     fn at(&self, i: i32, j: i32) -> Option<&Scape> {
         (i >= 0 && j >= 0 && i < self.w && j < self.h)
             .then(|| &self.scape[(j * self.w + i) as usize])
@@ -285,8 +334,11 @@ impl Terra {
     pub fn new(p: &mut Painter, root: Entity, g: &Game) -> Self {
         let land = &g.world.land;
         let scape = g.scape.clone();
-        let shade = shade(land.w, land.h, &scape, land);
+        let map = Map::of(g.room);
+        let shade = shade(map, land.w, land.h, &scape, land);
         let relief = Relief {
+            map,
+            freed: g.kit.freed,
             w: land.w,
             h: land.h,
             scape,
@@ -305,7 +357,7 @@ impl Terra {
             embers(p, root, &relief);
         });
         // O fundo do vale da Forja é lava, e ela vai além do terreno.
-        let far = if g.room == rooms::BENCH_ROOM { 0 } else { 6 };
+        let far = if map == Map::Prologue { 6 } else { 0 };
         let size = (Vec2::new(land.w as f32, land.h as f32) / PLOT)
             .ceil()
             .as_ivec2();
@@ -332,7 +384,7 @@ impl Terra {
 
     /// Quanto falta para o pedaço aparecer, em blocos. Zero ou menos é na tela.
     fn away(&self, view: &Frustum, plot: IVec2) -> f32 {
-        let deep = lava(plot).unwrap_or(0.);
+        let deep = lava(self.relief.map, plot).unwrap_or(0.);
         let (floor, roof) = self.heights.get(&plot).copied().unwrap_or((deep, deep));
         let half = Vec3::new(PLOT, roof - floor + 10., PLOT) / 2.;
         let middle = Vec3::new(
@@ -391,7 +443,8 @@ impl Terra {
         for z in low.y..high.y {
             for x in low.x..high.x {
                 let plot = IVec2::new(x, z);
-                let empty = !self.heights.contains_key(&plot) && lava(plot).is_none();
+                let lava = lava(self.relief.map, plot);
+                let empty = !self.heights.contains_key(&plot) && lava.is_none();
                 let below = tight && !waited(plot);
                 if empty || below || self.plots.contains_key(&plot) {
                     continue;
@@ -427,7 +480,8 @@ impl Terra {
             .id();
         // Os brilhos da pista olham para o lado de onde a fuga é vista.
         let eye = p.art.eye;
-        if rooms::on_track((plot.y as f32 + 0.5) * PLOT - MARGIN as f32) {
+        let z = (plot.y as f32 + 0.5) * PLOT - MARGIN as f32;
+        if self.relief.map.on_track(z) {
             p.art.eye = super::camera::turn(1.);
         }
         let at = p.plot(root, plot, Some(&self.shade));
@@ -490,7 +544,7 @@ impl Terra {
         for (k, prop) in self.props.get(&plot).into_iter().flatten() {
             furnish(p, root, relief, *prop, *k);
         }
-        if let Some(y) = lava(plot) {
+        if let Some(y) = lava(relief.map, plot) {
             // O fundo do vale é lava: é dela que vem a luz de baixo.
             let middle = (plot.as_vec2() + 0.5) * PLOT;
             p.piece(
@@ -505,13 +559,13 @@ impl Terra {
 }
 
 /// Altura da lava no fundo do pedaço, se ele é da Forja.
-fn lava(plot: IVec2) -> Option<f32> {
+fn lava(map: Map, plot: IVec2) -> Option<f32> {
     let z = (plot.y as f32 + 0.5) * PLOT - MARGIN as f32;
-    rooms::sea(plot).then(|| rooms::level(z) + LAVA)
+    map.sea(plot).then(|| map.level(z) + LAVA)
 }
 
 /// Luz assada: canto fica escuro, e o que é mais alto fica um pouco mais claro.
-fn shade(w: i32, h: i32, scape: &[Scape], land: &Land) -> Shade {
+fn shade(map: Map, w: i32, h: i32, scape: &[Scape], land: &Land) -> Shade {
     /// Oito pontos em volta, a um terço de bloco.
     const D: f32 = 0.34;
     const S: f32 = D * std::f32::consts::FRAC_1_SQRT_2;
@@ -540,7 +594,7 @@ fn shade(w: i32, h: i32, scape: &[Scape], land: &Land) -> Shade {
         }
     };
     Arc::new(move |q: Vec3, n: Vec3| {
-        let floor = rooms::level(q.z - MARGIN as f32);
+        let floor = map.level(q.z - MARGIN as f32);
         let level = (0.95 + (q.y - floor) * 0.014).clamp(0.72, 1.06);
         if n.y > 0.6 {
             let mut near = 0f32;
@@ -570,7 +624,7 @@ fn terrain(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
         }
         let theme = cell.theme;
         // A lateral do norte só aparece onde a câmera chega a olhar para trás.
-        let hidden = if rooms::seen_from_north((z - MARGIN) as f32) {
+        let hidden = if relief.map.seen_from_north((z - MARGIN) as f32) {
             9
         } else {
             0
@@ -586,7 +640,13 @@ fn terrain(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
             side += 1;
             d
         });
-        let (face, wall, lip) = faces(theme, cell.kind);
+        let (mut face, mut wall, lip) = faces(theme, cell.kind);
+        if relief.awake(x, z) {
+            // Com o Veio do bairro solto, a cor volta ao chão dele.
+            let fresh = faces(Theme::Canal, cell.kind);
+            face = town::mixed(face, fresh.0, 0.6);
+            wall = town::mixed(wall, fresh.1, 0.35);
+        }
         // Cada bloco tem um tom, e a grade aparece sem precisar de linha.
         let k = 0.93 + (noise(x * 7, z * 13) % 16) as f32 * 0.009;
         let (cx, cz) = (x as f32 + 0.5, z as f32 + 0.5);
@@ -627,6 +687,7 @@ fn litter(p: &mut Painter, root: At, theme: Theme, cell: &Scape, top: Vec3, seed
         (_, Dirt) => toned(faces(theme, Dirt).0 & 0xffffff, 0.86),
         (Theme::Canal, Stone | Cobble) if !cell.wild => 0x9fa85a,
         (Theme::Cold, Stone | Cobble) if !cell.wild => 0x8494b8,
+        (Theme::Ash, Stone | Cobble) if !cell.wild => 0x827a74,
         (Theme::Rust, Stone | Iron) if !cell.wild => 0x9a5a3c,
         (Theme::Ember, Grass | Rock) if seed.is_multiple_of(3) => 0xff6a2a | GLOW,
         (Theme::Ember, Stone | Iron) if !cell.wild => 0x54404a,
@@ -755,45 +816,30 @@ fn deck(p: &mut Painter, root: At, land: &Land, i: usize, y: f32) {
         v(at.x, y - 0.12, at.y),
         v(1.02, 0.24, 0.96),
     );
-    for s in [-1, 1] {
-        let open = land
-            .index(a + s, b)
-            .is_none_or(|n| land.cells[n].deck.is_none());
-        let ground = land
-            .index(a + s, b)
-            .map_or(0., |n| land.cells[n].top * SCALE);
+    for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+        let side = land.index(a + dx, b + dz);
+        let open = side.is_none_or(|n| land.cells[n].deck.is_none());
+        let ground = side.map_or(0., |n| land.cells[n].top * SCALE);
         if !open || ground > y - 0.6 {
             continue;
         }
-        let x = at.x + s as f32 * 0.5;
-        p.piece(
-            root,
-            Box,
-            TIMBER | PLANK,
-            v(x, y - 0.36, at.y),
-            v(0.24, 0.3, 1.),
-        );
+        // A beirada corre de norte a sul, ou de leste a oeste.
+        let edge = v(dx as f32, 0., dz as f32) * 0.5 + v(at.x, 0., at.y);
+        let along = if dx == 0 { a } else { b };
+        let long = |t: f32, h: f32| if dx == 0 { v(1., h, t) } else { v(t, h, 1.) };
+        let beam = edge + Vec3::Y * (y - 0.36);
+        p.piece(root, Box, TIMBER | PLANK, beam, long(0.24, 0.3));
         for h in [0.45, 0.85] {
-            p.piece(root, Box, TIMBER, v(x, y + h, at.y), v(0.1, 0.12, 1.));
+            p.piece(root, Box, TIMBER, edge + Vec3::Y * (y + h), long(0.1, 0.12));
         }
-        if b % 2 == 0 {
-            p.piece(
-                root,
-                Box,
-                0x734535,
-                v(x, y + 0.45, at.y),
-                v(0.22, 1.2, 0.22),
-            );
+        if along % 2 == 0 {
+            let post = edge + Vec3::Y * (y + 0.45);
+            p.piece(root, Box, 0x734535, post, v(0.22, 1.2, 0.22));
         }
-        if b % 4 == 1 {
+        if along % 4 == 1 {
             let foot = land.cells[i].top * SCALE - 1.;
-            p.piece(
-                root,
-                Box,
-                TIMBER | PLANK,
-                v(x, (y + foot) * 0.5 - 0.3, at.y),
-                v(0.42, y - foot, 0.42),
-            );
+            let leg = edge + Vec3::Y * ((y + foot) * 0.5 - 0.3);
+            p.piece(root, Box, TIMBER | PLANK, leg, v(0.42, y - foot, 0.42));
         }
     }
 }
@@ -809,9 +855,11 @@ fn growth(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
             Theme::Cold => [0x4f8a6a, 0x5c9a78, 0x47806e, 0x74a884],
             Theme::Rust => [0xb8763a, 0xc98f42, 0xa65c36, 0xd2a452],
             Theme::Earth => [0x9a9a48, 0xb0a04c, 0x86904a, 0xc4a850],
+            Theme::Ash if relief.awake(x, z) => LEAVES,
+            Theme::Ash => [0x7d8068, 0x8a8570, 0x6f7564, 0x989078],
             _ => LEAVES,
         };
-        let floor = rooms::level((z - MARGIN) as f32);
+        let floor = relief.map.level((z - MARGIN) as f32);
         let at = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
         let top = v(at.x, cell.top, at.y);
         let seed = noise(x + 311, z + 97);
@@ -977,7 +1025,7 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
     let theme = relief
         .at(here.x.floor() as i32, here.y.floor() as i32)
         .map_or(Theme::Canal, |c| c.theme);
-    let level = rooms::level(z);
+    let level = relief.map.level(z);
     let put = |x: f32, z: f32| {
         let q = play(x, z);
         v(q.x, relief.top(q), q.y)
@@ -997,7 +1045,7 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
         Prop::Gear(x, z, d, pace) => {
             // Encostada na parede do norte, metade enterrada. Na fuga, de lado.
             let q = play(x, z);
-            let face = if rooms::on_track(z) {
+            let face = if relief.map.on_track(z) {
                 yaw(FRAC_PI_2)
             } else {
                 Quat::IDENTITY
@@ -1057,6 +1105,20 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
         }
         Prop::Emblem(x, z, r, wear) => {
             relics::emblem(p, root, put(x, z), r, wear, theme == Theme::Ember);
+        }
+        Prop::Town(x, z, build) => {
+            let (q, door) = (play(x, z), play(x, z + build.front()));
+            let vein = city::quarter(x, z);
+            let inside = build.corner() != Vec2::ZERO;
+            let y = if inside { level } else { relief.top(door) };
+            let q = q + build.corner();
+            let place = town::Place {
+                at: v(q.x, y, q.y),
+                vein,
+                lit: relief.freed[vein],
+                seed: noise(x as i32, z as i32) % 4096,
+            };
+            town::raise(p, root, place, build);
         }
         Prop::Milestone(x, z) => relics::milestone(p, root, put(x, z), seed),
         Prop::Blocks(x, z, n) => relics::blocks(p, root, put(x, z), n, seed),
@@ -1451,6 +1513,17 @@ impl Terra {
                         land.index(x, z)
                             .is_some_and(|k| land.cells[k].tile == c.tile)
                     };
+                    // O que fecha uma rua de leste a oeste é uma fila só, de norte a sul.
+                    let alone = !same(a - 1, b) && !same(a + 1, b);
+                    if alone && (same(a, b - 1) || same(a, b + 1)) {
+                        if !same(a, b - 1) {
+                            let deep = (1..).find(|k| !same(a, b + k)).unwrap() as f32;
+                            let middle = v(q.x, at.y, b as f32 + deep / 2.);
+                            let side = p.group(root, middle, yaw(FRAC_PI_2));
+                            gate(p, side, Vec3::ZERO, deep);
+                        }
+                        continue;
+                    }
                     if same(a, b + 1) || same(a - 1, b) {
                         continue;
                     }

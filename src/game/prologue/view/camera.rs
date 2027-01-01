@@ -4,6 +4,7 @@ use super::{Body, Pose, Stage, canvas::Canvas};
 use crate::game::{
     camera::{ANGLE, MainCamera, TILT},
     prologue::{
+        city,
         cutscene::{Anchor, Lens},
         game::{Game, Vista},
         rooms,
@@ -20,6 +21,12 @@ pub const FOV: f32 = 0.48;
 const CHASE_TILT: f32 = 0.6;
 /// No mirante o olhar sobe até o horizonte entrar no quadro.
 const VISTA_TILT: f32 = 0.14;
+/// Na praça do relógio a câmera vira quase para o norte, o olhar sobe, o quadro abre e o
+/// meio dele se ergue, em blocos. A torre cabe inteira, entre as duas guildas.
+const TOWER_TURN: f32 = -0.05;
+const TOWER_TILT: f32 = 0.06;
+const TOWER_OPEN: f32 = 31.;
+const TOWER_RISE: f32 = 19.5;
 /// Quantos blocos à frente do carro fica o meio do quadro. O caminho é o que importa.
 const CHASE_AHEAD: f32 = 3.;
 
@@ -30,9 +37,10 @@ const SWING: f32 = 1.35;
 pub fn turn(swing: f32) -> f32 {
     ANGLE + (PI - 0.12 - ANGLE) * swing
 }
-/// Até onde vai a sombra do sol.
-pub fn shadows(swing: f32) -> f32 {
-    62. + 12. * swing
+/// Até onde vai a sombra do sol, com `gaze` de 0 a 1 para a torre do relógio.
+pub fn shadows(swing: f32, gaze: f32) -> f32 {
+    // Em degraus: cada mudança refaz a luz inteira.
+    62. + 12. * swing + 72. * (gaze * 6.).ceil() / 6.
 }
 
 /// Onde a câmera está agora, antes do tremor.
@@ -43,6 +51,8 @@ pub struct Rig {
     room: u32,
     /// Quanto da volta já deu, em tempo.
     swing: f32,
+    /// Quanto o olhar já subiu para a torre do relógio, de 0 a 1.
+    gaze: f32,
     film: Film,
 }
 
@@ -131,6 +141,20 @@ fn seat(stage: &Stage, g: &Game, i: usize) -> Vec3 {
     stage.seen(who, Pose { at, angle: 0. }).0
 }
 
+/// Quanto a câmera quer erguer o olhar, de onde está quem o jogador controla. A dois, só
+/// quando os dois chegam: com o olhar erguido, quem ficou na rua sairia do quadro.
+fn gaze(stage: &Stage, g: &Game) -> f32 {
+    if g.room != city::TOWN {
+        return 0.;
+    }
+    let of = |i: usize| city::gaze(seat(stage, g, i).xz());
+    if g.coop {
+        of(RUDEUS).min(of(MINE))
+    } else {
+        of(g.who)
+    }
+}
+
 /// O quadro do mirante: a dupla de um lado, de costas, e o vale do outro.
 fn overlook(g: &Game, v: &Vista) -> (Vec3, f32) {
     let middle = (v.posts[0] + v.posts[1]) / 2.;
@@ -144,6 +168,13 @@ fn overlook(g: &Game, v: &Vista) -> (Vec3, f32) {
 fn stand(at: Vec3, height: f32, look: Quat) -> Vec3 {
     let distance = height * 0.5 / (FOV * 0.5).tan();
     at + Vec3::Y * 0.6 + look * Vec3::Z * distance
+}
+
+/// Onde a câmera fica com o olhar erguido para a torre do relógio, com a dupla em `at`.
+pub fn belvedere(at: Vec3) -> Vec3 {
+    let look = yaw(TOWER_TURN) * pitch(-TOWER_TILT);
+    let zoom = city::AREAS[0].zoom;
+    stand(at + Vec3::Y * TOWER_RISE, zoom + TOWER_OPEN, look)
 }
 
 /// Onde a câmera vai parar no mirante, para a tela adiantar o cenário e pôr o vale.
@@ -228,8 +259,9 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
     }
     let size = hi - lo + pad;
     let mut middle = Vec2::from_angle(-ANGLE).rotate((lo + hi) / 2.);
-    if points.len() < 3 {
-        // Sem chefe, quem o jogador controla puxa o quadro.
+    if points.len() < 3 && !g.coop {
+        // Sem chefe, quem o jogador controla puxa o quadro. A dois, ninguém puxa: a altura
+        // do quadro é a conta certa para os dois, com o meio entre eles.
         middle = middle.lerp(me.xz(), 0.55);
         y = me.y;
     }
@@ -277,6 +309,7 @@ pub fn follow(
             height,
             room: g.serial,
             swing: back,
+            gaze: gaze(&stage, &g),
             film: std::mem::take(&mut rig.film),
         };
     }
@@ -294,12 +327,20 @@ pub fn follow(
     };
     rig.at = rig.at.lerp(goal, ease(rate));
     rig.height += (height - rig.height) * ease(2.4);
+    let up = gaze(&stage, &g);
+    rig.gaze += (up - rig.gaze) * ease(2.4);
+    if up == 0. && rig.gaze < 0.0005 {
+        // Só por aproximação nunca chegaria a zero, e a sombra ficaria esticada.
+        rig.gaze = 0.;
+    }
+    let level = TILT + (TOWER_TILT - TILT) * rig.gaze;
     let tilt = if vista.is_some() {
         VISTA_TILT
     } else {
         CHASE_TILT
     };
-    let look = yaw(turn(swing)) * pitch(-(TILT + (tilt - TILT) * swing));
+    let round = turn(swing) + (TOWER_TURN - ANGLE) * rig.gaze * (1. - swing);
+    let look = yaw(round) * pitch(-(level + (tilt - level) * swing));
     let back = look * Vec3::Z;
     let t = time.elapsed_secs();
     let force = if settings.shake {
@@ -308,9 +349,11 @@ pub fn follow(
         0.
     };
     let jitter = Vec3::new((t * 61.).sin(), (t * 47.).cos(), (t * 53.).sin()) * force;
+    let middle = rig.at + Vec3::Y * TOWER_RISE * rig.gaze;
+    let wide = rig.height + TOWER_OPEN * rig.gaze;
     let game = View {
-        eye: stand(rig.at, rig.height, look),
-        at: rig.at + Vec3::Y * 0.6,
+        eye: stand(middle, wide, look),
+        at: middle + Vec3::Y * 0.6,
         fov: FOV,
     };
     let film = rig.film.view(&stage, &g, game, dt);
@@ -334,8 +377,9 @@ pub fn follow(
     canvas.up = look * Vec3::Y;
     canvas.toward = back;
     let here = film.map_or(rig.at, |v| v.at);
-    let round = film.map_or(turn(swing), |_| back.x.atan2(back.z));
+    let round = film.map_or(round, |_| back.x.atan2(back.z));
     drop(g);
     stage.close = film.is_some();
     (stage.turn, stage.swing, stage.eye) = (round, swing, here);
+    stage.gaze = rig.gaze;
 }

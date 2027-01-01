@@ -116,10 +116,6 @@ impl Hands {
         let own = own.into_iter().filter(|g| g.0).map(|g| g.1);
         own.chain(pads.map(Grip::Pad)).collect()
     }
-    /// Só há o dedo para jogar? A vila e os setores, ainda antigos, não o aceitam.
-    pub fn bare(&self, pads: impl Iterator<Item = Entity>) -> bool {
-        self.devices(pads) == [Grip::Touch]
-    }
     /// O aparelho que não é controle, para quem vai jogar com o Rudeus.
     fn home(&self) -> Grip {
         let shared = self.pair.is_some_and(|p| p.contains(&Grip::Touch));
@@ -399,14 +395,6 @@ mod tests {
         w.run_system_once(track).unwrap();
         assert_eq!(w.resource::<Hands>().grip(MINE), Grip::Pad(b));
         assert_eq!(w.resource::<Hands>().lost, None);
-    }
-
-    #[test]
-    fn only_a_finger_does_not_reach_the_village() {
-        let pad = [Entity::PLACEHOLDER];
-        assert!(Hands::new(true).bare([].into_iter()));
-        assert!(!Hands::new(true).bare(pad.into_iter()));
-        assert!(!Hands::new(false).bare([].into_iter()));
     }
 
     #[test]

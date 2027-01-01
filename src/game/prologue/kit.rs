@@ -1,5 +1,6 @@
 //! O que a dupla tem: peças e cristais contados, os quatro projetos, as quatro
 //! magias e o que já foi visto. É também o que fica salvo.
+use super::rooms::Map;
 use crate::game::{
     lang::t,
     rules::{
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 const SAVE: &str = "save/prologo.ron";
+const OLD: &str = "save/prologo.antigo.ron";
 /// Número do mapa de hoje, que fica no save.
 const MAP: u32 = 1;
 /// O livro do prólogo tem um anel só: sete casas com a Mine no meio.
@@ -104,10 +106,15 @@ pub struct Kit {
     /// Lugares vistos que ficam para outro dia.
     pub seen: BTreeSet<String>,
     pub said: BTreeSet<String>,
+    /// Os Veios que a dupla já soltou: Fogo, Água, Terra e Ar.
+    pub freed: [bool; 4],
     pub seconds: f32,
     pub falls: u32,
     /// Quanto da placa da Caldeira se foi na fuga, de 0 a 1.
     pub dents: f32,
+    /// Partida de teste, que não grava por cima da de quem joga.
+    #[serde(skip)]
+    pub trial: bool,
 }
 
 impl Kit {
@@ -153,11 +160,16 @@ impl Kit {
         }
     }
     pub fn save(&self) {
-        // O robô de teste não mexe no save de quem joga.
-        if cfg!(test) {
+        if self.trial {
             return;
         }
         write(SAVE, self);
+    }
+    /// Guarda à parte a partida que já chegou à cidade, antes de começar outra.
+    pub fn shelve() {
+        if let Some(kit) = Self::load().filter(|k| Map::of(k.room) == Map::City) {
+            write(OLD, &kit);
+        }
     }
     pub fn erase() {
         write(SAVE, &Option::<Kit>::None);

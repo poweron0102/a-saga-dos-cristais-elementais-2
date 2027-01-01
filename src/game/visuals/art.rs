@@ -794,6 +794,122 @@ impl Painter<'_, '_> {
         self.part(parent, shape, c, p, s, Quat::IDENTITY);
     }
 
+    /// Peça de torno: o perfil é raio e altura, de baixo para cima. Com poucos lados ela tem
+    /// quina. O primeiro lado olha para `+z`.
+    pub fn lathe(
+        &mut self,
+        parent: impl Into<At>,
+        c: u32,
+        p: Vec3,
+        rot: Quat,
+        sides: usize,
+        profile: &[(f32, f32)],
+    ) {
+        if *self.scouting {
+            return;
+        }
+        let at: At = parent.into();
+        let step = Affine3A::from_rotation_translation(rot, p);
+        let world = at.world * step;
+        let mut g = Geometry::default();
+        for part in profile.windows(2) {
+            let ((r0, y0), (r1, y1)) = (part[0], part[1]);
+            let slope = Vec2::new(y1 - y0, r0 - r1).normalize_or(Vec2::X);
+            // Pedaço alto se divide, para a luz assada variar de baixo para cima.
+            let cuts = ((y1 - y0).abs() / 2.4).ceil().clamp(1., 6.) as i32;
+            for k in 0..sides {
+                let turn = |k: f32| k / sides as f32 * TAU;
+                let (a, b) = (turn(k as f32 - 0.5), turn(k as f32 + 0.5));
+                let middle = turn(k as f32);
+                let n = v(middle.sin() * slope.x, slope.y, middle.cos() * slope.x);
+                let point = |r: f32, y: f32, a: f32| v(a.sin() * r, y, a.cos() * r);
+                for cut in 0..cuts {
+                    let at = |cut: i32| {
+                        let k = cut as f32 / cuts as f32;
+                        (r0 + (r1 - r0) * k, y0 + (y1 - y0) * k)
+                    };
+                    let ((ra, ya), (rb, yb)) = (at(cut), at(cut + 1));
+                    g.quad(
+                        [
+                            point(ra, ya, a),
+                            point(ra, ya, b),
+                            point(rb, yb, b),
+                            point(rb, yb, a),
+                        ],
+                        n,
+                    );
+                }
+            }
+        }
+        let cell = at.cell(world.translation.into());
+        let builder = self
+            .batch
+            .parts
+            .entry((at.entity, Coat::Solid, cell))
+            .or_default();
+        builder.rig = Some(at.rig);
+        builder.fixed = at.fixed;
+        builder.preview = *self.preview;
+        builder.append(&g, at.local * step, world, c, at.fixed, self.art.pixel);
+    }
+
+    /// Estandarte de número `art`, pendurado pelo meio do alto e virado para `+z`. É um pano
+    /// só, com o brasão pintado nele: peça por cima de peça pisca quando o vento bate.
+    pub fn cloth(&mut self, parent: impl Into<At>, art: u32, p: Vec3, size: Vec2) {
+        const ACROSS: u32 = 4;
+        const DOWN: u32 = 8;
+        /// Quanto a ponta do meio desce além das beiradas: a mesma de `estandartes.py`.
+        const TIP: f32 = 0.14;
+        /// O vizinho de camada não pode vazar pela beirada.
+        const INSET: f32 = 0.006;
+        if *self.scouting {
+            return;
+        }
+        let at: At = parent.into();
+        let middle = at.world.transform_point3(p - Vec3::Y * size.y / 2.);
+        let cell = at.cell(middle);
+        let builder = self
+            .batch
+            .parts
+            .entry((at.entity, Coat::Solid, cell))
+            .or_default();
+        builder.rig = Some(at.rig);
+        builder.fixed = at.fixed;
+        builder.preview = *self.preview;
+        let first = builder.pos.len();
+        let mut g = Geometry::default();
+        let mut uv = vec![];
+        for j in 0..=DOWN {
+            for i in 0..=ACROSS {
+                let x = i as f32 / ACROSS as f32;
+                let y = j as f32 / DOWN as f32 * (1. - TIP * (2. * x - 1.).abs());
+                g.pos.push(p + v((x - 0.5) * size.x, -y * size.y, 0.));
+                let side = (x * (1. - 4. * INSET) + 2. * INSET + (art % 2) as f32) / 2.;
+                uv.push([side, y.clamp(INSET, 1. - INSET)]);
+            }
+        }
+        g.nor = vec![Vec3::Z; g.pos.len()];
+        g.fade = vec![1.; g.pos.len()];
+        for j in 0..DOWN {
+            for i in 0..ACROSS {
+                let a = i + j * (ACROSS + 1);
+                let b = a + ACROSS + 1;
+                g.idx.extend([b, b + 1, a + 1, b, a + 1, a]);
+            }
+        }
+        let c = 0xffffff | (surfaces::CLOTH + ((art / 2) << surfaces::LAYER_SHIFT));
+        builder.append(&g, at.local, at.world, c, at.fixed, self.art.pixel);
+        builder.uv.truncate(first);
+        builder.uv.extend(uv);
+        let (slope, cloth) = *self.breeze;
+        if slope != Vec4::ZERO {
+            for i in first..builder.pos.len() {
+                let give = slope.dot(Vec3::from(builder.pos[i]).extend(1.));
+                builder.kind[i][1] = -give.clamp(0., 1.5) - cloth;
+            }
+        }
+    }
+
     /// Coluna de terreno de 2 × 2 com topo em `top`. Só desenha as laterais
     /// abertas (norte, leste, sul, oeste), porque as outras nunca aparecem.
     pub fn column(

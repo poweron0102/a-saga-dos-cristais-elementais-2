@@ -58,11 +58,9 @@
         "menu.controles": "Controles",
         "menu.opcoes": "Opções",
         "menu.sair": "Sair",
-        "menu.cristais": "{n} / 4 Veios",
         "menu.solo": "Solo com parceiro da IA",
         "menu.dupla": "Dupla no mesmo sofá",
         "menu.ajuda.sem_par": "Conecte um controle para jogar em dupla.",
-        "menu.ajuda.vila_sem_controle": "A cidade ainda precisa de um controle ligado. O prólogo se joga no toque.",
         "menu.ajuda.vila": "Volta para a cidade com tudo que vocês já conquistaram.",
         "menu.ajuda.continuar": "Volta para o começo da área em que vocês pararam.",
         "menu.ajuda.novo": "O prólogo, depois a cidade e os quatro setores.",
@@ -214,7 +212,6 @@
         "fim.nada_visto": "Há dois lugares que vocês não viram",
         "fim.bau": "Baú do outro lado",
         "fim.bobina": "Porta de bobina",
-        "fim.sem_controle": "A cidade ainda precisa de um controle. O progresso está guardado.",
         "fim.vila": "Descer para a cidade",
 
         // ---------- títulos na tela ----------
@@ -226,6 +223,10 @@
         "area.garagem": "A garagem",
         "area.fuga": "Corre",
         "area.coracao": "Coração da Forja",
+        "area.cidade": "A cidade",
+        "area.taverna": "Taverna da Odete",
+        "area.oficina": "A oficina fechada",
+        "area.porao": "O porão da oficina",
         "titulo.guardiao": "Guardiã da Forja Velha",
         "titulo.caldeira": "A Caldeira",
         "titulo.queda": "A dupla caiu",
@@ -294,6 +295,7 @@
         "aviso.sem_maquina": "Nenhuma máquina em campo",
         "aviso.vazio": "Projeto vazio",
         "aviso.sem_espaco": "Sem espaço aqui",
+        "aviso.trancada": "Trancada",
 
         // ---------- Oficina e Grimório: o que é dos dois ----------
         "mesa.oficina": "Oficina",

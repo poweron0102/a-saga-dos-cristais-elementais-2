@@ -4,7 +4,7 @@ Jogo de ação e construção para uma ou duas pessoas. Rudeus, o artífice loir
 
 A campanha vai do prólogo ao epílogo: um mapa contínuo de oito áreas com fuga e chefe, uma vila com oito moradores, quatro setores elementais com três fases e um chefe cada, e o Reator com a chefe final.
 
-**O jogo está no meio de um redesenho.** O prólogo já usa as regras novas: mapa com altura, máquinas montadas peça a peça, magias em círculo e a HUD que some sozinha. A [história](docs/HISTORIA.md) também foi refeita, até o fim do prólogo. A vila, que os menus já chamam de cidade, e os setores ainda são os antigos, com as regras, as cenas e as falas de antes. O que falta está no [plano](docs/PLANO_REDESENHO.md).
+**O jogo está no meio de um redesenho.** O prólogo já usa as regras novas: mapa com altura, máquinas montadas peça a peça, magias em círculo e a HUD que some sozinha. A [história](docs/HISTORIA.md) também foi refeita, até o fim do prólogo. Depois dele vem a cidade nova, ainda sem moradores nem missões: dá para andar por ela toda e entrar na taverna e na oficina, que tem um porão. A vila e os quatro setores antigos, com as regras e as falas de antes, continuam no código, mas saíram do caminho de quem joga. O que falta está no [plano](docs/PLANO_REDESENHO.md).
 
 ## Rodar
 
@@ -73,9 +73,11 @@ O prólogo se joga com os dedos, na versão web aberta no celular. Os botões ap
 - **Oficina e Grimório no controle.** Os botões são os mesmos nos dois. A alavanca esquerda leva o cursor para o lado que se aponta, e o direcional anda pelas peças. A encaixa, X tira (segurar limpa tudo), B larga a peça ou sai, Y vira, RT liga o espelho e LT desfaz. LB e RB trocam de projeto ou magia, a alavanca direita gira a vista, Select troca de aba e Start conclui. A dois, o menu é um só e os dois podem mexer.
 - **Grimório.** A Mine fica no meio. A forma encosta nela, e os cristais encostam na forma. Dois cristais diferentes viram um terceiro elemento.
 - **Mapa.** O prólogo é um mapa só, sem carregar nada entre as áreas: dá para voltar a pé e buscar o que ficou para trás, até a fuga.
-- **Save.** Fica em `save/prologo.ron` e volta para o começo da área. Começar um jogo novo guarda o anterior em `save/progresso.antigo.ron`, se ele já tinha chegado à vila.
+- **Save.** Fica em `save/prologo.ron` e volta para o começo da área. Na cidade nada recomeça: fica tudo o que se ganhou, e a partida volta para a rua ou a sala em que parou. Começar um jogo novo guarda o anterior em `save/prologo.antigo.ron`, se ele já tinha chegado à cidade.
 
-## Jogar da vila em diante
+## Jogar da vila antiga em diante
+
+Estas partes só abrem pelo laboratório, com `play 10`, até a cidade nova e os setores novos as substituírem.
 
 - **Solo.** Alterne entre os heróis com F ou L3. A IA assume o parceiro: ela desvia, responde aos chefes, segura placas e se levanta sozinha depois de 12 s.
 - **Cooperação local.** Com um controle conectado, Rudeus usa teclado e mouse e Mine usa o controle. Com dois controles, cada pessoa usa um.
@@ -165,10 +167,13 @@ cargo build --release
 - **Laboratório.** `CRISTAIS_LAB="play 10; wait 60; shot /tmp/a.png; bench 240" cargo run --features dev,lab` joga um roteiro sem janela, salva capturas e mede cada passe da GPU. Os comandos estão em [src/game/lab.rs](src/game/lab.rs). Com `CRISTAIS_LAB_LIVRE=1`, os quadros não esperam a placa de vídeo, e o `bench` mede como no jogo aberto. Ele nunca lê nem grava `save/`.
 - **Outras telas no laboratório.** `CRISTAIS_LAB_SIZE=1800x810@2` desenha um celular de 900×405 com a tela duas vezes mais densa. `dedo 1 1482 590` encosta um dedo ali, em unidades da interface, repetir com outro lugar o arrasta, e `dedo 1 solta` o tira. `quem toque 0` joga a dois com o toque e o primeiro controle.
 - **Prólogo no laboratório.** `prologo <área 1 a 8> [leve|normal|dificil] [robo] [dupla]` abre direto numa área, com o robô jogando se quiser. `filma ir <área> <x> <z>` leva a dupla a qualquer ponto do mapa, para ver uma emenda de perto. `filma ergue <área> <x> <z>` ergue a terra fofa dali, ou derruba a pedra em pé. `filma fala <nome>` toca uma conversa da tabela na hora, e `filma mirante <1 ou 2>` leva a dupla ao mirante do passo ou ao do fim, com a câmera já virando para o vale. `filma perto caldeira 11` e `filma fogo|beber|vapor|soco|investida|pulo|giro|mao` servem para filmar a Caldeira de perto.
+- **Direto na cidade.** `CRISTAIS_CIDADE=1 cargo run --features dev,lab` abre o jogo no portão da cidade, sem mexer no save.
+- **Cidade no laboratório.** `prologo cidade`, `prologo taverna`, `prologo oficina` ou `prologo porao` abre ali, com o que a dupla tem no fim do prólogo. `filma ir 21 <x> <z>` leva a dupla a qualquer ponto da cidade, e `filma perto dupla 92` a mostra inteira. `filma veios 1 2` solta o Veio do Fogo e o da Água (3 é Terra e 4 é Ar), e os bairros deles acendem. As plantas estão em [src/game/prologue/city/plans.rs](src/game/prologue/city/plans.rs), as construções em [src/game/prologue/view/town.rs](src/game/prologue/view/town.rs) e os interiores em [src/game/prologue/view/indoors.rs](src/game/prologue/view/indoors.rs).
 - **Robô do prólogo.** `cargo test --features dev bot::tests` joga o mapa inteiro do começo ao fim nas três dificuldades. Com `-- --ignored outras_sortes`, joga mais 80 partidas com sortes diferentes, para achar quem trava no caminho.
 - **Mapa gigante.** `CRISTAIS_BENCH=5 cargo run --release` abre o jogo num campo aberto com o prólogo inteiro repetido cinco vezes, sem mexer no save. No laboratório, `prologo bench 5` abre o mesmo mapa e `filma passeio 20` leva a dupla por ele a 20 blocos por segundo, para o `bench` medir o cenário entrando e saindo da memória. O mapa está em [src/game/prologue/bench.rs](src/game/prologue/bench.rs).
 - **Protótipo de relevo.** `CRISTAIS_MAPA=1 cargo run --features lab` abre um mapa com altura para andar. Veja a [proposta](prototipos/relevo/PROPOSTA.md).
 - **Menus e botões.** `python3 tools/menus.py` refaz as peças dos menus em `assets/ui/menu`, e `python3 tools/controles.py`, os controles e a folha de botões em `assets/ui/controles` (precisam de Pillow e do Rsvg, que o Ubuntu já traz). Um texto do jogo cita um botão com `{E|RB}`: antes da barra o do teclado, depois o do controle, que sai com o desenho da marca certa.
+- **Estandartes.** `python3 tools/estandartes.py` costura os brasões de `prototipos/estandartes/` (feitos no Nano Banana Pro) e os põe no fim da tira `assets/textures/superficies.png`, dois por camada.
 - **Sons.** `python3 tools/sons.py` sintetiza de novo a trilha e os efeitos (precisa de numpy e ffmpeg).
 
 ### Textos e idiomas

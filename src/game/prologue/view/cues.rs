@@ -11,7 +11,7 @@ use super::{
 use crate::game::{
     prologue::{
         game::Game,
-        rooms::{self, Prop, Theme},
+        rooms::{self, Build, Prop, Theme},
         sculpt::MARGIN,
     },
     rules::{
@@ -656,10 +656,7 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
 
 /// O ar de cada lugar: riscos de vento no alto da montanha, poeira na pedreira.
 fn breeze(s: &mut Swarm, g: &Game, eye: Vec3, dt: f32) {
-    if g.room == rooms::BENCH_ROOM {
-        return;
-    }
-    let (from, to, k) = rooms::climate(eye.z - MARGIN as f32);
+    let (from, to, k) = rooms::Map::of(g.room).climate(eye.z - MARGIN as f32);
     let share = |t: Theme| {
         let mut much = 0.;
         if from == t {
@@ -715,6 +712,22 @@ pub fn linger(
         let (at, way) = relics::spout(v(q.x, g.scape[i].top, q.y), h);
         let puff = 0.6 + 0.4 * (time.elapsed_secs() * 1.7 + x).sin();
         jet(s, at, way, 16. * puff * dt);
+    }
+    for prop in &g.props {
+        // Na cidade só sai fumaça da chaminé da taverna.
+        if let Prop::Town(x, z, Build::Tavern) = *prop {
+            let at = v(x + 4.6, 11.6, z - 1.4) + v(MARGIN as f32, 0., MARGIN as f32);
+            if s.count(dt * 3.) > 0 && at.xz().distance_squared(stage.eye.xz()) < 1600. {
+                let way = v(0.5 + s.rng.swing() * 0.3, 1.5, -0.2);
+                s.add(
+                    Bit::new(Look::Puff, at, way, 0.7, 3.4, Ink::flat(0x8f8a8c))
+                        .slows(0.25)
+                        .fades(Ink::flat(0x6a6a74))
+                        .grows(3.)
+                        .clear(0.34),
+                );
+            }
+        }
     }
     for &i in w.land.live() {
         let c = &w.land.cells[i];

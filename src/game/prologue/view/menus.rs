@@ -14,6 +14,7 @@ use crate::game::{
     campaign::Progress,
     lang::{Spoken, t},
     prologue::{
+        city,
         game::{Game, Turn},
         kit::{Kit, LATER, Level, SECRETS},
     },
@@ -63,8 +64,6 @@ struct Pause {
     root: Option<Entity>,
     level: Option<Entity>,
     end: Option<Entity>,
-    /// O fim apareceu para quem só tem o dedo, que ainda não joga na vila.
-    bare: bool,
     /// O quadro do controle desligado: a placa, o que houve e o que fazer.
     alarm: Option<[Entity; 3]>,
     /// Um controle caiu e a pausa ainda não abriu por isso.
@@ -301,6 +300,7 @@ fn levels(
         return;
     }
     // Só agora o jogo antigo sai de cena. Uma cópia fica em `save/`.
+    Kit::shelve();
     progress.shelve();
     *progress = default();
     progress.save();
@@ -707,8 +707,6 @@ fn end(
     mut focus: ResMut<Focus>,
     mut state: ResMut<Pause>,
     mut stage: ResMut<Stage>,
-    mut progress: ResMut<Progress>,
-    (hands, pads): (Res<Hands>, Query<Entity, With<Gamepad>>),
     mut next: ResMut<NextState<GameState>>,
 ) {
     if let Some(top) = state.end {
@@ -716,28 +714,32 @@ fn end(
         if !press || !focus.active(1) {
             return;
         }
-        let village = focus.at(1) == 0 && !state.bare;
+        let onward = focus.at(1) == 0;
         focus.close(1);
         ui.cmd.entity(top).despawn();
         state.end = None;
-        next.set(if village {
-            GameState::Playing
+        if onward {
+            stage.game().descend();
+            state.thaw = true;
         } else {
-            GameState::MainMenu
-        });
+            next.set(GameState::MainMenu);
+        }
         return;
     }
     if !stage.game().ended {
         return;
     }
     stage.halted = true;
-    let g = stage.game();
+    let mut g = stage.game();
+    // O mundo para com a cortina fechada. Quem escurece o mirante agora é o véu daqui.
+    g.curtain = None;
     let kit = &g.kit;
-    // A sala 4 da campanha é o fim do prólogo: a vila abre a partir daqui.
-    progress.complete(4);
-    progress.seconds += kit.seconds as u32;
-    progress.save();
-    Kit::erase();
+    // Quem parar aqui já continua da cidade.
+    let town = Kit {
+        room: city::TOWN,
+        ..kit.clone()
+    };
+    town.save();
     let (top, root) = sheet(&mut ui, 40);
     // Atrás continuam os dois, no mirante, com a cidade ao longe.
     let veil = color(INK).with_alpha(0.5);
@@ -767,13 +769,7 @@ fn end(
         ui.block(panel, (232., y, 262.), value, 16., CREAM);
     }
     drop(g);
-    state.bare = hands.bare(pads.iter());
-    let ways: &[&str] = if state.bare {
-        ui.center(root, 540., t!("fim.sem_controle"), 17., MUTED);
-        &["pausa.menu"]
-    } else {
-        &["fim.vila", "pausa.menu"]
-    };
+    let ways = ["fim.vila", "pausa.menu"];
     focus.open(1, ways.len(), 0);
     for (i, name) in ways.iter().enumerate() {
         let node = rect(440., 452. + i as f32 * 72., 400., 62.);

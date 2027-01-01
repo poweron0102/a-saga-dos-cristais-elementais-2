@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 /// Quanto o vale abre para os lados, por bloco para a frente. Cabe na tela mais larga.
-const OPEN: f32 = 0.66;
+pub const OPEN: f32 = 0.66;
 /// Meia largura do rio.
 const RIVER: f32 = 13.;
 
@@ -103,8 +103,9 @@ impl Scene {
         let aside = p.x.abs() / p.y.max(1.);
         let near = self.reach.0;
         let side = smooth((aside - 0.22) / 0.34) * smooth((away - near) / (near * 0.9));
-        let wall =
-            side * (34. + 92. * crests(p / (210. * k), 15, 4) + 16. * waves(p / (52. * k), 19, 3));
+        let wall = self.flank
+            * side
+            * (34. + 92. * crests(p / (210. * k), 15, 4) + 16. * waves(p / (52. * k), 19, 3));
         // As serras fecham o fundo, mais baixas atrás da cidade para ela aparecer.
         let (_, end) = self.reach;
         let back = smooth((away - end * 0.8) / (end * 1.0));
@@ -118,7 +119,11 @@ impl Scene {
     /// Cinza perto da cidade, verde perto da montanha, sem lugar nenhum em que mude.
     fn growth(&self, p: Vec2) -> f32 {
         let far = p.distance(self.city) / self.blight;
-        smooth((far + waves(p / (110. * self.big().sqrt()), 27, 3) * 0.16 - 0.14) / 0.95)
+        self.green
+            * smooth(
+                (far + waves(p / (110. * self.big().sqrt()), 27, 3) * 0.16 - 0.14 + self.spring)
+                    / 0.95,
+            )
     }
     /// Lavoura: na planície, em volta da cidade e pela estrada.
     fn farmed(&self, p: Vec2) -> f32 {
@@ -146,8 +151,9 @@ impl Scene {
     }
 
     /// O vale em blocos, como o resto do jogo, e as árvores dele. Os blocos crescem com a
-    /// distância, e cada um ocupa quase o mesmo na tela.
-    pub fn ground(&self, clay: &mut Clay) {
+    /// distância, e cada um ocupa quase o mesmo na tela. Com mais de uma malha, cada uma leva
+    /// uma fatia do vale, da esquerda para a direita.
+    pub fn ground(&self, slices: &mut [Clay]) {
         let k = self.big();
         let (near, end) = self.reach;
         let mut from = near;
@@ -162,7 +168,9 @@ impl Scene {
         .enumerate()
         {
             // O fim de uma faixa é fileira inteira também na seguinte.
-            let side = from / (from / (size * k)).round();
+            // Da praça, o que está longe pode ser ainda mais grosso.
+            let grow = if self.inside && n > 1 { 1.45 } else { 1. };
+            let side = from / (from / (size * k * self.grain * grow)).round();
             let first = (from / side).round() as i32;
             let last = (to / side).round() as i32;
             Zone {
@@ -172,35 +180,59 @@ impl Scene {
                 first,
                 last,
             }
-            .lay(clay);
+            .lay(slices);
             from = last as f32 * side;
         }
-        self.woods(clay);
+        self.woods(slices);
+    }
+
+    /// A malha em que entra o que está em `p`, se ele cabe em alguma.
+    fn slice<'a>(&self, slices: &'a mut [Clay], p: Vec2) -> Option<&'a mut Clay> {
+        if slices.len() == 1 {
+            return slices.first_mut();
+        }
+        let wide = self.open * 2.2 / slices.len() as f32;
+        let k = (p.x / p.y.max(1.) + self.open * 1.1) / wide;
+        slices.get_mut(usize::try_from(k.floor() as i32).ok()?)
     }
 
     // ---------- mata ----------
+    /// Até onde a mata é feita de árvores. Dali em diante, o próprio bloco vira copa.
+    fn treeline(&self) -> f32 {
+        self.reach.1 * if self.inside { 0.68 } else { 1.08 }
+    }
     /// Árvore por árvore até onde dá para distinguir uma da outra.
-    fn woods(&self, clay: &mut Clay) {
+    fn woods(&self, slices: &mut [Clay]) {
         let k = self.big();
-        let (near, end) = self.reach;
+        let (near, _) = self.reach;
         // Até onde, o espaço entre elas, o tamanho do bloco e quantas camadas tem a copa.
         let mut from = near;
         for (n, (to, gap, size, layers)) in [
             (390. * k, 7.4, 1.7, 6),
             (770. * k, 9.6, 2.2, 4),
-            (end * 1.08, 14., 3.2, 3),
+            (self.treeline(), 14., 3.2, 3),
         ]
         .into_iter()
         .enumerate()
         {
-            let gap = gap * k;
+            // Árvore maior e mais longe uma da outra, mas menos que os blocos.
+            let grow = self.grain.powf(0.6);
+            let (gap, k) = (gap * k * grow, k * grow);
+            let layers = if self.inside {
+                layers.min(5) - 1
+            } else {
+                layers
+            };
             let salt = n as i32 * 900;
             for j in (from / gap) as i32..(to / gap) as i32 {
                 // Na beirada do vale, uma copa solta apareceria por cima da névoa.
-                let wide = (j as f32 * OPEN * 0.92) as i32;
+                let wide = (j as f32 * self.open * 0.92) as i32;
                 for i in -wide..=wide {
                     let nudge = Vec2::new(dice(i + salt, j), dice(i, j + 700 + salt));
                     let p = (IVec2::new(i, j).as_vec2() + 0.2 + nudge * 0.6) * gap;
+                    let Some(clay) = self.slice(slices, p) else {
+                        continue;
+                    };
                     if dice(i + 311, j + salt) > self.wooded(p) * 0.95 {
                         continue;
                     }
@@ -309,7 +341,7 @@ impl Scene {
         let rings = [
             6., 30., 55., 75., 92., 112., 138., 170., 210., 270., 360., 520., 800., 1300., 2200.,
         ];
-        self.sheet(clay, &rings, |r, side| {
+        let sea = |r: f32, side: f32| {
             let sides = smooth((side.abs() - 0.45) / 0.12) * (1. - smooth((r / big - 500.) / 900.));
             let near = 1. - smooth((r - 58.) / 70.);
             let sink = smooth((r - 70.) / (500. * big));
@@ -317,7 +349,10 @@ impl Scene {
             let white = self.low.lerp(self.middle, 0.5);
             let c = self.abyss.lerp(white, smooth((r - 58.) / (420. * big)));
             (y, c, near.max(sides))
-        });
+        };
+        if !self.inside {
+            self.sheet(clay, &rings, sea);
+        }
         // Fiapos soltos no meio do caminho, em duas alturas.
         for (from, to, low, full) in [(170., 330., 0.55, 0.3), (330., 480., 0.8, 0.14)] {
             let rings = [0., 0.2, 0.4, 0.6, 0.8, 1.].map(|k| (from + (to - from) * k) * big);
@@ -377,13 +412,13 @@ struct Zone<'a> {
 
 impl Zone<'_> {
     fn wide(&self, j: i32) -> i32 {
-        (j as f32 * OPEN + 30. / self.side) as i32
+        (j as f32 * self.scene.open + 30. / self.side) as i32
     }
     fn middle(&self, i: i32, j: i32) -> Vec2 {
         (IVec2::new(i, j).as_vec2() + Vec2::new(0., 0.5)) * self.side
     }
 
-    fn lay(&self, clay: &mut Clay) {
+    fn lay(&self, slices: &mut [Clay]) {
         let step = self.side * 0.5;
         let row = |j: i32| -> Vec<f32> {
             // Uma casa a mais de cada lado, para a de fora ter vizinha.
@@ -398,6 +433,9 @@ impl Zone<'_> {
             let wide = self.wide(j);
             let edge = self.wide(j - 1) + 1;
             for i in -wide..=wide {
+                let Some(clay) = self.scene.slice(slices, self.middle(i, j)) else {
+                    continue;
+                };
                 let h = here[(i + wide + 1) as usize];
                 let inner = -i.signum();
                 let beside = here[(i + inner + wide + 1) as usize];
@@ -525,7 +563,9 @@ impl Zone<'_> {
         }
         // Mata longe demais para ter árvore: o próprio bloco vira copa.
         let wood = scene.wooded(p);
-        if self.n > 2 && wood > 0.35 + 0.5 * dice(cell.x + 41, cell.y) {
+        if (self.n > 2 || p.length() > scene.treeline())
+            && wood > 0.35 + 0.5 * dice(cell.x + 41, cell.y)
+        {
             let leaf = of(0x857b72, LEAVES[(noise(cell.x, cell.y) >> 4) as usize % 3]);
             return Kind {
                 top: (leaf, LEAF),
@@ -551,12 +591,17 @@ mod tests {
     /// O vale não tem degrau nem buraco, e a cidade fica em chão firme nos dois mirantes.
     #[test]
     fn vale_continuo() {
-        for last in [false, true] {
-            let s = Scene::new(last, Vec3::ONE, -9.);
+        let all = [
+            Scene::new(false, Vec3::ONE, -9.),
+            Scene::new(true, Vec3::ONE, -9.),
+            Scene::plaza(0.),
+            Scene::plaza(1.),
+        ];
+        for (n, s) in all.iter().enumerate() {
             let mut p = Vec2::new(0., s.reach.0);
             while p.y < s.reach.1 * 2.5 {
                 let (a, b) = (s.hill(p), s.hill(p + Vec2::Y));
-                assert!(a.is_finite() && (a - b).abs() < 6., "{last} {p}: {a} {b}");
+                assert!(a.is_finite() && (a - b).abs() < 6., "{n} {p}: {a} {b}");
                 p.y += 1.;
             }
             let wall = s.city - Vec2::X * city::WALL;

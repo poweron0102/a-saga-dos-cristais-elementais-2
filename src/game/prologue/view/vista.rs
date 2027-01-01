@@ -7,6 +7,9 @@
 //! daqui é a do olho: `x` para a direita, `y` para cima e `-z` para a frente, com o olho
 //! no zero.
 //!
+//! A praça da cidade usa o mesmo vale por trás da torre do relógio: o céu, a mata e as
+//! serras aparecem quando a câmera ergue o olhar, e ninguém vê onde o mapa acaba.
+//!
 //! O menu principal usa o mesmo vale, noutra hora: a cidade de antes da catástrofe, com as
 //! janelas acesas e os quatro cristais inteiros.
 mod city;
@@ -16,7 +19,7 @@ mod valley;
 use super::{Stage, camera, ground};
 use crate::game::{
     camera::MainCamera,
-    prologue::sculpt::MARGIN,
+    prologue::{city as citadel, rooms::Map, sculpt::MARGIN},
     rules::land::SCALE,
     visuals::{
         art::{Art, color, yaw},
@@ -26,7 +29,7 @@ use crate::game::{
 };
 use bevy::{
     asset::embedded_asset,
-    camera::visibility::NoFrustumCulling,
+    camera::{primitives::Aabb, visibility::NoFrustumCulling},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::MeshVertexBufferLayoutRef,
     pbr::{MaterialPipeline, MaterialPipelineKey},
@@ -82,8 +85,8 @@ pub struct Air {
     #[texture(1, dimension = "2d_array")]
     #[sampler(2)]
     sheet: Handle<Image>,
-    /// Nuvem ou clarão, que deixa ver o que está atrás.
-    cloud: bool,
+    /// O que ela pinta, que diz a ordem.
+    part: Part,
 }
 
 impl Material for Air {
@@ -94,16 +97,21 @@ impl Material for Air {
         "embedded://a_saga_dos_cristais_elementais_2/game/prologue/view/vista.wesl".into()
     }
     fn alpha_mode(&self) -> AlphaMode {
-        if self.cloud {
-            AlphaMode::Blend
-        } else {
-            AlphaMode::Opaque
+        match self.part {
+            Part::Land | Part::City => AlphaMode::Opaque,
+            // Nuvem e clarão deixam ver o que está atrás. O céu é cheio, mas pintado depois
+            // do chão ele só gasta onde aparece.
+            Part::Sky | Part::Cloud | Part::Glow => AlphaMode::Blend,
         }
     }
     /// O olho fica no meio da nuvem, e ela seria pintada por último, por cima dos vidros
     /// da montanha.
     fn depth_bias(&self) -> f32 {
-        if self.cloud { -10_000. } else { 0. }
+        match self.part {
+            Part::Land | Part::City => 0.,
+            Part::Sky => -20_000.,
+            Part::Cloud | Part::Glow => -10_000.,
+        }
     }
     fn enable_prepass() -> bool {
         false
@@ -134,6 +142,10 @@ pub struct Valley(bool);
 /// O vale atrás do menu principal.
 #[derive(Component)]
 pub struct Backdrop;
+
+/// O vale atrás da praça da cidade, e quantos Veios estavam soltos quando foi feito.
+#[derive(Component)]
+pub struct Horizon(usize);
 
 /// Quanto o vale do menu se vira, para a cidade aparecer entre os dois heróis.
 const ASIDE: f32 = -0.06;
@@ -194,23 +206,32 @@ fn lay(
     parts: Vec<(Part, Mesh)>,
 ) {
     for (part, mesh) in parts {
-        commands.spawn((
+        let bounds = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .and_then(|p| p.as_float3())
+            .and_then(|p| Aabb::enclosing(p.iter().map(|p| Vec3::from(*p))));
+        let mut piece = commands.spawn((
             ChildOf(root),
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(paints.add(Air {
                 hour: scene.hour(part, place.translation, place.rotation),
                 sheet: sheet.clone(),
-                cloud: matches!(part, Part::Cloud | Part::Glow),
+                part,
             })),
-            NoFrustumCulling,
             NotShadowCaster,
             NotShadowReceiver,
         ));
+        // O céu e as nuvens estão em volta do olho, e sempre aparecem.
+        match bounds.filter(|_| part == Part::Land) {
+            Some(bounds) => piece.insert(bounds),
+            None => piece.insert(NoFrustumCulling),
+        };
     }
 }
 
 /// As malhas a caminho, e de que mirante são.
-type Making = Option<(bool, Task<Vec<(Part, Mesh)>>)>;
+type Making = Option<(bool, Parts)>;
+type Parts = Task<Vec<(Part, Mesh)>>;
 
 /// Monta o vale quando o roteiro marca um mirante, e o mostra com a câmera virada. O
 /// roteiro marca bem antes de a câmera virar, e as malhas ficam prontas nesse meio tempo.
@@ -281,6 +302,81 @@ pub fn unroll(
     );
 }
 
+/// Em quantas fatias o vale da praça se parte.
+const SLICES: usize = 9;
+
+/// Para onde o vale da praça olha. Fica entre o giro de sempre e o da câmera erguida, para
+/// não faltar chão de nenhum lado no meio da volta.
+const PLAZA: f32 = 0.2;
+
+/// Monta o vale da praça assim que a dupla chega à cidade, e só o mostra com o olhar
+/// erguido: no quadro de sempre a câmera não alcança o horizonte.
+pub fn horizon(
+    mut commands: Commands,
+    stage: Res<Stage>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut paints: ResMut<Assets<Air>>,
+    (art, glosses): (Res<Art>, Res<Assets<Gloss>>),
+    mut old: Query<(Entity, &Horizon, &mut Visibility)>,
+    mut making: Local<Option<(usize, Parts)>>,
+) {
+    let now = {
+        let g = stage.game();
+        let freed = g.kit.freed.iter().filter(|f| **f).count();
+        (g.map() == Map::City).then_some(freed)
+    };
+    let mut standing = false;
+    for (e, horizon, mut seen) in &mut old {
+        if now != Some(horizon.0) {
+            commands.entity(e).despawn();
+            continue;
+        }
+        standing = true;
+        seen.set_if_neq(if stage.gaze > 0.004 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    let Some(freed) = now.filter(|_| !standing) else {
+        *making = None;
+        return;
+    };
+    let scene = Scene::plaza(freed as f32 / 4.);
+    if making.as_ref().is_none_or(|m| m.0 != freed) {
+        let scene = scene.clone();
+        let task = AsyncComputeTaskPool::get().spawn(async move { scene.sculpt() });
+        *making = Some((freed, task));
+    }
+    let Some(sheet) = glosses.get(&art.opaque).map(|m| m.sheet.clone()) else {
+        return;
+    };
+    let Some(parts) = making.as_mut().and_then(|m| check_ready(&mut m.1)) else {
+        return;
+    };
+    *making = None;
+    let place =
+        Transform::from_translation(camera::belvedere(citadel::square())).with_rotation(yaw(PLAZA));
+    let root = commands
+        .spawn((
+            Horizon(freed),
+            ChildOf(stage.root),
+            place,
+            Visibility::Hidden,
+        ))
+        .id();
+    lay(
+        &mut commands,
+        &mut meshes,
+        &mut paints,
+        root,
+        &scene,
+        place,
+        sheet,
+        parts,
+    );
+}
+
 fn ink(c: u32) -> Vec3 {
     color(c).to_linear().to_vec3()
 }
@@ -299,6 +395,17 @@ struct Scene {
     night: bool,
     /// A cidade de antes: janelas acesas, cristais inteiros e com luz.
     alive: bool,
+    /// Visto de dentro da cidade: ela e as nuvens embaixo do olho não entram.
+    inside: bool,
+    /// Quanto o vale abre para os lados, por bloco para a frente.
+    open: f32,
+    /// Altura das encostas dos lados e quanto verde há longe da cidade, de 0 a 1.
+    flank: f32,
+    green: f32,
+    /// Quanto o verde já chegou perto da cidade.
+    spring: f32,
+    /// Quanto os blocos e as árvores crescem em relação aos do mirante.
+    grain: f32,
     /// Quanto o vale está abaixo do olho.
     drop: f32,
     /// A cidade: para a direita e para a frente.
@@ -327,6 +434,12 @@ impl Scene {
             Self {
                 night: true,
                 alive: false,
+                inside: false,
+                open: valley::OPEN,
+                flank: 1.,
+                green: 1.,
+                spring: 0.,
+                grain: 1.,
                 drop: 185.,
                 city: Vec2::new(98., 1090.),
                 blight: 900.,
@@ -345,6 +458,12 @@ impl Scene {
             Self {
                 night: false,
                 alive: false,
+                inside: false,
+                open: valley::OPEN,
+                flank: 1.,
+                green: 1.,
+                spring: 0.,
+                grain: 1.,
                 drop: 92.,
                 city: Vec2::new(92., 780.),
                 blight: 560.,
@@ -377,6 +496,33 @@ impl Scene {
             // Tudo cinza até a cidade é coisa da catástrofe.
             blight: 560.,
             ..Self::new(false, ink(0x6d5a9c) * 0.75, -9.)
+        }
+    }
+
+    /// O vale visto da praça do relógio. `life` vai de 0, com os quatro Veios presos e o céu
+    /// fechado, a 1, com todos soltos.
+    fn plaza(life: f32) -> Self {
+        let of = |gray: u32, blue: u32| ink(gray).lerp(ink(blue), life);
+        let sun = Quat::from_rotation_y(ground::SUN - PLAZA) * Vec3::new(-6., 10., -4.);
+        Self {
+            inside: true,
+            open: 0.95,
+            flank: 0.42,
+            green: 0.5 + 0.5 * life,
+            spring: 0.7 * life,
+            grain: 1.6,
+            drop: 58.,
+            city: Vec2::new(18., 92.),
+            blight: 560.,
+            reach: (128., 1300.),
+            low: of(0xd9d0c6, 0xf8e3c4) * 1.05,
+            middle: of(0xa4abb9, 0xa9c9ec) * 1.02,
+            high: of(0x727c92, 0x5f95d2),
+            blush: of(0xe4c3a0, 0xffc98a) * (1. + 0.3 * life),
+            sun: of(0xe6dccb, 0xffe9c8) * (1.05 + 0.5 * life),
+            shade: of(0x8a93ad, 0x86a4e4) * 0.66,
+            from: sun.normalize(),
+            ..Self::new(false, of(0xa2a7b4, 0xa9c4e6), -52.)
         }
     }
 
@@ -416,11 +562,19 @@ impl Scene {
             (part, clay.mesh())
         };
         let mut all = vec![
-            made(Part::Land, &|c| self.ground(c)),
-            made(Part::City, &|c| self.citadel(c)),
             made(Part::Sky, &|c| self.dome(c)),
             made(Part::Cloud, &|c| self.clouds(c)),
         ];
+        if self.inside {
+            // Da praça só se vê um pedaço do vale de cada vez. Cada fatia é uma malha, e a que
+            // está fora do quadro não gasta nada.
+            let mut slices: [Clay; SLICES] = default();
+            self.ground(&mut slices);
+            all.extend(slices.map(|c| (Part::Land, c.mesh())));
+        } else {
+            all.push(made(Part::Land, &|c| self.ground(std::slice::from_mut(c))));
+            all.push(made(Part::City, &|c| self.citadel(c)));
+        }
         if self.alive {
             all.push(made(Part::Glow, &|c| self.shine(c)));
         }
