@@ -1,0 +1,851 @@
+{
+ "nome": "Aurelia",
+ "juntas": {
+  "quadril": [
+   0,
+   -0.025,
+   0.345
+  ],
+  "coluna": [
+   0,
+   -0.024,
+   0.395
+  ],
+  "peito": [
+   0,
+   -0.02,
+   0.455
+  ],
+  "pescoco": [
+   0,
+   -0.012,
+   0.56
+  ],
+  "cabeca": [
+   0,
+   -0.008,
+   0.602
+  ],
+  "topo": [
+   0,
+   0,
+   0.93
+  ],
+  "ombro": [
+   0.03,
+   0.002,
+   0.545
+  ],
+  "braco": [
+   0.1,
+   0.008,
+   0.532
+  ],
+  "cotovelo": [
+   0.146,
+   0.012,
+   0.455
+  ],
+  "pulso": [
+   0.208,
+   0.005,
+   0.372
+  ],
+  "dedos": [
+   0.2498,
+   0.0034,
+   0.3304
+  ],
+  "dedos2": [
+   0.2657,
+   0.0028,
+   0.3146
+  ],
+  "ponta": [
+   0.2937,
+   0.0018,
+   0.2868
+  ],
+  "polegar": [
+   0.206,
+   -0.021,
+   0.3465
+  ],
+  "polegar_ponta": [
+   0.2165,
+   -0.043,
+   0.3055
+  ],
+  "coxa": [
+   0.048,
+   -0.012,
+   0.335
+  ],
+  "joelho": [
+   0.053,
+   -0.017,
+   0.2
+  ],
+  "tornozelo": [
+   0.055,
+   -0.008,
+   0.07
+  ],
+  "pe_ponta": [
+   0.058,
+   -0.085,
+   0.014
+  ]
+ },
+ "palma": [
+  -0.7,
+  0,
+  -0.71
+ ],
+ "movimentos": [
+  "parada",
+  "guarda",
+  "andar",
+  "correr",
+  "correr_tras",
+  "correr_E",
+  "correr_D",
+  "esquiva",
+  "dano",
+  "empurrada",
+  "escorregar",
+  "cair",
+  "pousar",
+  "flutuar",
+  "abatida",
+  "abatida_fica",
+  "levantar",
+  "usar",
+  "conversa",
+  "conversa_brava",
+  "apontar",
+  "susto",
+  "pensar",
+  "triste"
+ ],
+ "encaixes": {
+  "pega_D": [
+   "mao_D",
+   [
+    -0.236,
+    -0.012,
+    0.322
+   ],
+   [
+    -0.236,
+    -0.092,
+    0.322
+   ]
+  ],
+  "pega_E": [
+   "mao_E",
+   [
+    0.236,
+    -0.012,
+    0.322
+   ],
+   [
+    0.236,
+    -0.092,
+    0.322
+   ]
+  ],
+  "cinto": [
+   "quadril",
+   [
+    0.09,
+    -0.03,
+    0.385
+   ],
+   [
+    0.09,
+    -0.03,
+    0.445
+   ]
+  ]
+ },
+ "objetos": {
+  "AureliaCoroa": [
+   "coroa_aro",
+   "cristal"
+  ]
+ },
+ "pecas": {
+  "rosto": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "nuca": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "olho": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "iris": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "cilio": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "sobrancelha": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "orelha": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "cabelo_calota": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "cabelo_costas": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "tempora": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "mecha_lado": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "coroa_aro": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "cristal": {
+   "regra": "rigida",
+   "osso": "cabeca"
+  },
+  "mecha_frente": {
+   "regra": "fixa_e_solta",
+   "base": "cabeca",
+   "correntes": [
+    "mecha"
+   ]
+  },
+  "mecha_frente2": {
+   "regra": "fixa_e_solta",
+   "base": "cabeca",
+   "correntes": [
+    "mecha"
+   ]
+  },
+  "peitoral": {
+   "regra": "rigida",
+   "osso": "peito"
+  },
+  "colo": {
+   "regra": "rigida",
+   "osso": "peito"
+  },
+  "gola": {
+   "regra": "rigida",
+   "osso": "peito"
+  },
+  "pescoco": {
+   "regra": "tronco"
+  },
+  "ombreira": {
+   "regra": "rigida",
+   "osso": "ombreira1"
+  },
+  "ombreira_crista": {
+   "regra": "rigida",
+   "osso": "crista1"
+  },
+  "bracal": {
+   "regra": "rigida",
+   "osso": "braco_{s}"
+  },
+  "bracadeira": {
+   "regra": "rigida",
+   "osso": "antebraco_{s}"
+  },
+  "malha": {
+   "regra": "braco",
+   "ossos": [
+    "ombro",
+    "braco",
+    "antebraco"
+   ]
+  },
+  "mao": {
+   "regra": "braco",
+   "ossos": [
+    "antebraco",
+    "mao",
+    "dedos",
+    "dedos2"
+   ],
+   "polegar": true
+  },
+  "manto": {
+   "regra": "pano",
+   "pano": "saia",
+   "base": {
+    "regra": "tronco"
+   }
+  },
+  "manto_broche": {
+   "regra": "rigida",
+   "osso": "peito"
+  },
+  "manto_manga": {
+   "regra": "braco",
+   "ossos": [
+    "ombro",
+    "braco",
+    "antebraco"
+   ]
+  },
+  "saia": {
+   "regra": "pano",
+   "pano": "saia",
+   "base": {
+    "regra": "tronco"
+   }
+  },
+  "saia_forro": {
+   "regra": "pano",
+   "pano": "saia",
+   "base": {
+    "regra": "tronco"
+   }
+  },
+  "perna": {
+   "regra": "perna"
+  },
+  "bota": {
+   "regra": "perna"
+  },
+  "mao_D": {
+   "regra": "braco",
+   "ossos": [
+    "antebraco",
+    "mao",
+    "dedos",
+    "dedos2"
+   ],
+   "polegar": true
+  }
+ },
+ "panos": [
+  {
+   "nome": "saia",
+   "medir": [
+    "manto",
+    "saia"
+   ],
+   "topo": 0.385,
+   "eixo": [
+    0,
+    -0.005
+   ],
+   "espelha": false,
+   "pernas": [
+    "perna",
+    "bota"
+   ],
+   "pes": [
+    "bota"
+   ],
+   "folga": 0.022,
+   "folga_pe": 0.022,
+   "linhas": 9,
+   "nos": [
+    2,
+    4,
+    6,
+    8
+   ]
+  }
+ ],
+ "soltas": [
+  {
+   "nome": "mecha",
+   "pai": "cabeca",
+   "par": true,
+   "pontos": [
+    [
+     0.138,
+     -0.045,
+     0.64
+    ],
+    [
+     0.127,
+     -0.066,
+     0.56
+    ],
+    [
+     0.096,
+     -0.106,
+     0.508
+    ],
+    [
+     0.092,
+     -0.12,
+     0.462
+    ]
+   ],
+   "raio": 0.11,
+   "mola": [
+    190,
+    14
+   ],
+   "vento": 0.3,
+   "limite": 42,
+   "pende": 0.8,
+   "solta_em": 0.7
+  },
+  {
+   "nome": "ombreira",
+   "pai": "ombro_E",
+   "pontos": [
+    [
+     0.1,
+     0.006,
+     0.532
+    ],
+    [
+     0.168,
+     0.006,
+     0.52
+    ]
+   ],
+   "raio": 0.1
+  },
+  {
+   "nome": "crista",
+   "pai": "ombro_E",
+   "pontos": [
+    [
+     0.075,
+     0.006,
+     0.555
+    ],
+    [
+     0.075,
+     0.006,
+     0.6
+    ]
+   ],
+   "raio": 0.1
+  },
+  {
+   "nome": "cabeloa",
+   "pai": "cabeca",
+   "pontos": [
+    [
+     -0.1855,
+     0.016,
+     0.64
+    ],
+    [
+     -0.206,
+     0.034,
+     0.56
+    ],
+    [
+     -0.222,
+     0.0738,
+     0.47
+    ],
+    [
+     -0.212,
+     0.0944,
+     0.385
+    ],
+    [
+     -0.185,
+     0.0891,
+     0.305
+    ]
+   ],
+   "raio": 0.1,
+   "mola": [
+    150,
+    13
+   ],
+   "vento": 0.45,
+   "limite": 34,
+   "pende": 0.9
+  },
+  {
+   "nome": "cabelob",
+   "pai": "cabeca",
+   "pontos": [
+    [
+     -0.1269,
+     0.1113,
+     0.64
+    ],
+    [
+     -0.1457,
+     0.1316,
+     0.56
+    ],
+    [
+     -0.1583,
+     0.1629,
+     0.47
+    ],
+    [
+     -0.1512,
+     0.1619,
+     0.385
+    ],
+    [
+     -0.132,
+     0.125,
+     0.305
+    ]
+   ],
+   "raio": 0.1,
+   "mola": [
+    150,
+    13
+   ],
+   "vento": 0.45,
+   "limite": 34,
+   "pende": 0.9
+  },
+  {
+   "nome": "cabeloc",
+   "pai": "cabeca",
+   "pontos": [
+    [
+     0.0,
+     0.15,
+     0.64
+    ],
+    [
+     0.0,
+     0.172,
+     0.56
+    ],
+    [
+     0.0,
+     0.2,
+     0.47
+    ],
+    [
+     0.0,
+     0.19,
+     0.385
+    ],
+    [
+     0.0,
+     0.14,
+     0.305
+    ]
+   ],
+   "raio": 0.1,
+   "mola": [
+    150,
+    13
+   ],
+   "vento": 0.45,
+   "limite": 34,
+   "pende": 0.9
+  },
+  {
+   "nome": "cabelod",
+   "pai": "cabeca",
+   "pontos": [
+    [
+     0.1269,
+     0.1113,
+     0.64
+    ],
+    [
+     0.1457,
+     0.1316,
+     0.56
+    ],
+    [
+     0.1583,
+     0.1629,
+     0.47
+    ],
+    [
+     0.1512,
+     0.1619,
+     0.385
+    ],
+    [
+     0.132,
+     0.125,
+     0.305
+    ]
+   ],
+   "raio": 0.1,
+   "mola": [
+    150,
+    13
+   ],
+   "vento": 0.45,
+   "limite": 34,
+   "pende": 0.9
+  },
+  {
+   "nome": "cabeloe",
+   "pai": "cabeca",
+   "pontos": [
+    [
+     0.1855,
+     0.016,
+     0.64
+    ],
+    [
+     0.206,
+     0.034,
+     0.56
+    ],
+    [
+     0.222,
+     0.0738,
+     0.47
+    ],
+    [
+     0.212,
+     0.0944,
+     0.385
+    ],
+    [
+     0.185,
+     0.0891,
+     0.305
+    ]
+   ],
+   "raio": 0.1,
+   "mola": [
+    150,
+    13
+   ],
+   "vento": 0.45,
+   "limite": 34,
+   "pende": 0.9
+  }
+ ],
+ "bate_em": [
+  [
+   "peito",
+   [
+    -0.045,
+    -0.058,
+    0.47
+   ],
+   "peito",
+   [
+    0.045,
+    -0.058,
+    0.47
+   ],
+   0.074
+  ],
+  [
+   "peito",
+   [
+    -0.05,
+    0.01,
+    0.51
+   ],
+   "peito",
+   [
+    0.05,
+    0.01,
+    0.51
+   ],
+   0.113
+  ],
+  [
+   "quadril",
+   [
+    -0.07,
+    0.0,
+    0.37
+   ],
+   "quadril",
+   [
+    0.07,
+    0.0,
+    0.37
+   ],
+   0.133
+  ],
+  [
+   "braco_E",
+   [
+    0.1,
+    0.008,
+    0.532
+   ],
+   "antebraco_E",
+   [
+    0.146,
+    0.012,
+    0.455
+   ],
+   0.05
+  ],
+  [
+   "braco_D",
+   [
+    -0.1,
+    0.004,
+    0.532
+   ],
+   "antebraco_D",
+   [
+    -0.146,
+    0.006,
+    0.455
+   ],
+   0.074
+  ],
+  [
+   "antebraco_E",
+   [
+    0.146,
+    0.012,
+    0.455
+   ],
+   "mao_E",
+   [
+    0.208,
+    0.005,
+    0.372
+   ],
+   0.05
+  ],
+  [
+   "mao_E",
+   [
+    0.208,
+    0.005,
+    0.372
+   ],
+   "mao_E",
+   [
+    0.262,
+    0.003,
+    0.318
+   ],
+   0.036
+  ],
+  [
+   "antebraco_D",
+   [
+    -0.146,
+    0.006,
+    0.455
+   ],
+   "mao_D",
+   [
+    -0.204,
+    0.002,
+    0.376
+   ],
+   0.078
+  ],
+  [
+   "mao_D",
+   [
+    -0.208,
+    0.005,
+    0.372
+   ],
+   "mao_D",
+   [
+    -0.262,
+    0.003,
+    0.318
+   ],
+   0.036
+  ]
+ ],
+ "tronco": [
+  [
+   "quadril",
+   [
+    0,
+    -0.03,
+    0.375
+   ],
+   "peito",
+   [
+    0,
+    -0.028,
+    0.5
+   ],
+   0.118
+  ],
+  [
+   "quadril",
+   [
+    -0.03,
+    -0.02,
+    0.3
+   ],
+   "quadril",
+   [
+    0.03,
+    -0.02,
+    0.3
+   ],
+   0.14
+  ],
+  [
+   "quadril",
+   [
+    0,
+    -0.02,
+    0.2
+   ],
+   "quadril",
+   [
+    0,
+    -0.02,
+    0.18
+   ],
+   0.185
+  ]
+ ],
+ "alisar_mais": [
+  [
+   [
+    0.146,
+    0.01,
+    0.455
+   ],
+   0.1,
+   14
+  ]
+ ],
+ "sola": [
+  [
+   0.058,
+   -0.105,
+   0
+  ],
+  [
+   0.0575,
+   0.029,
+   0
+  ]
+ ],
+ "mao_no_chao": 0.0,
+ "torcao_antebraco": 0.6
+}

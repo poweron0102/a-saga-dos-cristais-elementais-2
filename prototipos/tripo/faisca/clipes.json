@@ -1,0 +1,146 @@
+[
+ {
+  "nome": "parada",
+  "legenda": "Parada",
+  "dura": 4.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "guarda",
+  "legenda": "Em guarda",
+  "dura": 1.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "andar",
+  "legenda": "Andar",
+  "dura": 0.6667,
+  "laco": true,
+  "velocidade": 0.2151,
+  "impacto": null
+ },
+ {
+  "nome": "correr",
+  "legenda": "Correr",
+  "dura": 0.4667,
+  "laco": true,
+  "velocidade": 1.2319,
+  "impacto": null
+ },
+ {
+  "nome": "cair",
+  "legenda": "Caindo",
+  "dura": 0.8,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "pousar",
+  "legenda": "Pousar",
+  "dura": 0.6,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "esquiva",
+  "legenda": "Esquiva: salto de lado",
+  "dura": 0.5,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "dano",
+  "legenda": "Dano",
+  "dura": 0.4667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.05
+ },
+ {
+  "nome": "susto",
+  "legenda": "Susto: pula e eriça",
+  "dura": 0.9,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "comemorar",
+  "legenda": "Comemorar: pulinhos em roda",
+  "dura": 2.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "triste",
+  "legenda": "Triste",
+  "dura": 4.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "abatida_fica",
+  "legenda": "Abatida, no chão",
+  "dura": 3.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "sentar",
+  "legenda": "Sentada",
+  "dura": 4.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "deitar",
+  "legenda": "Dormindo enrolada",
+  "dura": 4.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "cheirar",
+  "legenda": "Cheirar o chão",
+  "dura": 3.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "sacudir",
+  "legenda": "Sacudir o pelo",
+  "dura": 1.3,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null
+ },
+ {
+  "nome": "chamar",
+  "legenda": "Chamar: late e olha para trás",
+  "dura": 2.4,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.24
+ },
+ {
+  "nome": "conversa",
+  "legenda": "Conversa: ouve de cabeça torta",
+  "dura": 4.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null
+ }
+]

@@ -1,6 +1,8 @@
 # Boca nova da Mine, sem gastar crédito
 
-Aprovada pelo Nathan e **já no projeto** desde 24/12/2026: os dois patches foram aplicados e o script oficial é `../ferramentas/etapa2b_boca.py`. Esta pasta é só o registro do teste, ainda com a pintura antiga.
+**Substituída em 28/12/2026** pela boca de [`prototipos/bocas`](../../../bocas/PROPOSTA.md). O script desta pasta foi feito para o `boca.py` antigo e não roda igual com o atual.
+
+Aprovada pelo Nathan e no projeto desde 24/12/2026: os dois patches foram aplicados e o script oficial é `../ferramentas/etapa2b_boca.py`. Esta pasta é só o registro do teste, ainda com a pintura antiga.
 
 - `mine_boca.glb`: a Mine inteira, com esqueleto e os 42 movimentos, só com a boca trocada. Formas com os mesmos nomes, mais `boca_sorrisao`.
 - `etapa2b_boca.py`: roda entre a etapa 2 e a 3 de `gerar.sh`: `-- 2-rosto.blend 2b.blend`. Usa `scripts/boca.py` da skill animar-personagem.

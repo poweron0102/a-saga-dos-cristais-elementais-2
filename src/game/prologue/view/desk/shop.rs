@@ -4,31 +4,20 @@ use crate::game::{
     prologue::view::pics::{Pic, Shot},
     rules::parts::Family,
 };
-use bevy::picking::events::{PointerDrag, PointerPress, PointerScroll};
+use bevy::picking::events::{PointerPress, PointerScroll};
 use pics::Studio;
 
-pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, i: usize) {
-    let node = rect(4., 2., 46., 46.);
+/// Quanto a peça levada pelo dedo fica acima dele, em partes da altura da bancada.
+const RAISED: f32 = 0.09;
+
+/// A foto do projeto num botão de 50 de altura, `z` vezes maior.
+pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, i: usize, z: f32) {
+    let node = rect(4. * z, 2. * z, 46. * z, 46. * z);
     studio.pic(ui, parent, node, Pic::Shot(Shot::Plan(i)));
 }
 
-pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<(Good, Entity)> {
-    let mut y = 73.;
-    let mut out = vec![];
-    for (_, name, parts) in g.kit.families() {
-        title(ui, parent, 26., y, name);
-        y += 20.;
-        for (i, part) in parts.iter().enumerate() {
-            let good = Good::Part(*part);
-            let at = (24. + (i % 4) as f32 * 71.5, y + (i / 4) as f32 * 78.);
-            out.push((good, tile(ui, studio, parent, at, good, g)));
-        }
-        y += parts.len().div_ceil(4) as f32 * 78. + 6.;
-    }
-    out
-}
-
-pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) {
+/// A bancada. Devolve os lados da moldura do cursor.
+pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) -> Vec<Entity> {
     let e = ui
         .cmd
         .spawn((
@@ -37,14 +26,24 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) {
             ImageNode::new(bench.image.clone()),
         ))
         .observe(|e: On<PointerMove>, mut desk: ResMut<Desk>| {
+            // Levada pelo dedo, a peça mira um pouco acima dele, onde dá para ver.
+            let up = if desk.carry { RAISED } else { 0. };
+            desk.point = (e.hit.position).map(|p| p.truncate() - Vec2::Y * up);
+        })
+        .observe(|e: On<PointerOut>, mut desk: ResMut<Desk>| {
+            desk.point = None;
+            // O dedo que sai deixa escolhida a peça em que tocou.
+            if !desk.gear.pad() && (!e.pointer.id.is_touch() || desk.carry) {
+                desk.face = None;
+            }
+        })
+        .observe(|e: On<PointerPress>, mut desk: ResMut<Desk>| {
+            desk.dragged = false;
             desk.point = e.hit.position.map(|p| p.truncate());
         })
-        .observe(|_: On<PointerOut>, mut desk: ResMut<Desk>| {
-            (desk.point, desk.face) = (None, None);
-        })
-        .observe(|_: On<PointerPress>, mut desk: ResMut<Desk>| desk.dragged = false)
         .observe(|e: On<PointerDrag>, mut desk: ResMut<Desk>| {
-            if e.distance.length() > 5. {
+            let slack = if e.pointer.id.is_touch() { JITTER } else { 5. };
+            if e.distance.length() > slack {
                 desk.dragged = true;
             }
             if desk.dragged {
@@ -57,7 +56,9 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) {
             desk.orbit.z = (desk.orbit.z * by).clamp(7., 19.);
         })
         .observe(|e: On<PointerClick>, mut desk: ResMut<Desk>| {
-            if !std::mem::take(&mut desk.dragged) {
+            // De mão vazia o toque só escolhe a peça: tirar tem botão próprio.
+            let only_picks = e.pointer.id.is_touch() && desk.part.is_none();
+            if !desk.dragged && !only_picks {
                 desk.acts.push(match e.button {
                     PointerButton::Secondary => Do::Remove,
                     _ => Do::Place,
@@ -66,91 +67,105 @@ pub fn table(ui: &mut Ui, middle: Entity, bench: &bench::Bench, sign: &Sign) {
         })
         .id();
     drop_here(ui, e);
+    let edges = (0..4).map(|_| {
+        let e = loose(ui, middle, 0., 4.);
+        ui.cmd.entity(e).insert(BackgroundColor(color(GOLD)));
+        e
+    });
+    let edges = edges.collect();
+    if sign.floor.big {
+        // O espelho fica com os outros botões, embaixo do polegar.
+        return edges;
+    }
     let on = sign.mirror;
-    let node = rect(12., 12., 148., 36.);
+    let node = Node {
+        width: Val::Auto,
+        padding: UiRect::axes(px(8), px(0)),
+        column_gap: px(8),
+        align_items: AlignItems::Center,
+        ..rect(12., 12., 0., 36.)
+    };
     let e = button(ui, middle, node, Do::Mirror, on.then_some(GOLD));
-    let cap = ui.plate(e, rect(6., 6., 22., 22.), 0x283950, 0x4e6178);
-    ui.cmd.entity(cap).insert(Pickable::IGNORE);
-    caption(ui, cap, 1., "X", 13., CREAM);
-    let text = if on { "Espelho ligado" } else { "Sem espelho" };
-    let e = ui.label(e, 35., 9., text, 13.5, if on { CREAM } else { MUTED });
-    ui.cmd.entity(e).insert(Pickable::IGNORE);
+    for key in press(sign.gear, "X", Knob::Rt) {
+        cap(ui, e, key, 21.);
+    }
+    let text = t!(if on {
+        "oficina.espelho_ligado"
+    } else {
+        "oficina.sem_espelho"
+    });
+    word(ui, e, text, 13.5, if on { CREAM } else { MUTED }, false);
+    edges
 }
 
 /// O que a peça faz numa briga, em duas palavras.
-fn trait_of(part: Part) -> &'static str {
-    match part {
-        Part::Driver => "o Rudeus dirige",
-        Part::Rider => "a Mine lança dali",
-        Part::Reliquary => "guarda a magia",
-        _ if part.melee() => "ao encostar",
-        _ if part.shoots() => "atira em frente",
+pub fn trait_of(part: Part) -> &'static str {
+    t!(match part {
+        Part::Driver => "traco.dirige",
+        Part::Rider => "traco.lanca",
+        Part::Reliquary => "traco.guarda",
+        _ if part.melee() => "traco.encosta",
+        _ if part.shoots() => "traco.atira",
         _ => match part.sheet().family {
-            Family::Motion => "leva a briga",
-            Family::Body => "segura a pancada",
-            _ => "",
+            Family::Motion => "traco.leva",
+            Family::Body => "traco.segura",
+            _ => return "",
         },
-    }
+    })
 }
 
-/// O que cada magia da Mine faz com a máquina.
+/// O que as magias da Mine somam a esta máquina. Nela mesma nada fica: conta o que elas
+/// fazem com o inimigo e o que o Relicário guarda.
 fn combos(plan: &Plan) -> Vec<(Pic, &'static str)> {
-    use crate::game::rules::spell::{Effect as E, Form as F};
+    use crate::game::rules::spell::Effect as E;
     let has = |list: &[Part]| list.iter().any(|p| plan.count(*p) > 0);
-    let vault = plan.count(Part::Reliquary) > 0;
     let mut out = vec![];
-    if vault {
+    if has(&[Part::Reliquary]) {
         let pic = Pic::Shot(Shot::Part(Part::Reliquary));
-        out.push((pic, "O Relicário guarda a magia que acertar nele"));
+        out.push((pic, t!("combo.relicario")));
     }
-    let form = |f| pics::rune(Rune::Form(f));
-    if has(&[Part::Saw]) && !vault {
-        out.push((form(F::Dart), "O Dardo carrega a arma que acertar"));
-    }
-    out.push((form(F::Wave), "A Onda ecoa em volta da máquina"));
     if has(&[Part::Saw, Part::Spikes, Part::Fist, Part::Cannon]) {
-        let text = "Inimigo congelado se estilhaça: dano triplo";
-        out.push((pics::effect(E::Ice), text));
-    }
-    if has(&[Part::Barrel, Part::Cannon]) {
-        out.push((pics::effect(E::Blast), "Explosão bem maior"));
+        out.push((pics::effect(E::Ice), t!("combo.gelo")));
     }
     if has(&[Part::Saw]) {
-        out.push((pics::effect(E::Roots), "Quem está preso não sai da frente"));
+        out.push((pics::effect(E::Roots), t!("combo.raizes")));
     }
-    if has(&[Part::Wheel]) {
-        let text = "Empurrão: a máquina dispara para a frente";
-        out.push((pics::effect(E::Air), text));
-    }
-    out.push((
-        pics::effect(E::Fire),
-        "Fornalha em brasa: tudo mais rápido por 6 s",
-    ));
-    out.push((
-        pics::effect(E::Earth),
-        "Conserta e deixa a lataria dura por 10 s",
-    ));
-    out.truncate(4);
     out
 }
 
 fn number(v: f32) -> String {
-    format!("{v:.1}").replace(".0", "").replace('.', ",")
+    let text = format!("{v:.1}").replace(".0", "");
+    text.replace('.', t!("numero.decimal"))
 }
 
-pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize) {
+/// A Carga e a vida da máquina.
+pub fn meters(g: &Game, slot: usize) -> [Meter; 2] {
     let plan = &g.kit.plans[slot];
     let limit = g.world.limits.project;
     let (charge, hp) = (plan.charge(), plan.hp());
-    let value = (charge.to_string(), "de Carga", format!("limite {limit}"));
-    gauge(ui, parent, 238., value, charge as f32 / limit as f32, GOLD);
     let speed = if plan.wheels() > 0 {
-        format!("{} casas/s", number(plan.speed()))
+        t!("oficina.velocidade", n = number(plan.speed()))
     } else {
-        "fica parada".into()
+        t!("oficina.parada").into()
     };
-    let value = (format!("{}", hp.round()), "de vida", speed);
-    gauge(ui, parent, 262., value, hp / 1000., 0x7ddc6a);
+    [
+        Meter {
+            value: t!("oficina.carga", n = charge),
+            end: t!("oficina.limite", n = limit),
+            part: charge as f32 / limit as f32,
+            tone: GOLD,
+        },
+        Meter {
+            value: t!("oficina.vida", n = hp.round()),
+            end: speed,
+            part: hp / 1000.,
+            tone: 0x7ddc6a,
+        },
+    ]
+}
+
+/// As peças que dão caráter à máquina, das armas para o resto, com quantas há de cada.
+pub fn crew(plan: &Plan) -> Vec<(Part, String)> {
     let mut parts: Vec<Part> = vec![];
     for (_, p) in &plan.0 {
         if !parts.contains(&p.part) && !matches!(p.part, Part::Furnace | Part::Block) {
@@ -158,32 +173,58 @@ pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize)
         }
     }
     parts.sort_by_key(|p| std::cmp::Reverse((p.melee() || p.shoots(), p.sheet().charge)));
-    for (i, part) in parts.iter().take(6).enumerate() {
+    let name = |part: Part| match (plan.count(part), part.name()) {
+        (1, name) => name.to_owned(),
+        (n, name) => format!("{n}× {name}"),
+    };
+    parts.into_iter().map(|p| (p, name(p))).collect()
+}
+
+/// Quando ainda não há nada além da Fornalha.
+pub const BARE: &str = "oficina.so_fornalha";
+
+pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize) {
+    let plan = &g.kit.plans[slot];
+    for (m, y) in meters(g, slot).iter().zip([238., 262.]) {
+        gauge(ui, parent, y, m);
+    }
+    let parts = crew(plan);
+    for (i, (part, name)) in parts.iter().take(6).enumerate() {
         let (x, y) = (14. + (i % 2) as f32 * 188., 293. + (i / 2) as f32 * 42.);
         let pic = Pic::Shot(Shot::Part(*part));
         studio.pic(ui, parent, rect(x, y, 36., 36.), pic);
-        let n = plan.count(*part);
-        let name = part.sheet().name;
-        let name = if n > 1 {
-            format!("{n}× {name}")
-        } else {
-            name.into()
-        };
         ui.label(parent, x + 42., y, name, 14.5, CREAM);
         ui.label(parent, x + 42., y + 18., trait_of(*part), 12.5, MUTED);
     }
     if parts.is_empty() {
-        let text = "Só a Fornalha por enquanto. Escolha uma peça na esquerda.";
-        prose(ui, parent, (14., 296., 360.), text, 13.5, MUTED);
+        prose(ui, parent, (14., 296., 360.), t!(BARE), 13.5, MUTED);
+        return;
+    }
+    let combos = combos(plan);
+    if combos.is_empty() {
         return;
     }
     ui.panel(parent, rect(14., 424., 362., 1.), LINE, 1.);
-    title(ui, parent, 14., 430., "Com a magia da Mine");
-    for (i, (pic, text)) in combos(plan).into_iter().take(3).enumerate() {
+    title(ui, parent, 14., 430., t!("combo.titulo"));
+    for (i, (pic, text)) in combos.into_iter().enumerate() {
         let y = 451. + i as f32 * 26.;
         studio.pic(ui, parent, rect(14., y, 20., 20.), pic);
         ui.label(parent, 40., y + 1., text, 13.5, CREAM);
     }
+}
+
+/// Quanto uma peça custa, aguenta e quantas sobram.
+pub fn facts(g: &Game, part: Part) -> Vec<(&'static str, String)> {
+    let sheet = part.sheet();
+    let left = g.kit.left(Good::Part(part));
+    let mut all = vec![
+        ("s_carga", t!("oficina.carga", n = sheet.charge)),
+        ("s_vida", t!("oficina.vida", n = sheet.hp.round())),
+    ];
+    if part != Part::Furnace {
+        all.push(("i_mochila", t!("oficina.sobrando", n = left)));
+    }
+    all
 }
 
 /// Cartão do alto: a peça da vez, com o que custa, o que aguenta e o que faz.
@@ -210,25 +251,15 @@ pub fn card(
         ui.cmd.entity(e).insert(font);
         return;
     };
-    let sheet = part.sheet();
     let pic = Pic::Shot(Shot::Part(part));
     studio.pic(ui, parent, rect(12., 14., 124., 124.), pic);
-    let e = ui.label(parent, 146., 18., sheet.name, 22., CREAM);
+    let e = ui.label(parent, 146., 18., part.name(), 22., CREAM);
     let font = ui.font(40.).with_font_size(22.);
     ui.cmd.entity(e).insert(font);
-    let left = g.kit.left(about.unwrap());
-    let facts = [
-        ("s_carga", sheet.charge.to_string(), "de Carga"),
-        ("s_vida", format!("{}", sheet.hp.round()), "de vida"),
-        ("i_mochila", left.to_string(), "sobrando"),
-    ];
-    for (i, (file, n, what)) in facts.into_iter().enumerate() {
-        if part == Part::Furnace && i == 2 {
-            continue;
-        }
+    for (i, (file, text)) in facts(g, part).into_iter().enumerate() {
         let y = 52. + i as f32 * 27.;
         studio.pic(ui, parent, rect(146., y, 23., 23.), Pic::File(file));
-        ui.label(parent, 176., y + 1., format!("{n} {what}"), 14.5, CREAM);
+        ui.label(parent, 176., y + 1., text, 14.5, CREAM);
     }
-    prose(ui, parent, (16., 146., 358.), sheet.about, 14., MUTED);
+    prose(ui, parent, (16., 146., 358.), part.about(), 14., MUTED);
 }

@@ -32,5 +32,6 @@
  "tronco": [["quadril", [0, -0.022, 0.30], "peito", [0, -0.020, 0.50], 0.135]],
  "sola": [[0.088, -0.108, 0.0], [0.085, 0.030, 0.0]],
  "alisar_mais": [[[0.112, -0.02, 0.470], 0.075, 12], [[0.055, -0.03, 0.300], 0.085, 10]],
+ "mao_direita": {"golpe_1": "ferramenta", "golpe_2": "ferramenta", "golpe_3": "ferramenta", "contra": "ferramenta"},
  "mao_no_chao": 0.0
 }

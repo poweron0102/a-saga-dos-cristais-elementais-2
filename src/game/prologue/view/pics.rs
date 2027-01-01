@@ -12,7 +12,7 @@ use crate::game::{
     },
     ui::{Icon, Ui},
     visuals::{
-        art::{GLOW, Painter, Shape::*, pitch, v, yaw},
+        art::{Painter, pitch, yaw},
         machines,
     },
 };
@@ -39,9 +39,6 @@ pub enum Pic {
 pub enum Shot {
     Plan(usize),
     Part(Part),
-    /// Partes da Caldeira.
-    Hand,
-    Mouth,
 }
 
 const COLUMNS: usize = 8;
@@ -56,9 +53,7 @@ impl Shot {
     fn cell(self) -> usize {
         match self {
             Self::Plan(i) => i,
-            Self::Hand => 4,
-            Self::Mouth => 5,
-            Self::Part(p) => 6 + Part::ALL.iter().position(|q| *q == p).unwrap_or(0),
+            Self::Part(p) => 4 + Part::ALL.iter().position(|q| *q == p).unwrap_or(0),
         }
     }
 }
@@ -231,8 +226,7 @@ pub fn shoot(
         for e in std::mem::take(&mut studio.models) {
             p.commands.entity(e).despawn();
         }
-        let mut all = vec![Shot::Hand, Shot::Mouth];
-        all.extend((0..4).map(Shot::Plan));
+        let mut all: Vec<Shot> = (0..4).map(Shot::Plan).collect();
         all.extend(Part::ALL.map(Shot::Part));
         for shot in all {
             let e = pose(&mut p, shot, &g.kit.plans);
@@ -283,7 +277,7 @@ fn pose(p: &mut Painter, shot: Shot, plans: &[Plan; 4]) -> Entity {
             for (k, piece) in &plan.0 {
                 let at = Vec3::new(k[0] as f32, k[1] as f32, k[2] as f32) - middle;
                 let cell = p.group(g, at, Quat::IDENTITY);
-                fit(p, cell, *k, *piece, !plan.has([k[0], k[1] + 1, k[2]]));
+                fit(p, cell, *k, *piece, plan);
             }
         }
         Shot::Part(part) => {
@@ -294,35 +288,7 @@ fn pose(p: &mut Painter, shot: Shot, plans: &[Plan; 4]) -> Entity {
             };
             let g = p.nest(turned, Vec3::ZERO, yaw(aside), Vec3::splat(size));
             let g = p.nest(g, Vec3::ZERO, seat_of(part, 0), Vec3::ONE);
-            machines::part(p, g, part, true);
-        }
-        Shot::Hand => {
-            // A mão dela: palma de ferro e três dedos grossos.
-            let g = p.nest(turned, v(0., 0.35, 0.), pitch(0.5), Vec3::splat(1.95));
-            p.piece(g, Box, 0x3a4468, Vec3::ZERO, v(1.25, 0.5, 1.1));
-            p.piece(g, Tube, 0xffc65f, v(0., 0., 0.72), v(0.95, 0.5, 0.95));
-            for x in [-0.44, 0., 0.44] {
-                p.piece(g, Box, 0xd9824a, v(x, 0.02, -0.75), v(0.36, 0.5, 0.62));
-                p.piece(g, Box, 0xa85c38, v(x, -0.32, -1.02), v(0.34, 0.62, 0.34));
-            }
-        }
-        Shot::Mouth => {
-            let g = p.nest(turned, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(1.95));
-            p.piece(g, Box, 0xa85c38, Vec3::ZERO, v(1.7, 1.2, 0.5));
-            p.piece(g, Box, 0x1c1a26, v(0., 0., -0.22), v(1.4, 0.86, 0.2));
-            p.piece(
-                g,
-                Box,
-                0xff8a2a | GLOW,
-                v(0., -0.1, -0.24),
-                v(1.1, 0.5, 0.2),
-            );
-            for x in [-0.45, -0.15, 0.15, 0.45] {
-                for s in [-1., 1.] {
-                    let at = v(x, s * 0.28, -0.36);
-                    p.piece(g, Box, 0xc3d0e6, at, v(0.2, 0.36, 0.14));
-                }
-            }
+            machines::part(p, g, part, &machines::Links::default());
         }
     }
     root

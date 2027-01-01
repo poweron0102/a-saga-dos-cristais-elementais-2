@@ -1,4 +1,4 @@
-//! Mapa gigante para medir desempenho: as seis salas do prólogo, com inimigos e
+//! Mapa gigante para medir desempenho: seis áreas do prólogo, com inimigos e
 //! enfeites, espalhadas num campo aberto e repetidas quantas vezes se quiser. O campo
 //! liga tudo a pé, que é o caso mais caro para os caminhos.
 //!
@@ -6,8 +6,8 @@
 use super::{
     game::{Cx, Game},
     kit::{Good, Kit, Level},
-    rooms::{BENCH_ROOM, Prop, Room, Theme, room},
-    sculpt::{Ground, MARGIN, Scape, VALLEY, drift, snap},
+    rooms::{BENCH_ROOM, CANAL, CHASE, GARAGE, GATE, HEART, Prop, SCRAPYARD, Theme, solo},
+    sculpt::{Ground, MARGIN, Marks, Room, Scape, VALLEY, drift, snap},
 };
 use crate::game::rules::{
     Kind, RUDEUS,
@@ -28,7 +28,7 @@ pub fn set_times(n: usize) {
 pub fn kit(level: Level) -> Kit {
     Kit {
         room: BENCH_ROOM,
-        ..Kit::arriving(4, level)
+        ..Kit::arriving(CHASE, level)
     }
 }
 
@@ -48,7 +48,7 @@ struct Patch<'a> {
 }
 
 pub fn map() -> Room {
-    let base: Vec<Room> = (0..6).map(room).collect();
+    let base = [GATE, SCRAPYARD, CANAL, GARAGE, CHASE, HEART].map(solo);
     let strips = TIMES.load(Ordering::Relaxed) as i32 * 2;
     // Tantas colunas quantas deixarem o mapa mais perto de um quadrado.
     let columns = (1..=strips)
@@ -96,14 +96,10 @@ pub fn map() -> Room {
     quilt.mark('r', start - Vec2::X);
     quilt.mark('m', start + Vec2::X);
     Room {
-        name: "Mapa gigante",
-        over: "Benchmark",
-        theme: Theme::Canal,
         land: quilt.land,
         scape: quilt.scape,
         props: quilt.props,
-        zoom: 17.,
-        chase: false,
+        marks: vec![quilt.marks],
     }
 }
 
@@ -113,6 +109,7 @@ struct Quilt {
     land: Land,
     scape: Vec<Scape>,
     props: Vec<Prop>,
+    marks: Marks,
     done: Vec<bool>,
 }
 
@@ -125,12 +122,16 @@ impl Quilt {
             top: 0.,
             kind: Ground::Grass,
             wild: false,
+            bare: false,
+            free: false,
+            theme: Theme::Canal,
         };
         Self {
             play,
             land,
             scape: vec![bare; many],
             props: vec![],
+            marks: default(),
             done: vec![false; many],
         }
     }
@@ -141,7 +142,7 @@ impl Quilt {
 
     fn mark(&mut self, c: char, p: Vec2) {
         let p = (p + MARGIN as f32) * CELL;
-        self.land.marks.entry(c).or_default().push(p);
+        self.marks.entry(c).or_default().push(p);
     }
 
     /// Costura a sala inteira e devolve a largura dela.
@@ -173,16 +174,20 @@ impl Quilt {
             for x in 0..size.x {
                 let p = IVec2::new(x, z);
                 let (i, k) = (source(p), self.index(to + p));
-                // O que era paisagem vira campo.
-                if from.scape[i].wild {
+                // O que era paisagem vira campo, e o lago de lava também: ele cercaria a
+                // arena, e por aqui se anda por tudo.
+                if from.scape[i].wild || from.scape[i].kind == Ground::Lava {
                     continue;
                 }
                 let mut cell = from.land.cells[i];
                 cell.top -= base * CELL;
                 cell.deck = cell.deck.map(|d| d - base * CELL);
                 self.land.cells[k] = cell;
-                self.scape[k] = from.scape[i];
-                self.scape[k].top -= base;
+                self.scape[k] = Scape {
+                    top: from.scape[i].top - base,
+                    theme: Theme::Canal,
+                    ..from.scape[i]
+                };
                 self.done[k] = true;
             }
         }
@@ -191,7 +196,7 @@ impl Quilt {
             (p.cmpge(IVec2::ZERO) & p.cmplt(size)).all()
         };
         let shift = (to - low).as_vec2();
-        for (&c, spots) in &from.land.marks {
+        for (&c, spots) in &from.marks[0] {
             if !"12345E789".contains(c) {
                 continue;
             }
@@ -269,6 +274,9 @@ impl Quilt {
                     top,
                     kind,
                     wild: false,
+                    bare: false,
+                    free: false,
+                    theme: Theme::Canal,
                 };
                 continue;
             }
@@ -290,6 +298,9 @@ impl Quilt {
                 top,
                 kind: if rock { Ground::Rock } else { Ground::Grass },
                 wild: true,
+                bare: false,
+                free: out.x < -5 || out.y < -5 || top < -4.,
+                theme: Theme::Canal,
             };
         }
     }
@@ -315,7 +326,7 @@ pub async fn script(cx: Cx) {
             ('4', Kind::Automaton),
             ('5', Kind::Automaton),
         ] {
-            for p in g.world.land.all(c).to_vec() {
+            for p in g.spots(0, c).to_vec() {
                 let id = g.world.spawn(kind, p);
                 let f = g.world.foe_mut(id).unwrap();
                 f.born = 0.;
@@ -326,8 +337,8 @@ pub async fn script(cx: Cx) {
             }
         }
         for c in ['7', '8', '9'] {
-            for p in g.world.land.all(c).to_vec() {
-                g.place(p, true, &[(Good::Part(Part::Block), 1)], None);
+            for p in g.spots(0, c).to_vec() {
+                g.place(0, p, true, &[(Good::Part(Part::Block), 1)], None);
             }
         }
     });
@@ -382,7 +393,7 @@ mod tests {
         set_times(1);
         let r = map();
         let land = &r.land;
-        let start = land.mark('r');
+        let start = r.marks[0][&'r'][0];
         let walk = |i: usize| land.walkable(i);
         let from = std::iter::once((start, land.floor(start, 99.)));
         let field = land.field(land.whole(), from, walk, STEP, false);
@@ -395,9 +406,9 @@ mod tests {
             reached += usize::from(near);
         }
         assert!(reached * 100 > all * 85, "{reached} de {all}");
-        assert!(land.all('W').len() >= 4);
+        assert!(r.marks[0][&'W'].len() >= 4);
         for c in ['1', '2', '3', '4', '5', 'E'] {
-            assert!(!land.all(c).is_empty(), "faltou a marca {c}");
+            assert!(r.marks[0].contains_key(&c), "faltou a marca {c}");
         }
     }
 }

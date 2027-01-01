@@ -2,56 +2,38 @@
 use super::{super::pics, *};
 use crate::game::{
     prologue::view::pics::Pic,
-    rules::spell::{Effect, Form, Spell, around, hexes},
+    rules::spell::{Effect, Form, Gem, Spell, around, hexes},
 };
 use pics::Studio;
 
-pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, circle: &Circle) {
+/// O desenho da magia num botão de 50 de altura, `z` vezes maior.
+pub fn badge(ui: &mut Ui, studio: &Studio, parent: Entity, circle: &Circle, z: f32) {
+    let rect = |x: f32, y: f32, side: f32| rect(x * z, y * z, side * z, side * z);
     let spell = Spell::read(circle);
     let Some(n) = spell.first() else {
         let pic = Pic::Icon(crate::game::ui::Icon::Book);
-        studio.pic(ui, parent, rect(10., 9., 32., 32.), pic);
+        studio.pic(ui, parent, rect(10., 9., 32.), pic);
         return;
     };
     let form = pics::rune(Rune::Form(n.form));
-    studio.pic(ui, parent, rect(8., 5., 34., 34.), form);
+    studio.pic(ui, parent, rect(8., 5., 34.), form);
     if n.effect != Effect::Arcane {
-        let node = rect(26., 23., 22., 22.);
-        studio.pic(ui, parent, node, pics::effect(n.effect));
+        studio.pic(ui, parent, rect(26., 23., 22.), pics::effect(n.effect));
     }
 }
 
-pub fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game) -> Vec<(Good, Entity)> {
-    let known = g.kit.runes();
-    let mut y = 73.;
-    let mut out = vec![];
-    for k in 0..4 {
-        let own: Vec<Rune> = known
-            .iter()
-            .copied()
-            .filter(|r| crate::game::prologue::kit::shelf(*r).1 == k)
-            .collect();
-        let Some(first) = own.first() else { continue };
-        title(
-            ui,
-            parent,
-            26.,
-            y,
-            crate::game::prologue::kit::shelf(*first).0,
-        );
-        y += 20.;
-        for (i, r) in own.iter().enumerate() {
-            let good = Good::Rune(*r);
-            let at = (24. + (i % 4) as f32 * 71.5, y + (i / 4) as f32 * 78.);
-            out.push((good, tile(ui, studio, parent, at, good, g)));
-        }
-        y += own.len().div_ceil(4) as f32 * 78. + 6.;
+/// O nome da magia, se ela já sai.
+pub fn name(circle: &Circle) -> String {
+    let spell = Spell::read(circle);
+    if spell.valid() || circle.is_empty() {
+        spell.name()
+    } else {
+        t!("grimorio.incompleta").into()
     }
-    out
 }
 
 /// Meio da casa, dentro do painel do livro.
-fn center(k: Hex) -> Vec2 {
+pub fn center(k: Hex) -> Vec2 {
     let (q, r) = (f32::from(k.0), f32::from(k.1));
     Vec2::new(268. + 142. * (q + r / 2.), 239. + 123. * r)
 }
@@ -250,24 +232,43 @@ pub fn table(ui: &mut Ui, studio: &Studio, middle: Entity, g: &Game, slot: usize
         let e = ui
             .cmd
             .spawn((ChildOf(middle), boxed(center(k), 138., 120.)))
-            .observe(move |_: On<PointerOver>, mut desk: ResMut<Desk>| desk.cell = Some(k))
-            .observe(move |_: On<PointerOut>, mut desk: ResMut<Desk>| {
-                if desk.cell == Some(k) {
+            // Só o mouse que anda leva o cursor: a tela refeita não o puxa de volta.
+            .observe(move |_: On<PointerMove>, mut desk: ResMut<Desk>| {
+                if !desk.gear.pad() {
+                    desk.cell = Some(k);
+                }
+            })
+            .observe(move |e: On<PointerOut>, mut desk: ResMut<Desk>| {
+                // O dedo que sai deixa escolhida a casa em que tocou.
+                let stays = desk.gear.pad() || e.pointer.id.is_touch() && !desk.carry;
+                if desk.cell == Some(k) && !stays {
                     desk.cell = None;
                 }
             })
             .observe(move |e: On<PointerClick>, mut desk: ResMut<Desk>| {
                 desk.cell = Some(k);
+                if e.pointer.id.is_touch() && (desk.rune.is_none() || desk.carry) {
+                    // De mão vazia o toque só escolhe: tirar tem botão próprio.
+                    return;
+                }
                 desk.acts.push(match e.button {
                     PointerButton::Secondary => Do::Remove,
                     _ => Do::Place,
                 });
             })
-            .observe(move |_: On<PointerDragStart>, mut desk: ResMut<Desk>| {
+            .observe(move |e: On<PointerDragStart>, mut desk: ResMut<Desk>| {
                 // Arrastar uma peça do livro a tira de lá.
-                if desk.rune.is_none() {
+                if desk.rune.is_none() && !e.pointer.id.is_touch() {
                     desk.cell = Some(k);
                     desk.acts.push(Do::Place);
+                }
+            })
+            .observe(move |e: On<PointerDrag>, mut desk: ResMut<Desk>| {
+                let far = e.pointer.id.is_touch() && e.distance.length() > JITTER;
+                if far && desk.rune.is_none() && !desk.carry {
+                    desk.cell = Some(k);
+                    desk.acts.push(Do::Place);
+                    desk.carry = true;
                 }
             })
             .id();
@@ -276,73 +277,131 @@ pub fn table(ui: &mut Ui, studio: &Studio, middle: Entity, g: &Game, slot: usize
     ghost
 }
 
-/// O que cada elemento faz com o mapa.
+/// O que cada elemento faz com o mapa, na tabela de textos.
 fn scenery(e: Effect) -> &'static [&'static str] {
     match e {
         Effect::Arcane => &[],
-        Effect::Fire => &["Queima raízes", "Derrete gelo", "Acende braseiro"],
-        Effect::Water => &["Apaga fogo", "Empurra de leve"],
-        Effect::Earth => &["Banco de terra no rio, por 8 s"],
-        Effect::Air => &["Empurra quem estiver perto", "Espalha fogo"],
-        Effect::Steam => &["Faz flutuar por 1,6 s", "Derrete gelo"],
-        Effect::Magma => &["Vira pedra no rio, para sempre", "Queima raízes"],
-        Effect::Blast => &["Quebra rocha rachada", "Queima raízes"],
-        Effect::Ice => &["Congela o rio por 10 s", "Chão escorregadio"],
-        Effect::Roots => &["Ponte viva no rio", "A ponte pega fogo"],
-        Effect::Shards => &["Corta raízes", "Quebra rocha rachada"],
+        Effect::Fire => &[
+            "cenario.queima_raizes",
+            "cenario.derrete_gelo",
+            "cenario.acende_braseiro",
+        ],
+        Effect::Water => &["cenario.apaga_fogo", "cenario.empurra_leve"],
+        Effect::Earth => &["cenario.ergue_terra", "cenario.banco_de_areia"],
+        Effect::Air => &["cenario.empurra_perto", "cenario.espalha_fogo"],
+        Effect::Steam => &["cenario.flutua", "cenario.derrete_gelo"],
+        Effect::Magma => &["cenario.vira_pedra", "cenario.queima_raizes"],
+        Effect::Blast => &["cenario.quebra_rocha", "cenario.queima_raizes"],
+        Effect::Ice => &["cenario.congela_rio", "cenario.escorrega"],
+        Effect::Roots => &["cenario.ponte_viva", "cenario.ponte_queima"],
+        Effect::Shards => &["cenario.corta_raizes"],
     }
+}
+
+/// Quanto a magia gasta de mana.
+pub fn meter(circle: &Circle, spell: &Spell) -> Meter {
+    let times = 100 / spell.mana.max(1);
+    let end = if circle.is_empty() {
+        String::new()
+    } else if times > 1 {
+        t!("grimorio.seguidas", n = times)
+    } else {
+        t!("grimorio.uma_por_vez").into()
+    };
+    Meter {
+        value: t!("grimorio.mana", n = spell.mana),
+        end,
+        part: spell.mana as f32 / 60.,
+        tone: 0x5ab8ff,
+    }
+}
+
+/// O que falta para a magia existir.
+pub fn lack(circle: &Circle) -> &'static str {
+    t!(if circle.is_empty() {
+        "grimorio.circulo_vazio"
+    } else {
+        "grimorio.nada_encosta"
+    })
+}
+
+/// O que a forma faz, com o que os cristais põem nela.
+pub fn deed(form: Form, effect: Effect) -> String {
+    let text = Rune::Form(form).about();
+    if effect == Effect::Arcane {
+        return text.into();
+    }
+    let then = t!("grimorio.em_inimigos", feito = effect.deed());
+    format!("{text} {then}")
+}
+
+/// O que a magia muda no mapa.
+pub fn changes(spell: &Spell) -> Vec<(Effect, &'static str)> {
+    let mut effects: Vec<Effect> = vec![];
+    for n in spell.roots.iter().take(3) {
+        if n.effect != Effect::Arcane && !effects.contains(&n.effect) {
+            effects.push(n.effect);
+        }
+    }
+    let all = effects.into_iter();
+    all.flat_map(|e| scenery(e).iter().map(move |t| (e, t!(t))))
+        .collect()
 }
 
 pub fn sums(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, slot: usize) {
     let circle = &g.kit.circles[slot];
     let spell = Spell::read(circle);
-    let times = 100 / spell.mana.max(1);
-    let end = if circle.is_empty() {
-        String::new()
-    } else if times > 1 {
-        format!("{times} seguidas")
-    } else {
-        "uma por vez".into()
-    };
-    let value = (spell.mana.to_string(), "de mana", end);
-    gauge(ui, parent, 238., value, spell.mana as f32 / 60., 0x5ab8ff);
+    gauge(ui, parent, 238., &meter(circle, &spell));
     if spell.roots.is_empty() {
-        let text = if circle.is_empty() {
-            "O círculo está vazio."
-        } else {
-            "Nenhuma forma encosta na Mine."
-        };
-        prose(ui, parent, (14., 272., 360.), text, 14., MUTED);
+        prose(ui, parent, (14., 272., 360.), lack(circle), 14., MUTED);
     }
-    let mut effects = vec![];
     for (i, n) in spell.roots.iter().take(3).enumerate() {
         let y = 268. + i as f32 * 74.;
         let pic = pics::rune(Rune::Form(n.form));
         studio.pic(ui, parent, rect(14., y, 36., 36.), pic);
-        ui.label(parent, 58., y + 3., "No clique", 12.5, GOLD);
-        ui.label(parent, 120., y, n.title(), 15.5, CREAM);
-        let mut text = Rune::Form(n.form).about().to_owned();
-        if n.effect != Effect::Arcane {
-            text += &format!(" Em inimigos, {}.", n.effect.deed());
-            if !effects.contains(&n.effect) {
-                effects.push(n.effect);
-            }
+        let line = row(ui, parent, 7.);
+        ui.cmd.entity(line).insert(Node {
+            position_type: PositionType::Absolute,
+            left: px(58),
+            top: px(y),
+            column_gap: px(7),
+            align_items: AlignItems::Baseline,
+            ..default()
+        });
+        for (text, size, c) in [
+            (t!("grimorio.na_hora"), 12.5, GOLD),
+            (&n.title(), 15.5, CREAM),
+        ] {
+            let e = ui.label(line, 0., 0., text, size, c);
+            ui.cmd.entity(e).insert(Node::default());
         }
+        let text = deed(n.form, n.effect);
         prose(ui, parent, (58., y + 21., 318.), &text, 13.5, MUTED);
     }
-    if effects.is_empty() {
+    let all = changes(&spell);
+    if all.is_empty() {
         return;
     }
     ui.panel(parent, rect(14., 430., 362., 1.), LINE, 1.);
-    title(ui, parent, 14., 437., "No cenário");
-    let all = effects
-        .iter()
-        .flat_map(|e| scenery(*e).iter().map(move |t| (*e, *t)));
-    for (i, (e, text)) in all.take(3).enumerate() {
+    title(ui, parent, 14., 437., t!("grimorio.no_cenario"));
+    for (i, (e, text)) in all.into_iter().take(3).enumerate() {
         let y = 459. + i as f32 * 24.;
         studio.pic(ui, parent, rect(14., y, 19., 19.), pics::effect(e));
         ui.label(parent, 39., y, text, 13.5, CREAM);
     }
+}
+
+/// Dois cristais diferentes na mesma forma viram outra coisa: o outro cristal e o que sai.
+pub fn mixes(g: &Game, gem: Gem) -> Vec<(Rune, Effect)> {
+    let others = g.kit.runes().into_iter();
+    others
+        .filter(|x| matches!(x, Rune::Gem(x) if *x != gem))
+        .filter_map(|x| {
+            let dart = ((1, 0), Rune::Form(Form::Dart));
+            let mix = Circle::from([dart, ((0, 1), Rune::Gem(gem)), ((1, -1), x)]);
+            Some((x, Spell::read(&mix).first()?.effect))
+        })
+        .collect()
 }
 
 /// Cartão do alto: a runa da vez. Sem nenhuma, o que dois cristais viram juntos.
@@ -393,35 +452,19 @@ pub fn card(
         parent,
         134.,
         53.,
-        format!("{} de mana", r.mana()),
+        t!("grimorio.mana", n = r.mana()),
         14.5,
         CREAM,
     );
     match r {
         Rune::Gem(gem) => {
-            let deed = format!("Em inimigos, {}.", gem.effect().deed());
+            let deed = t!("grimorio.em_inimigos", feito = gem.effect().deed());
             prose(ui, parent, (18., 96., 356.), &deed, 14., MUTED);
-            // Dois cristais diferentes na mesma forma viram outra coisa.
-            let others: Vec<_> = g
-                .kit
-                .runes()
-                .into_iter()
-                .filter_map(|x| match x {
-                    Rune::Gem(x) if x != gem => Some(x),
-                    _ => None,
-                })
-                .collect();
-            for (i, x) in others.into_iter().enumerate() {
-                let (a, b) = (Rune::Gem(gem), Rune::Gem(x));
-                let mix =
-                    Circle::from([((1, 0), Rune::Form(Form::Dart)), ((0, 1), a), ((1, -1), b)]);
-                let Some(e) = Spell::read(&mix).first().map(|n| n.effect) else {
-                    continue;
-                };
+            for (i, (x, e)) in mixes(g, gem).into_iter().enumerate() {
                 let y = 124. + i as f32 * 31.;
-                studio.pic(ui, parent, rect(18., y, 26., 26.), pics::rune(a));
+                studio.pic(ui, parent, rect(18., y, 26., 26.), pics::rune(r));
                 ui.label(parent, 50., y + 2., "+", 16., MUTED);
-                studio.pic(ui, parent, rect(66., y, 26., 26.), pics::rune(b));
+                studio.pic(ui, parent, rect(66., y, 26., 26.), pics::rune(x));
                 ui.label(parent, 98., y + 2., "=", 16., MUTED);
                 studio.pic(ui, parent, rect(116., y, 26., 26.), pics::effect(e));
                 let text = format!("{}: {}", e.name(), e.deed());

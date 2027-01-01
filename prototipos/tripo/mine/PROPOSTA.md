@@ -21,7 +21,7 @@ Vídeos: [ação](telas/acao.mp4), [conversa](telas/conversa.mp4), [outros movim
 ## O que existe
 
 - **UV e pintura novas**, aprovadas em 24/12/2026: de 1.276 pedaços para 97, textura refeita na Tripo e cores acertadas aqui. Veja [retextura](retextura/LEIA.md).
-- **Boca nova**, com lábios, dentes e língua.
+- **Boca nova**, com lábios, dentes e língua. Refeita em 28/12/2026: fio fino, língua em degradê, corado e brilho no lábio ([vídeo](../../bocas/antes_depois.mp4)).
 - **Acessórios**: cajado, Grimório fechado, preso à cintura por duas tiras de couro com fivela, e Grimório aberto na mão.
 - **Esqueleto**: 132 ossos. A capa e a saia são pano simulado, que bate no corpo e não o atravessa. O cabelo balança e se mexe com o vento.
 - **42 movimentos**: andar e correr em todas as direções, as sete magias, esquiva, dano, vento, queda, gelo, flutuar no Vapor, abatida e reviver, carona, livro e gestos de conversa. Correndo, a magia usa só a parte de cima do corpo.

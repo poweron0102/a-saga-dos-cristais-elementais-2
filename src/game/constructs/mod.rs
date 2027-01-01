@@ -189,7 +189,7 @@ impl Site<'_, '_> {
                     .any(|(_, _, t, _)| t.translation.xz().distance(p) < 0.89)
                 || p.distance(self.terrain.gate) < 1.35
             {
-                return Err("Espaço ocupado   •   Mude de posição ou desmonte com H / B");
+                return Err("Espaço ocupado   •   Mude de posição ou desmonte com {H|B}");
             }
         }
         Ok(())

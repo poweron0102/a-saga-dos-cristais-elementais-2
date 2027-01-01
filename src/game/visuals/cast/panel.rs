@@ -90,6 +90,7 @@ struct Speech;
 pub fn plugin(app: &mut App) {
     app.init_resource::<Open>()
         .init_resource::<Hidden>()
+        .init_resource::<ui::Screen>()
         .add_systems(Startup, build)
         .add_systems(Update, (ui::scale, hide, fill, paint, follow, tell).chain())
         .add_systems(PostUpdate, thumbs.before(bevy::ui::UiSystems::Prepare));

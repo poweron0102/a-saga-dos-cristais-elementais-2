@@ -5,12 +5,18 @@ use super::{
     actors::SIDE,
     canvas::{Canvas, Ink},
     fx::{Bit, Look, Swarm, glow_of, hues},
-    ground,
+    ground, relics,
+    wand::{self, Wand},
 };
 use crate::game::{
-    prologue::game::Game,
+    prologue::{
+        game::Game,
+        rooms::{self, Prop, Theme},
+        sculpt::MARGIN,
+    },
     rules::{
         BLOCK, Cue, Kind, Mark, Notice, RUDEUS, Shape, facing,
+        hammer::SLAM,
         land::{Crossing, SCALE, Tile},
         parts::Part,
         spell::Effect,
@@ -29,6 +35,8 @@ struct Flight {
     to: Vec3,
     t: f32,
     lasts: f32,
+    /// Brasa, e não pedra.
+    hot: bool,
 }
 
 #[derive(Resource, Default)]
@@ -55,6 +63,7 @@ pub fn hear(
     settings: Res<Settings>,
     mut swarm: ResMut<Swarm>,
     mut air: ResMut<Air>,
+    mut wand: ResMut<Wand>,
     mut speaker: Speaker,
     mut room: Local<u32>,
 ) {
@@ -69,6 +78,9 @@ pub fn hear(
         speaker.play(name, volume);
     }
     for cue in std::mem::take(&mut g.cues) {
+        if let Cue::Conjure(p, e) = cue {
+            wand.spark(p, e);
+        }
         one(&g, &mut swarm, &mut air, &mut speaker, cue);
     }
 }
@@ -86,15 +98,33 @@ fn voice(e: Effect) -> (&'static str, f32) {
     }
 }
 
+/// O martelo acertou. Os dois primeiros são secos; o terceiro racha o chão.
+fn blow(s: &mut Swarm, sound: &mut Speaker, p: Vec3, n: usize, caught: bool) {
+    if n < SLAM {
+        let k = n as f32;
+        s.sparks(p, 7. + 4. * k, 0xffe9b0);
+        s.ripple(p, 0.8 + 0.5 * k, 0.16, 0.35, Ink::lit(0xfff2c8, 1.4), 0.6);
+        sound.play(if n == 0 { "metal" } else { "impacto" }, 0.32);
+        return;
+    }
+    let floor = p - Vec3::Y * (0.6 * SCALE - 0.08);
+    s.ripple(floor, 2.7, 0.34, 0.55, Ink::lit(0xffd890, 1.3), 0.7);
+    s.ripple(floor, 1.6, 0.22, 0.3, Ink::lit(0xffffff, 1.4), 0.6);
+    s.dust(floor, 9., 0.9, 0xc9b28a);
+    s.chips(floor + Vec3::Y * 0.1, 7., 0xa98a68, 4., floor.y);
+    if caught {
+        s.sparks(p, 14., 0xffd36a);
+    }
+    sound.play_at("impacto", 0.6, 0.72);
+}
+
 fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
     let up = Vec3::Y * 0.1;
     let water = Ink::lit(0xbfe9ff, 0.8);
     match cue {
         // ---------- magia ----------
-        Cue::Conjure(p, e) => {
-            let p = p * SCALE;
-            s.burst(p, e, 0.5);
-            s.ripple(p, 0.9, 0.25, 0.3, Ink::lit(glow_of(e), 1.4), 0.6);
+        // O clarão sai da ponta do cajado, em `wand`.
+        Cue::Conjure(_, e) => {
             sound.play("runa", 0.22);
             let (name, volume) = voice(e);
             sound.play(name, volume);
@@ -141,6 +171,12 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.dust(p, 6., 1., 0xb99a78);
             sound.play("impacto", 0.45);
         }
+        Cue::Heave(p) => {
+            let p = p * SCALE;
+            s.chips(p + up, 5., 0x7a5232, 3.2, p.y);
+            s.dust(p, 2.5, 0.8, 0xa07850);
+            sound.play("impacto", 0.16);
+        }
         Cue::Cut(p) => {
             let p = p * SCALE;
             s.burst(p + Vec3::Y * 0.6, Effect::Roots, 0.8);
@@ -152,9 +188,16 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.dust(p * SCALE, 6., 0.9, 0xc9b28a);
             sound.play("portao", 0.6);
         }
-        Cue::Gate(_, p) => {
+        Cue::Gate(p) => {
             s.dust(p * SCALE, 10., 1.6, 0xb9a48a);
             sound.play("portao", 0.6);
+        }
+        Cue::Mill(p) => {
+            let p = p * SCALE;
+            s.burst(p + Vec3::Y * 3., Effect::Air, 1.6);
+            s.dust(p, 6., 1.2, 0xe6ecf4);
+            sound.play("vento", 0.5);
+            sound.play("metal", 0.4);
         }
         Cue::Splash(p) => {
             let q = ground::surface(&g.world.land, p.xz()).unwrap_or(p.y * SCALE);
@@ -182,6 +225,10 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
                 );
             }
             s.sparks(p + Vec3::Y * 0.7, 8., 0xff8a4a);
+            // Uma onda abre muitos anéis de uma vez, e a marca só aparece em alguns.
+            if s.rng.next() < 0.3 {
+                sigil(s, p + Vec3::Y * 0.1);
+            }
             sound.play("portal", 0.22);
         }
         // ---------- pancadas ----------
@@ -338,6 +385,25 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             let _ = p;
             sound.play("esquiva", 0.22);
         }
+        Cue::Blow(p, n, caught) => blow(s, sound, p * SCALE, n, caught),
+        Cue::Parry(p, dir) => {
+            let d = v(dir.x, 0., dir.y);
+            let side = v(-d.z, 0., d.x);
+            let p = p * SCALE + d * 0.75;
+            let ink = Ink::lit(0x9fecff, 1.9);
+            // Um arco de luz na frente do escudo.
+            let arc = |k: f32| p + side * k + d * (0.3 - k * k * 0.35);
+            for k in -4..4 {
+                let k = k as f32 * 0.25;
+                s.streak([arc(k), arc(k + 0.25)], 0.2, 0.22, ink, [0.8; 2]);
+            }
+            s.sparks(p, 16., 0xffe9a0);
+            s.sparks(p, 8., 0x9fecff);
+            s.ripple(p - Vec3::Y * 0.5, 2., 0.28, 0.4, ink, 0.7);
+            s.blaze(p, 0x9fecff, 1.4, 0.16);
+            sound.play("metal", 0.6);
+            sound.play("impacto", 0.4);
+        }
         Cue::Picked(_, p) => {
             let p = p * SCALE;
             s.ripple(p, 1.2, 0.45, 0.35, Ink::lit(0xffd36a, 1.6), 0.8);
@@ -407,11 +473,21 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
                 0.6,
             );
         }
-        Cue::Temper(id, e) => {
-            if let Some(m) = g.world.machine(id) {
-                s.burst(m.pos() * SCALE + Vec3::Y * 0.8, e, 1.8);
+        Cue::Slipped(p, e) => {
+            // Gotas da cor da magia correm pela lataria até o chão.
+            let p = p * SCALE;
+            for k in 0..14 {
+                let side = Vec2::from_angle(k as f32 * 0.449) * 1.1;
+                let from = p + Vec3::new(side.x, s.rng.swing() * 0.3, side.y);
+                let way = Vec3::new(side.x, 0.2, side.y) * 0.7;
+                s.add(
+                    Bit::new(Look::Glow, from, way, 0.22, 0.8, Ink::lit(glow_of(e), 1.3))
+                        .falls(9., p.y - 1.2)
+                        .grows(0.6),
+                );
             }
-            sound.play("prisma", 0.4);
+            s.smoke(p, 2., 0.3);
+            sound.play("vapor", 0.25);
         }
         Cue::Dented(p, wear) => {
             s.chips(p * SCALE, 3. + f32::from(wear) * 2., 0x8a93a8, 3., f32::MIN);
@@ -444,7 +520,7 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.sparks(p * SCALE, 7., 0x9affc0);
             sound.play("metal", 0.35);
         }
-        Cue::Rebuilt(p) | Cue::Loaded(p, _) => {
+        Cue::Rebuilt(p) => {
             s.sparks(p * SCALE, 9., 0x9af2ff);
             s.ripple(p * SCALE, 0.8, 0.3, 0.3, Ink::lit(0x54e6ff, 1.4), 0.7);
             sound.play("confirmar", 0.35);
@@ -470,15 +546,18 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             );
             s.sparks(p, 5., 0xffc87a);
         }
-        Cue::Detonate(p, e) => {
-            s.boom(p * SCALE, 1.3, Some(e));
-            sound.play("explosao", 0.4);
-        }
         Cue::Filled(id, e) => {
             if let Some(m) = g.world.machine(id) {
                 s.burst(m.pos() * SCALE + Vec3::Y * 1.4, e, 1.);
             }
             sound.play("prisma", 0.4);
+        }
+        Cue::Spent(p, e) => {
+            let p = p * SCALE;
+            s.burst(p, e, 0.8);
+            s.ripple(p, 1.3, 0.4, 0.4, Ink::lit(0xffd36a, 1.3), 0.7);
+            s.smoke(p + Vec3::Y * 0.3, 3., 0.35);
+            sound.play("prisma", 0.35);
         }
         Cue::Emptied(p) => s.smoke(p * SCALE, 2., 0.4),
         // ---------- Caldeira ----------
@@ -519,15 +598,25 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.steam(p, 24., 2.2);
             sound.play("explosao", 1.);
         }
-        Cue::MouthOpen(p, steam) => {
-            s.ripple(
-                p * SCALE,
-                1.2,
-                0.3,
-                0.4,
-                Ink::lit(if steam { 0xbfe8ff } else { 0xff8a34 }, 1.4),
-                0.7,
-            );
+        Cue::Warn(p, wet) => {
+            // Um brilho que fecha no lugar de onde vem o golpe.
+            let p = p * SCALE;
+            let c = if wet { 0xbfe8ff } else { 0xffb04a };
+            s.sparks(p, 9., c);
+            s.blaze(p, c, 2.4, 0.28);
+            s.ripple(p, 1.9, 0.34, 0.5, Ink::lit(c, 1.6), 0.8);
+            sound.play(if wet { "vapor" } else { "metal" }, 0.5);
+            sound.play("aviso", 0.4);
+        }
+        Cue::Swatted(p) => {
+            air.flights.retain(|f| f.hot);
+            let p = p * SCALE;
+            s.boom(p, 1.1, Some(Effect::Earth));
+            s.chips(p, 18., 0x8a6a5c, 7., p.y - 3.);
+            sound.play("impacto", 0.6);
+        }
+        Cue::MouthOpen(p) => {
+            s.ripple(p * SCALE, 1.2, 0.3, 0.4, Ink::lit(0xff8a34, 1.4), 0.7);
             sound.play("aviso", 0.35);
             sound.play("portao", 0.25);
         }
@@ -547,25 +636,86 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             s.dust(p * SCALE, 4. + force * 6., 0.8 + force * 0.5, 0xb9a48a);
             sound.play("impacto", 0.2 + force * 0.2);
         }
-        Cue::Hurl { from, to, lasts } => {
+        Cue::Hurl {
+            from,
+            to,
+            lasts,
+            hot,
+        } => {
             air.flights.push(Flight {
                 from: from * SCALE,
                 to: to * SCALE,
                 t: 0.,
                 lasts,
+                hot,
             });
-            sound.play("rugido", 0.3);
+            sound.play(if hot { "foco" } else { "rugido" }, 0.3);
         }
     }
 }
 
+/// O ar de cada lugar: riscos de vento no alto da montanha, poeira na pedreira.
+fn breeze(s: &mut Swarm, g: &Game, eye: Vec3, dt: f32) {
+    if g.room == rooms::BENCH_ROOM {
+        return;
+    }
+    let (from, to, k) = rooms::climate(eye.z - MARGIN as f32);
+    let share = |t: Theme| {
+        let mut much = 0.;
+        if from == t {
+            much += 1. - k;
+        }
+        if to == t {
+            much += k;
+        }
+        much
+    };
+    let spot = |s: &mut Swarm| eye + v(s.rng.swing() * 17., s.rng.next() * 6., s.rng.swing() * 13.);
+    let high = share(Theme::Gale) + share(Theme::Night) * 0.4;
+    for _ in 0..s.count(30. * dt * high) {
+        let at = spot(s) - Vec3::X * 7.;
+        let vel = v(13. + s.rng.next() * 7., s.rng.swing() * 0.5, 2.5);
+        let ink = Ink::lit(0xffffff, 0.9);
+        s.add(Bit::new(Look::Dash, at, vel, 0.07, 0.8, ink).clear(0.5));
+    }
+    for _ in 0..s.count(7. * dt * share(Theme::Earth)) {
+        let at = spot(s);
+        let vel = v(0.7, 0.12 + s.rng.next() * 0.2, 0.2);
+        let ink = Ink::lit(0xffe2a8, 0.7);
+        s.add(Bit::new(Look::Glow, at, vel, 0.09, 3.2, ink).clear(0.4));
+    }
+}
+
 /// O que dura: fogo, brasa, magia no ar, máquina em pane.
-pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut air: ResMut<Air>) {
+pub fn linger(
+    time: Res<Time>,
+    stage: Res<Stage>,
+    wand: Res<Wand>,
+    mut swarm: ResMut<Swarm>,
+    mut air: ResMut<Air>,
+) {
     let g = stage.game();
     let dt = time.delta_secs();
     let s = &mut *swarm;
     let w = &g.world;
     let focus = w.heroes[g.who].at;
+    breeze(s, &g, stage.eye, dt);
+    for prop in &g.props {
+        let Prop::Vent(x, z, h) = *prop else {
+            continue;
+        };
+        // Da conta do mapa para a da tela.
+        let q = Vec2::new(x, z) + MARGIN as f32;
+        if q.distance_squared(stage.eye.xz()) > 900. {
+            continue;
+        }
+        let Some(i) = w.land.index(q.x as i32, q.y as i32) else {
+            continue;
+        };
+        let (at, way) = relics::spout(v(q.x, g.scape[i].top, q.y), h);
+        let puff = 0.6 + 0.4 * (time.elapsed_secs() * 1.7 + x).sin();
+        jet(s, at, way, 16. * puff * dt);
+    }
     for &i in w.land.live() {
         let c = &w.land.cells[i];
         let hot = c.puddle.is_some_and(|p| p.0 == Effect::Magma);
@@ -631,11 +781,6 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
                 let front = v(b.dir.x, 0., b.dir.y) * 0.8;
                 s.sparks(at + front, 2., 0xffc87a);
             }
-            if let Some((e, _)) = b.dose
-                && s.count(dt * 14.) > 0
-            {
-                s.burst(at, e, 0.12);
-            }
         }
         let at = m.pos() * SCALE;
         if m.panic > 0. {
@@ -678,6 +823,9 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
         let [core, body, end] = hues(e);
         match &c.shape {
             Shape::Dart { r, .. } => {
+                let Some(wand::Flight { at, .. }) = wand.dart(&stage, c) else {
+                    continue;
+                };
                 for _ in 0..s.count(46. * dt) {
                     let off = Vec3::new(s.rng.swing(), s.rng.swing(), s.rng.swing()) * r * 0.8;
                     let look = if e == Effect::Steam {
@@ -696,7 +844,9 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
                 s.blaze(at, glow_of(e), 0.9 + r, 0.05);
             }
             Shape::Breath { reach, half, .. } => {
-                s.breath(at, dir, reach * SCALE, *half, e, dt);
+                if let Some((from, way)) = wand.breath(&stage, c, reach * SCALE) {
+                    s.breath(from, way.normalize_or(dir), way.length(), *half, e, dt);
+                }
             }
             Shape::Wave { lasts, reach } => {
                 let k = (c.t / lasts).clamp(0., 1.);
@@ -739,7 +889,13 @@ pub fn linger(time: Res<Time>, stage: Res<Stage>, mut swarm: ResMut<Swarm>, mut 
         if s.count(dt * 24.) > 0 {
             s.smoke(p, 1., 0.5);
         }
-        flame(s, p, 0.4);
+        if f.hot {
+            flame(s, p, 0.4);
+            flame(s, p, 0.2);
+            s.blaze(p, 0xff8a34, 1.2, 0.05);
+        } else {
+            s.dust(p, 0.4, 0.5, 0x9a7a68);
+        }
     }
     air.flights.retain(|f| f.t < f.lasts);
     for n in &mut air.numbers {
@@ -783,6 +939,41 @@ fn arc(f: &Flight) -> Vec3 {
     f.from.lerp(f.to, k) + Vec3::Y * (k * (1. - k)) * 4. * 6.
 }
 
+/// A marca de quem mandou os inimigos, riscada por um instante no chão do anel, na cor
+/// dele e mais fraca. Falta um pedaço: quem quiser que preste atenção.
+fn sigil(s: &mut Swarm, at: Vec3) {
+    /// Raio, e quantos dentes já se apagaram.
+    const REACH: f32 = 1.3;
+    const LOST: usize = 3;
+    let ink = Ink::lit(0xff7a4a, 0.9);
+    let teeth = relics::teeth().into_iter().skip(LOST);
+    for (line, wide) in relics::RUNE
+        .into_iter()
+        .map(|l| (l, 0.13))
+        .chain(teeth.map(|l| (l, 0.2)))
+    {
+        let ends = line.map(|p| at + relics::laid(p, REACH));
+        s.streak(ends, wide, 0.9, ink, [0.5, 0.5]);
+    }
+}
+
+/// O cano que solta vapor, no rumo da boca, em sopros que vão e voltam.
+fn jet(s: &mut Swarm, at: Vec3, way: Vec3, rate: f32) {
+    let [core, _, end] = hues(Effect::Steam);
+    for _ in 0..s.count(rate) {
+        let stray = v(s.rng.swing(), s.rng.swing(), s.rng.swing());
+        let vel = way * (2.6 + s.rng.next() * 1.4) + stray * 0.35 + Vec3::Y * 0.5;
+        let life = 1.1 + s.rng.next() * 0.8;
+        s.add(
+            Bit::new(Look::Puff, at + stray * 0.12, vel, 0.42, life, core)
+                .slows(1.3)
+                .fades(end)
+                .grows(4.2)
+                .clear(0.36),
+        );
+    }
+}
+
 // ---------- pintura ----------
 fn wedge(n: &Notice, k: f32) -> Vec<Vec2> {
     let at = n.at;
@@ -808,12 +999,70 @@ fn wedge(n: &Notice, k: f32) -> Vec<Vec2> {
     }
 }
 
+/// A mira do dedo, deitada no chão: o que a magia alcança, na cor dela. Quem pede só
+/// aponta, porque é a Mine que vai se colocar.
+fn lead(
+    c: &mut Canvas,
+    stage: &Stage,
+    g: &Game,
+    l: super::input::Lead,
+    top: impl Fn(i32, i32) -> Option<f32> + Copy,
+) {
+    use crate::game::rules::spell::Form;
+    let h = &g.world.heroes[l.who];
+    let pose = Pose {
+        at: h.pos(),
+        angle: 0.,
+    };
+    let at = stage.seen(Body::Hero(l.who), pose).0.xz();
+    let Some(n) = g.spells[l.slot].first() else {
+        return;
+    };
+    let turn = |v: Vec2| at + (l.way * v.x + l.way.perp() * v.y) * SCALE;
+    let arc = |r: f32, half: f32, n: usize| {
+        (0..=n).map(move |i| {
+            let a = -half + half * 2. * i as f32 / n as f32;
+            turn(Vec2::from_angle(a) * r)
+        })
+    };
+    let strip = |from: f32, to: f32, wide: f32| {
+        let h = wide / 2.;
+        vec![
+            turn(Vec2::new(from, -h)),
+            turn(Vec2::new(to, -h)),
+            turn(Vec2::new(to, h)),
+            turn(Vec2::new(from, h)),
+        ]
+    };
+    let shape = match n.form {
+        _ if l.who == RUDEUS && !g.rider_casts() => strip(0.6, 5., 0.34),
+        Form::Breath => {
+            let mut p = vec![at];
+            p.extend(arc(4.6, 0.42, 12));
+            p
+        }
+        Form::Wave => arc(2.3, TAU / 2., 32).collect(),
+        _ => strip(0.6, 7., 0.5),
+    };
+    let tone = if l.off { 0x8b9cb4 } else { n.effect.color() };
+    let (fill, edge) = (Ink::lit(tone, 0.9), Ink::lit(tone, 1.5));
+    let dim = if l.off { 0.4 } else { 1. };
+    c.drape(&shape, top, fill, 0.3 * dim);
+    let middle = shape.iter().sum::<Vec2>() / shape.len() as f32;
+    for i in 0..shape.len() {
+        let (a, b) = (shape[i], shape[(i + 1) % shape.len()]);
+        let inside = |p: Vec2| p + (middle - p).normalize_or_zero() * 0.09;
+        c.drape(&[a, b, inside(b), inside(a)], top, edge, 0.9 * dim);
+    }
+}
+
 pub fn paint(
     mut commands: Commands,
     time: Res<Time>,
     stage: Res<Stage>,
     settings: Res<Settings>,
     swarm: Res<Swarm>,
+    wand: Res<Wand>,
     air: Res<Air>,
     mut canvas: ResMut<Canvas>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -853,7 +1102,10 @@ pub fn paint(
             c.drape(&[a, b, inside(b), inside(a)], top, edge, 0.85);
         }
     }
-    if let Some((p, r)) = g.mark {
+    if let Some(l) = stage.lead.filter(|_| !g.scene) {
+        lead(c, &stage, &g, l, top);
+    }
+    if let Some((p, r)) = g.mark.filter(|m| !stage.hides(&g, m.0 * SCALE)) {
         let y = flat(p) + 0.08;
         let at = v(p.x * SCALE, y, p.y * SCALE);
         let k = 1. + (now * 3.).sin() * 0.06;
@@ -880,6 +1132,10 @@ pub fn paint(
         // As cores são as mesmas da conversa e dos kits.
         let c0 = if i == RUDEUS { 0xffc65f } else { 0xff98c5 };
         c.stain(at, 1.25, Ink::flat(0x140c1e), 0.32);
+        // No mirante ninguém comanda ninguém.
+        if g.vista.is_some_and(|v| v.open) || g.lens.is_some() {
+            continue;
+        }
         if g.coop || g.who == i {
             c.ring(at + up_by(0.012), 0.56, 0.68, Ink::lit(c0, 1.2), 0.85);
             let d = v(h.dir.x, 0., h.dir.y);
@@ -906,6 +1162,31 @@ pub fn paint(
             guard(c, at, h.dir);
         }
     }
+    // Onde a magia do controle vai pegar no cenário, na cor de quem mira.
+    for (i, p) in g.orders.spot.iter().enumerate() {
+        let Some(p) = p.filter(|_| !g.scene && !stage.halted) else {
+            continue;
+        };
+        let tone = Ink::lit(if i == RUDEUS { 0xffc65f } else { 0xff98c5 }, 1.4);
+        let Some(k) = w.land.find(p.xz()) else {
+            continue;
+        };
+        // A mira pode estar dentro do bloco. A marca fica em cima dele.
+        let wall = w.land.solid(k);
+        let lift = if wall { 2.25 } else { 0.06 } + (now * 4.).sin() * 0.04;
+        let at = v(p.x, w.land.cells[k].top, p.z) * SCALE + Vec3::Y * lift;
+        if !wall {
+            c.ring(at, 0.4, 0.52, tone, 0.9);
+        }
+        // Uma ponta para baixo, em cima do bloco, com beirada escura para não sumir.
+        let tip = at + Vec3::Y * 0.3;
+        for (ink, wide, near) in [(Ink::flat(0x140c1e), 0.34, 0.), (tone, 0.18, 0.04)] {
+            for side in [-0.5, 0.5] {
+                let from = tip + v(side, 0.62, 0.) + Vec3::splat(near);
+                c.streak(from, tip + Vec3::splat(near), wide, ink, [0.95, 0.95]);
+            }
+        }
+    }
     rings.draw(c, &stage, &g, now, time.delta_secs());
     for f in w.around_us().filter(|f| !f.dead && f.limb.is_none()) {
         let at = stage
@@ -917,6 +1198,9 @@ pub fn paint(
                 },
             )
             .0;
+        if stage.hides(&g, at.xz()) {
+            continue;
+        }
         let y = f.ground * SCALE + 0.05;
         c.stain(v(at.x, y, at.z), f.r * SCALE * 3., Ink::flat(0x140c1e), 0.3);
         let tall = f.tall * SCALE;
@@ -985,6 +1269,14 @@ pub fn paint(
     }
     for f in &air.flights {
         let p = arc(f);
+        if f.hot {
+            // Uma bola de fogo, com o miolo claro.
+            for (size, tone, k) in [(0.95, 0xff6a24, 6.), (0.6, 0xffd27a, -9.)] {
+                let turn = yaw(f.t * k) * Quat::from_rotation_x(f.t * k * 1.3);
+                c.cube(p, Vec3::splat(size), turn, Ink::lit(tone, 1.8), 0.);
+            }
+            continue;
+        }
         c.cube(
             p,
             Vec3::splat(1.5),
@@ -1051,6 +1343,9 @@ pub fn paint(
     // ---------- máquinas ----------
     for m in &w.machines {
         let at = m.pos() * SCALE;
+        if stage.hides(&g, at.xz()) {
+            continue;
+        }
         let r = m.radius * SCALE;
         c.stain(
             v(at.x, m.ground * SCALE + 0.05, at.z),
@@ -1058,18 +1353,6 @@ pub fn paint(
             Ink::flat(0x140c1e),
             0.34,
         );
-        if m.shell > 0. {
-            for b in &m.blocks {
-                let p = v(b.at.x, b.h, b.at.y) * SCALE;
-                c.cube(
-                    p,
-                    Vec3::splat(SIDE * 1.12),
-                    yaw(m.angle),
-                    Ink::flat(0x8a7a68),
-                    0.35,
-                );
-            }
-        }
     }
     if let Some(gh) = g.ghost {
         ghost(c, &g, gh, now);
@@ -1077,23 +1360,17 @@ pub fn paint(
 
     // ---------- magia no ar ----------
     for x in &w.casts {
-        let at = stage
-            .seen(
-                Body::Cast(x.id),
-                Pose {
-                    at: x.pos(),
-                    angle: 0.,
-                },
-            )
-            .0;
         if let Shape::Dart { r, .. } = x.shape {
             let [core, body, _] = hues(x.node.effect);
             let d = 0.42 + r * 0.9;
-            let dir = v(x.dir.x, 0., x.dir.y);
-            let turn = Quat::from_rotation_arc(Vec3::Y, dir.normalize_or(Vec3::Y));
+            let Some(wand::Flight { at, way, tail }) = wand.dart(&stage, x) else {
+                continue;
+            };
+            let dir = way.normalize_or(Vec3::Y);
+            let turn = Quat::from_rotation_arc(Vec3::Y, dir);
             c.gem(at, v(d, d * 1.9, d), turn, core, 0.);
             c.puff(at, d * 4., body, 0.4);
-            c.streak(at - dir * 1.7, at, d * 0.9, body, [0., 0.55]);
+            c.streak(at - dir * tail, at, d * 0.9, body, [0., 0.55]);
         }
     }
     swarm.draw(c);

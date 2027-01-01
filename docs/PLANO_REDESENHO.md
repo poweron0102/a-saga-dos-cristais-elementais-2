@@ -2,7 +2,7 @@
 
 Junta o que foi decidido nas conversas de magia, construções, HUD, fases e relevo com os protótipos de cada uma, e diz em que ordem isso entra no código em Rust. Escrito em 23/12/2026. **Atualizado em 24/12/2026** com o relevo dos mapas, a mira em 3D e as travessias de magia no rio. **Em 25/12/2026 o prólogo inteiro (etapas 0 a 5) entrou no jogo**, no ramo `redesenho-prologo`, e espera você jogar e aprovar.
 
-Quando este plano e um documento antigo discordarem, vale este plano. [GDD.md](GDD.md), [CAMPANHA.md](CAMPANHA.md) e [MVP_ARCHITECTURE.md](MVP_ARCHITECTURE.md) descrevem o jogo de hoje.
+Quando este plano e outro documento discordarem, vale este plano. [REGRAS.md](REGRAS.md) tem as regras da vila e dos setores de hoje e as decididas para as fases que vêm. [MVP_ARCHITECTURE.md](MVP_ARCHITECTURE.md) descreve a base técnica. A história e as falas foram refeitas em 28/12/2026 e estão em [HISTORIA.md](HISTORIA.md).
 
 Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 
@@ -10,16 +10,69 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 
 | Etapa | Situação |
 |---|---|
-| 0 a 5, até o fim do prólogo | No jogo. Regras em `src/game/rules/`, salas e roteiro em `src/game/prologue/`, tela em `src/game/prologue/view/`. O robô joga as seis salas nas três dificuldades |
+| 0 a 5, até o fim do prólogo | No jogo. Regras em `src/game/rules/`, mapa e roteiro em `src/game/prologue/`, tela em `src/game/prologue/view/`. O robô joga o mapa inteiro nas três dificuldades |
 | 6 a 9 | Não começaram. A vila e os setores ainda usam as regras, a HUD e os modelos antigos |
 
 **Diferente do que o plano previa:**
 - O código novo ficou em pastas próprias, e não por cima dos arquivos da tabela da seção 5. Assim o jogo antigo continua inteiro da vila em diante até a troca.
 - As perguntas 1, 2, 3 e 8 da seção 8 seguiram a sugestão: o Grimório abre na luta e pausa, a cura fica em `H`, a dica da primeira vez é ícone com tecla, e no canal do prólogo só gelo frágil e raízes atravessam. Dá para mudar.
 - Na Oficina e no Grimório, o painel "Ao vivo" dos protótipos, com a simulação rodando, não entrou. No lugar há um cartão com a peça ou a runa escolhida.
-- A Caldeira segue o que você pediu depois do protótipo: sem pernas, anda com os braços, cospe fogo de perto pela barriga, bebe com a mão em forma de canudo, solta vapor bem mais longe e, com uma mão, anda devagar aos pulinhos. Fogo, água e vapor usam as partículas e a água do jogo.
+- A Caldeira segue o que você pediu depois do protótipo: sem pernas, anda com os braços, cospe fogo de perto pela barriga, bebe com a mão em forma de canudo, solta vapor bem mais longe (desde 27/12, pela mão, ver abaixo) e, com uma mão, anda devagar aos pulinhos. Fogo, água e vapor usam as partículas e a água do jogo.
+
+### O prólogo num mapa só
+
+**[decidido]** Acabaram os níveis com teleporte: o prólogo é um mapa contínuo, do portão ao coração da Forja, e os elementos da Mine ficam espalhados, cada um num lugar que combina com ele. O resto desta parte é **[sugestão]**, para você vetar jogando.
+
+| Área | O que a Mine acha | Como se passa para a próxima |
+|---|---|---|
+| 1. O portão | já vem com Fogo | o portão da abertura, com as raízes que o Fogo queima e a escada atrás dele |
+| 2. A pedreira, nova | **Terra**, e o Grimório abre | a estrada afundou em cima de terra fofa: Terra ergue cada trecho de volta |
+| 3. O ferro-velho | | a rachadura do beco dá na estrada que sobe a serra |
+| 4. O passo dos ventos, novo | **Ar** e a forma Sopro | o vento gira o moinho, que abre a porta para a escadaria |
+| 5. O canal | **Água**, numa nascente, e um Bloco | portão do canal |
+| 6. A garagem | | porta de carga: só abre com o peso do carro e dos dois |
+| 7. A fuga | | o túnel desce até a lava, e a Caldeira irrompe da boca dele |
+| 8. O coração da Forja | | |
+
+- **A caverna de magma não precisou ficar separada.** O túnel da garagem entra na montanha, e a câmera gira dentro dele.
+- **Regras novas:** Terra ergue terra fofa e Explosão quebra rocha, como martelo, serra e barril (ver "Um verbo por elemento", na seção 3). Ar gira moinho. Inimigo de onda que foi parar onde não há caminho volta por um portal depois de 8 s, para a luta não ficar presa.
+- **Martelo em três golpes:** segurar ou clicar no tempo emenda. A batida (10) trava ou deixa tonto, com 30% de chance para cada; a varrida (12) pega em arco e faz as duas coisas em 90% das vezes; a marretada (28) pega em área e arremessa em 80%. Parar 0,6 s volta ao primeiro, e esquivar não. Esquiva apertada até 0,2 s antes do golpe chegar vira contra-ataque com o escudo: arremessa quem atacou e devolve pedra. Regras em `src/game/rules/hammer.rs`.
+- **Segredos:** agora são sete. Os novos são "Poço da pedreira", "Beirada do passo" e "Pedra bamba". Dá para voltar a pé e buscar todos até entrar na porta de carga.
+- **Save** guarda a área. O antigo, de seis salas, abre na área equivalente.
 
 **Falta para a prova da etapa 5:** você jogar e aprovar. Jogo a dois e controle físico só foram testados pelo laboratório.
+
+### A fuga e a luta da Caldeira, revistas em 27/12/2026
+
+**[decidido]** depois de você jogar. Os números são **[sugestão]**.
+
+- **Câmera da fuga:** o carro fica no meio da tela, ela no alto, e a metade de baixo é caminho.
+- **Pista:** pelo menos 9 blocos entre dois buracos de lados opostos, setas pintadas bem antes de cada aperto. O carro raspa na beirada, desvia de pilar e nunca para.
+- **Mine na pista:** só **Terra**, que ergue o trecho afundado. Sem ela, sobra uma beirada estreita. Gelo e fogo não abrem caminho ali. Ela também quebra no ar a pedra arremessada.
+- **Ataques na fuga:** três brasas cuspidas pela barriga e a pedra, sempre com o lugar marcado à frente. Sem vapor.
+- **O dano da fuga vale:** tudo entra na placa da barriga, que é um quarto da vida. É o limite de 25%, e ela chega à luta do jeito que ficou.
+- **Fogo é da barriga, vapor é da mão.** Uma mão bebe no canal e a outra varre a arena com o jato. Do lado do canudo ele não chega. Vapor gasta água: fora do canal ela solta só o que guardou.
+- **Sem um braço,** o vapor sai pelo ombro, e ela gira o corpo para apontar. **Sem os dois,** não há mais água: só o fogo da barriga e as labaredas dos ombros, que a fazem rodar pela arena. Bateu num pilar, fica tonta.
+- **Movimento:** ela rodeia a dupla, troca de canal para beber, ganhou um pulo que cai em área e escolhe o golpe pela distância, sem repetir o último.
+- **Aviso:** todo ataque trava a mira de 0,72 s (Difícil) a 1 s (Leve) antes de bater, com brilho, som e marca do tamanho exato do golpe.
+- **Vida no topo:** o retrato dela, que perde as peças, e uma barra em quatro quartos: placa, braço, braço e Fornalha. As camadas do retrato saem de `tools/retrato_caldeira.py`.
+
+### Os controles, refeitos em 27/12/2026
+
+**[decidido]** Só no prólogo, por enquanto. A vila e os setores seguem com o mapa antigo. A tabela completa está no [README](../README.md#jogar-o-prólogo).
+
+- **Cada controle só comanda o próprio herói.** Sozinho, o que o parceiro faz se pede pelo direcional: ← → escolhem a magia ou a máquina, ↓ faz o pedido. Com conversa no ar, ↓ passa a fala.
+- **No carro, sozinho,** dirigir e lançar magia funciona igual com os dois heróis. A dois, um dirige e o outro lança.
+- **A dois, um menu só:** Oficina e Grimório continuam compartilhados. Antes de começar, a tela "Quem é quem" diz qual aparelho joga com cada herói.
+- **Na tela, só os botões do aparelho de quem os lê.**
+
+**[sugestão]** para você vetar jogando:
+
+- Sem inclinar a alavanca da mira, a magia procura o inimigo por perto e depois o bloco à frente que reage a ela. Sem nada em volta, o pedido do Rudeus vai no martelo dele, e a magia lançada do carro vai nas armas do carro.
+- Com a Caldeira bebendo, gelo e raízes lançados pelo controle vão na mão que está na água, a única que eles prendem.
+- O Dardo mirado num bloco à vista acerta esse bloco, mesmo atrás de uma pedra baixa, e o que mergulha numa beirada para no chão antes de cair para fora. Vale também no mouse.
+- Descer do carro, sozinho, leva os dois.
+- Controle desligado pausa o jogo, e outro controle pode tomar o lugar dele.
 
 ## 1. De onde vem cada parte
 
@@ -27,10 +80,11 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 |---|---|---|---|---|
 | Magia da Mine | [grimorio.html](../prototipos/magia/grimorio.html) | [magia](../prototipos/magia/PROPOSTA.md) | Reformular sistema de magia | Usada em todos os protótipos seguintes |
 | Máquinas do Rudeus | [arsenal.html](../prototipos/arsenal/arsenal.html) | [arsenal](../prototipos/arsenal/PROPOSTA.md) | Reformular construção do Rudeus | Aprovado |
+| Carrinho em campo e Relicário em pente | [carrinho.html](../prototipos/carrinho/carrinho.html) | [carrinho](../prototipos/carrinho/PROPOSTA.md) | 31/12/2026 | **Jogabilidade recusada em 31/12/2026.** Fica só como histórico. No lugar, o carro voltou a caçar sozinho, com uma cabeça nova (ver [as regras](REGRAS.md#o-carrinho-e-o-relicário)) |
 | HUD | [hud.html](../prototipos/hud/hud.html) | [hud](../prototipos/hud/PROPOSTA.md) | Redesign da HUD | Aprovada |
 | Prólogo, bancos, estoque, fuga, chefe em partes | [prologo.html](../prototipos/prologo/prologo.html) | [prologo](../prototipos/prologo/PROPOSTA.md) | Ajuste de fases para Mine e Rudeus | **Aprovado em 23/12/2026** |
 | Relevo dos mapas, mira em 3D e contorno | na engine: `CRISTAIS_MAPA=1 cargo run --features lab` | [relevo](../prototipos/relevo/PROPOSTA.md) | 24/12/2026 | **Aprovado em 24/12/2026** |
-| Setores, Reator e Aurélia | não tem | [fases](../prototipos/fases/PROPOSTA.md) | Ajuste de fases para Mine e Rudeus | Regras decididas, fases em texto |
+| Setores, Reator e Aurélia | não tem | [regras](REGRAS.md#3-decididas-para-as-fases-que-vêm) | Ajuste de fases para Mine e Rudeus | Regras decididas, fases em texto |
 
 `prototipos/oficina` foi rejeitado e fica só como histórico.
 
@@ -53,7 +107,7 @@ O protótipo não será mais alterado. Os dois pontos entram direto no jogo.
 2. Para não virar truque, o que foi mexido durante a luta volta em espera: 3 s para magia, a espera normal para máquina.
 3. Teste automático: chegar à Caldeira sem a magia de gelo, montá-la durante a luta e prender o braço.
 
-Isso muda a regra antiga do GDD, de configurar só fora de combate.
+Isso muda a regra antiga, de configurar só fora de combate, que ainda vale na vila e nos setores.
 
 ### Fácil demais, falta seletor de dificuldade
 
@@ -78,8 +132,33 @@ Isso muda a regra antiga do GDD, de configurar só fora de combate.
 ### Magia
 - Quatro magias prontas, um botão cada. Acabou escolher runa antes de atacar.
 - Construir é encaixar no círculo: **o que encosta, liga**. Formas, cristais, gatilhos e glifos.
-- O elemento age sobre o material do cenário: rio, raiz, rocha, vento.
+- O elemento age sobre o material do cenário: rio, raiz, rocha, vento, terra fofa.
 - Cristais são contados, e a conta é uma só para as quatro magias.
+
+### Um verbo por elemento
+Decidido em 26/12/2026, porque na pedreira a Terra quebrava uma pedra e a ponte aparecia em outro lugar.
+
+| Magia | O que faz no cenário |
+|---|---|
+| Fogo | queima e derrete |
+| Água | apaga e molha |
+| Ar | empurra e gira |
+| **Terra** | **ergue terra fofa** **[decidido]** |
+| **Explosão** (Fogo + Ar) | **quebra rocha** **[decidido]** |
+| Estilhaços (Terra + Ar) | corta raízes, não quebra rocha **[sugestão]** |
+| Magma (Fogo + Terra) | vira pedra, não quebra rocha **[sugestão]** |
+
+- **Terra fofa** é um material com cara própria: escura, com torrões, brotos verdes e pedaços do calçamento tortos em cima. Só ela sobe, o trecho inteiro de uma vez, com quem estiver nela, e fica no alto para sempre. Basta 1 cristal. **[decidido]** que é só ela, e não qualquer chão de terra.
+- **Na pedreira:** a escada da cava cedeu, e a Terra a devolve. É a primeira vez, pequena e sem queda. Depois vem a estrada afundada, com três trechos da mesma terra.
+- **Pedra que tomba:** pedra alta, inclinada sobre o vão e rachada no pé. Quebrou o pé, ela tomba e vira passarela. A do passo dos ventos fica **fora do caminho principal** **[decidido]** e leva ao baú "Pedra bamba", com 1 cristal de Ar **[sugestão]**.
+
+### Teste de todo enigma
+**[sugestão]** Um enigma só entra se passar nos cinco:
+1. O que se acerta é o que muda, e no mesmo lugar.
+2. O material reage igual no jogo inteiro, e como na vida real.
+3. Dá para ver o que o lugar era antes de quebrar.
+4. A primeira vez é pequena e sem perigo.
+5. A solução cabe numa frase sem "aí o jogo...".
 
 ### Magia no rio
 Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
@@ -105,7 +184,7 @@ Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
 - Combate primeiro. Fornalha no centro, peça gruda em peça, **encaixou, funciona**. Sem tubo e sem eixo.
 - Projeto salvo cai do céu: segurar `1` a `4`, soltar monta.
 - Cada peça amassa, fica em brasa e cai. Sem a Fornalha, a máquina entra em pane e explode.
-- Relicário guarda a magia inteira. A forma da magia age em qualquer máquina, e a máquina muda a magia.
+- Relicário guarda a magia inteira. A forma da magia age em qualquer máquina, e a máquina muda a magia. **Mudou em 31/12/2026:** magia só entra na máquina pelo Relicário (ver [as regras](REGRAS.md#o-carrinho-e-o-relicário)).
 - Banco do piloto e banco de carona são peças. Sem banco, ninguém sobe.
 - Peças são contadas, e a conta é uma só para os quatro projetos.
 - **Roda sobe meia laje e não sobe um bloco.** Escada de lajes e rampa são rota de máquina. Barranco de um bloco é só para quem está a pé.
@@ -120,7 +199,7 @@ Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
 - Chefes em partes, e uma parte pode ter um jeito próprio de ser atingida.
 - Máquinas inimigas. Aurélia usa uma cópia da sua, e o fim é um conserto.
 - Fuga com a câmera para trás.
-- Peças chegam por setor. Cabeça, Repetidora e runas mais fortes, só na loja da vila.
+- Peças chegam por setor e pelas missões da cidade. As mais fortes só se acham, nos abrigos da Aurélia. A lista está nas [regras](REGRAS.md#o-que-se-ganha-e-quando).
 - O caminho principal pode exigir o que já foi dado. Cada setor tem pelo menos dois caminhos que pedem algo de outro.
 
 ### Mapas com altura
@@ -136,10 +215,12 @@ Cada casa de rio atingida muda e passa a dar para pisar. **[decidido]**
 - **[sugestão]** As regras de montagem e a mira no controle estão na [proposta](../prototipos/relevo/PROPOSTA.md), seções 3 e 4. As principais: o mapa sobe para longe da câmera, a arena é quase plana e nada alto fica do lado de cá da luta.
 
 ### O que sai do jogo atual
-Fila de runas, os três tipos fixos de lançamento, Prisma, trancas prismáticas, totens, grade 3×3×3, Mini-balista, Vaporizador, Sentinela, janela com runa certa nos chefes e frase de instrução por etapa. A grade 5×5×5 prevista no GDD também sai.
+Fila de runas, os três tipos fixos de lançamento, Prisma, trancas prismáticas, totens, grade 3×3×3, Mini-balista, Vaporizador, Sentinela, janela com runa certa nos chefes e frase de instrução por etapa. A grade 5×5×5, que estava prevista, também sai.
 
 ### O que fica
-História, nomes, vila, 13 memórias, setores em qualquer ordem, músicas e sons, modelos e texturas, opções gráficas, ajuste automático de resolução e jogo a dois no mesmo computador.
+Vila, 13 memórias, setores em qualquer ordem, músicas e sons, modelos e texturas, opções gráficas, ajuste automático de resolução e jogo a dois no mesmo computador.
+
+**A história não fica.** Do começo ao fim do prólogo vale [HISTORIA.md](HISTORIA.md). As cenas, as falas e o texto das memórias da vila em diante ainda contam a antiga e serão refeitos.
 
 ## 4. Onde o jogo e os protótipos batem de frente
 
@@ -249,7 +330,7 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 **Pronto quando:** você monta, testa e luta sem ler nenhum texto na tela.
 
 ### Etapa 5: o prólogo inteiro
-- As seis salas, com as mesmas falas, segredos e dois caminhos fechados, agora com planta de alturas. "O canal" parte do protótipo de relevo.
+- As seis salas do protótipo, com as mesmas falas, segredos e dois caminhos fechados, agora com planta de alturas. Em 25/12/2026 viraram um mapa só, com duas áreas novas (ver a situação, no começo). Em 28/12/2026 as falas passaram a ser as de [HISTORIA.md](HISTORIA.md). "O canal" parte do protótipo de relevo.
 - Da garagem até o fim da fuga, rota de lajes o tempo todo, para o carro passar.
 - A fuga e a Caldeira em partes.
 - Seletor de dificuldade e as correções da seção 2.
@@ -258,9 +339,9 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 **Pronto quando:** você joga e aprova. **É a parada mais importante do plano.** Só depois disso o ramo substitui o jogo atual em `main`.
 
 ### Etapa 6: a vila
-- Loja de cristais, blocos e peças fortes, paga em Fragmentos.
+- Quadro de desafios com prêmios, no lugar da loja e dos Fragmentos **[decidido]**.
 - Pátio de treino com hordas para testar projetos.
-- Falas da vila que citam prisma, runa ou sucata são reescritas.
+- As falas da vila são reescritas: as de hoje contam a história antiga e citam prisma, runa e sucata.
 
 **Pronto quando:** dá para sair do prólogo, comprar algo e testar no pátio.
 
@@ -279,6 +360,7 @@ Como o jogador escolhe a ordem, cada setor é testado como primeiro e como últi
 **Pronto quando:** você aprova cada setor antes de eu começar o próximo.
 
 ### Etapa 8: Reator, Aurélia e fim
+*(Desatualizado: o Reator e a plataforma de quatro andares deram lugar à perseguição e luta final na Forja Velha; ver [HISTORIA.md](HISTORIA.md#9-a-revelação-no-quarto-veio) e [REGRAS.md](REGRAS.md#a-arma-e-as-fases-de-cada-setor).)*
 - Plataforma com quatro andares, cada um misturando dois setores.
 - Aurélia pilotando, tecendo e com a cópia da sua máquina. Fim por conserto.
 
@@ -288,7 +370,7 @@ Como o jogador escolhe a ordem, cada setor é testado como primeiro e como últi
 - Equilíbrio nas três dificuldades, com gente jogando.
 - Jogo a dois e controle físico, que nunca foram testados com gente.
 - Desempenho de todas as fases e versão para Windows, com teste num Windows de verdade.
-- Atualizar GDD e CAMPANHA.
+- Atualizar REGRAS e HISTORIA.
 
 ## 7. Riscos
 
@@ -309,8 +391,8 @@ Nada aqui impede as etapas 0 a 2. O número diz quando preciso da resposta.
 1. **Grimório no meio da luta** abre pausando, como na seção 2? (etapa 4)
 2. **Cura dos heróis** continua, em `H`? (etapa 4)
 3. **Dicas da primeira vez:** ícone com a tecla, como no prólogo, ou tecla com nome, como na lista do `Q`? (etapa 4)
-4. **Façanhas:** a explicação fica num quadro do Tico na vila, na pausa, ou saem? (etapa 6)
+4. **Façanhas:** resolvido em 01/01/2027. Ficam num quadro no pátio de treino, e cada uma dá um prêmio.
 5. **Setores:** testo as salas novas direto no jogo, sem arte, ou você prefere um protótipo no navegador antes, como até aqui? Sugiro direto no jogo, porque as peças já vão existir. (etapa 7)
-6. **Loja:** o que mais entra além de Cabeça e Repetidora? A sugestão atual é Ampliar, Acelerar e Eco. (etapa 6)
-7. **Segundo cristal de Ar**, que libera o gelo duro: prêmio das Torres, loja, ou os dois? Sugiro prêmio das Torres e também loja, mais caro, porque a ordem dos setores é livre. (etapa 6)
+6. **Loja:** resolvido em 01/01/2027. Não há loja nem moeda. As peças fortes só se acham, e o quadro de desafios dá o resto.
+7. **Segundo cristal de Ar**, que libera o gelo duro: resolvido. Vem do segredo do passo, no prólogo, e das Torres.
 8. **Canal do prólogo:** na versão aprovada, Terra e Magma também atravessavam. Com as receitas novas, só gelo frágil e raízes, e as falas do banco de areia e da calçada de lava ficam para depois. Tudo bem, ou o prólogo ganha mais um cristal de Terra para manter a areia? Sugiro deixar só os dois. (etapa 5)

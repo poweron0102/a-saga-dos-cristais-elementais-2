@@ -1,9 +1,9 @@
 //! Quem o jogador não controla: segue, luta, conserta, sobe no carro, sai da marca
 //! vermelha e atende aos pedidos de magia.
-use super::game::Game;
+use super::game::{Game, Notice};
 use crate::game::rules::{
     MINE, Phase, RUDEUS, Who, facing,
-    land::STEP,
+    land::{EYE, STEP},
     parts::Part,
     spell::{Effect, Form},
 };
@@ -64,7 +64,7 @@ impl Game {
             }
         };
         if own && target.is_none() {
-            return self.tell("Nenhuma máquina em campo");
+            return self.tell(Notice::Says("aviso.sem_maquina"));
         }
         let car = target.and_then(|id| self.world.machine(id));
         let far = match car {
@@ -229,12 +229,25 @@ impl Game {
         let (at, ground) = (h.at, h.ground);
         if at.distance(to) < stop && (ground - y).abs() < STEP * 2. {
             self.mind.path.clear();
+            // Parado, o próximo destino ganha caminho na hora. Sem isso a Mine soltava
+            // o vento de onde estava, em vez de ir para trás do Rudeus.
+            self.mind.replan = 0.;
             return;
         }
         self.mind.replan -= dt;
         if self.mind.replan <= 0. {
             self.mind.replan = 0.3;
             self.mind.path = self.world.way(i, to, y);
+            // O alvo pode estar no rio ou do outro lado dele, e o caminho até lá dá a
+            // volta no mapa. De perto de quem pediu ela lança do mesmo jeito.
+            let lead = &self.world.heroes[1 - i];
+            let aimed = self.mind.request.is_some_and(|r| r.aim.xz() == to);
+            if aimed && lead.at.distance(to) < 7. {
+                let beside = self.world.way(i, lead.at, lead.ground);
+                if beside.len() < self.mind.path.len() {
+                    self.mind.path = beside;
+                }
+            }
         }
         while self.mind.path.first().is_some_and(|p| p.distance(at) < 0.3) {
             self.mind.path.remove(0);
@@ -302,14 +315,23 @@ impl Game {
         }
         let to = r.aim.xz() - self.world.heroes[MINE].at;
         let d = to.length();
-        if d >= r.reach && r.left >= 1.1 {
+        // Quem pediu viu o bloco, mas ela pode não ver de onde está: anda até lá.
+        let hand = self.world.heroes[MINE].pos() + Vec3::Y * EYE;
+        let land = &self.world.land;
+        let goal = land.find(r.aim.xz()).filter(|&i| land.solid(i));
+        let hidden = r.on.is_none() && goal.is_some_and(|i| !land.reaches(hand, i));
+        if (d >= r.reach || hidden) && r.left >= 1.1 {
             // Longe da distância boa, ela corre: esquiva no rumo do pedido.
             if d > r.reach + 1.2
                 && let Some(p) = self.mind.path.first()
             {
                 let h = &mut self.world.heroes[MINE];
                 h.walk = (*p - h.at).normalize_or_zero();
-                self.world.dodge(MINE);
+                // Sem beirada na frente: a esquiva passa do ponto.
+                let (at, ground, far) = (h.at, h.ground, h.at + h.walk * 2.);
+                if self.world.land.straight(at, ground, far, STEP, false) {
+                    self.world.dodge(MINE);
+                }
             }
             return false;
         }
@@ -360,7 +382,7 @@ impl Game {
         });
         let Some(slot) = slot else { return };
         let me = self.world.heroes[MINE].clone();
-        let hand = me.pos() + Vec3::Y * crate::game::rules::land::EYE;
+        let hand = me.pos() + Vec3::Y * EYE;
         let clear = self.world.land.clear(hand, chest);
         let car = self.world.machines.iter().any(|m| {
             let way = at - me.at;

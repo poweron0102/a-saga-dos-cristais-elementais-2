@@ -9,6 +9,7 @@ use crate::game::settings::Settings;
 use bevy::{
     asset::embedded_asset,
     ecs::system::SystemParam,
+    gltf::GltfMeshName,
     mesh::{MeshTag, MeshVertexBufferLayoutRef, morph::MorphWeights},
     pbr::{MaterialPipeline, MaterialPipelineKey},
     platform::collections::HashMap,
@@ -83,6 +84,10 @@ pub struct Skin {
     /// Cor das lâmpadas por perto e, em w, a luz que vem da câmera.
     #[uniform(5)]
     pub lit: Vec4,
+    /// Uma linha de [`CHEEKS`], ou zero para quem não cora. Divide o número com a luz porque
+    /// o navegador só garante 12 blocos destes por desenho, e este material já usa os 12.
+    #[uniform(5)]
+    cheeks: Vec4,
     /// Cor lisa e, em w, o metal. Multiplicam a textura quando ela existe.
     #[uniform(6)]
     base: Vec4,
@@ -155,6 +160,7 @@ pub struct Wardrobe<'w, 's> {
         (
             &'static MeshMaterial3d<StandardMaterial>,
             Has<bevy::mesh::skinning::SkinnedMesh>,
+            Option<&'static GltfMeshName>,
         ),
     >,
     meshes: Res<'w, Assets<Mesh>>,
@@ -164,6 +170,11 @@ pub struct Wardrobe<'w, 's> {
     materials: ResMut<'w, Assets<Skin>>,
     closet: ResMut<'w, Closet>,
 }
+
+/// Onde ficam as bochechas na textura, pela malha do rosto: o meio do rosto em u e v, quanto
+/// cada bochecha se afasta dele em v e o raio dela. Vale para o rosto deitado na textura, com
+/// a testa para o lado do u menor. Quem não está aqui não cora.
+const CHEEKS: [(&str, Vec4); 1] = [("MineRosto", Vec4::new(0.795, 0.2375, 0.07, 0.04))];
 
 /// Pinturas já convertidas. Trinta ratos dividem o mesmo material.
 #[derive(Resource, Default)]
@@ -194,6 +205,12 @@ impl Wardrobe<'_, '_> {
             bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
             bevy::asset::RenderAssetUsages::RENDER_WORLD,
         ));
+        // Só a pintura do rosto cora: a do cajado tem outra coisa no mesmo lugar.
+        let blushing = self.children.iter_descendants(scene).find_map(|e| {
+            let (paint, _, mesh) = self.skins.get(e).ok()?;
+            let spot = CHEEKS.iter().find(|c| mesh.is_some_and(|m| m.0 == c.0))?;
+            Some((paint.0.id(), spot.1))
+        });
         let (mut player, mut face) = (None, None);
         for e in self.children.iter_descendants(scene) {
             if let Ok(p) = self.players.get(e) {
@@ -208,7 +225,7 @@ impl Wardrobe<'_, '_> {
                 face = Some(f);
                 self.commands.entity(f).insert(Face::new(names));
             }
-            if let Ok((old, bones)) = self.skins.get(e)
+            if let Ok((old, bones, _)) = self.skins.get(e)
                 && let Some(m) = self.standard.get(&old.0)
             {
                 let new = self.closet.0.entry(old.0.id()).or_insert_with(|| {
@@ -228,6 +245,9 @@ impl Wardrobe<'_, '_> {
                         finish: m.metallic_roughness_texture.clone().or(Some(white.clone())),
                         glow: m.emissive_texture.clone().unwrap_or(white.clone()),
                         lit,
+                        cheeks: blushing
+                            .filter(|b| b.0 == old.0.id())
+                            .map_or(Vec4::ZERO, |b| b.1),
                         shadows: self.settings.shadows > 0,
                         double: true,
                     })

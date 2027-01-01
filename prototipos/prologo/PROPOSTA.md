@@ -1,6 +1,6 @@
-# Prólogo jogável: Antecâmara da Forja
+# Prólogo jogável: protótipo do navegador
 
-Abra [prologo.html](prologo.html) no navegador, sem instalar nada. É um arquivo só, com som e música. Usa a [magia](../magia/PROPOSTA.md), o [arsenal](../arsenal/PROPOSTA.md) e a [HUD](../hud/PROPOSTA.md) dos outros protótipos, que não foram alterados. O código do jogo também não. O plano das outras fases está em [fases](../fases/PROPOSTA.md).
+Abra [prologo.html](prologo.html) no navegador, sem instalar nada. É um arquivo só, com som e música. Usa a [magia](../magia/PROPOSTA.md), o [arsenal](../arsenal/PROPOSTA.md) e a [HUD](../hud/PROPOSTA.md) dos outros protótipos, que não foram alterados. O código do jogo também não. As regras das outras fases estão em [REGRAS.md](../../docs/REGRAS.md#3-decididas-para-as-fases-que-vêm). Os nomes e as falas daqui são os da história antiga; a de hoje está em [HISTORIA.md](../../docs/HISTORIA.md).
 
 - `L` abre a lista de salas, para pular direto. Cada sala começa com o que a dupla já teria ali.
 - `Q`, segurado, mostra os comandos do momento. `Enter` passa a fala. `M` liga e desliga o som.

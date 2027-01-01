@@ -3,7 +3,7 @@
 //! volta do antebraço: a face olha sempre para fora e, na defesa, para a frente.
 use super::{
     art::{At, Painter, Shape::*, *},
-    models,
+    clasp, models,
 };
 use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
@@ -18,6 +18,8 @@ const OFF: f32 = 0.078;
 /// Da mão à cabeça do martelo, e a folga dela até o meio do disco.
 const HEAD: f32 = 0.37;
 const APART: f32 = 0.3;
+/// O martelo nas costas: a mão do cabo, contada do peito, e para onde a cabeça aponta.
+const SLUNG: (Vec3, Vec3) = (Vec3::new(-0.08, 0.14, -0.15), Vec3::new(0.447, -0.894, 0.));
 
 #[derive(Component)]
 pub struct Buckler {
@@ -26,6 +28,9 @@ pub struct Buckler {
     hand: Option<Entity>,
     /// Osso que segura o martelo.
     hammer: Option<Entity>,
+    /// O próprio martelo, e se ele está nas costas.
+    haft: Option<Entity>,
+    pub slung: bool,
     /// Erguido na defesa.
     pub raised: bool,
     up: f32,
@@ -33,13 +38,23 @@ pub struct Buckler {
     face: Vec3,
 }
 
+impl Buckler {
+    /// A mão e a cabeça do martelo, no mundo.
+    pub fn shaft(&self, places: &Query<&GlobalTransform>) -> Option<[Vec3; 2]> {
+        let grip = places.get(self.hammer?).ok()?;
+        Some([grip.translation(), grip.transform_point(Vec3::Y * HEAD)])
+    }
+}
+
 /// Põe o martelo e o escudo nos ossos que os esperam: `pega_D` e `antebraco_E`.
 /// Devolve se pôs algum.
 pub fn equip(p: &mut Painter, rig: Entity, grips: &mut [Option<Entity>; 2]) -> bool {
     let [hammer, shield] = grips.each_mut().map(Option::take);
-    if let Some(bone) = hammer {
-        models::rudeus_hammer(p, At::held(bone, rig));
-    }
+    let haft = hammer.map(|bone| {
+        let g = p.node(At::held(bone, rig), Vec3::ZERO, Quat::IDENTITY);
+        models::rudeus_hammer(p, g);
+        g.entity
+    });
     if let Some(bone) = shield {
         let g = p.node(At::held(bone, rig), Vec3::ZERO, Quat::IDENTITY);
         p.piece(g, Tube, 0x55708c, Vec3::ZERO, v(0.25, 0.03, 0.25));
@@ -55,6 +70,8 @@ pub fn equip(p: &mut Painter, rig: Entity, grips: &mut [Option<Entity>; 2]) -> b
             forearm: bone,
             hand: None,
             hammer,
+            haft,
+            slung: false,
             raised: false,
             up: 0.,
             face: Vec3::X,
@@ -86,14 +103,15 @@ fn strap(p: &mut Painter, g: At, z: f32, r: f32) {
 pub fn plugin(app: &mut App) {
     app.add_systems(
         PostUpdate,
-        carry
+        (clasp::reach, carry)
+            .chain()
             .after(bevy::app::AnimationSystems)
             .before(TransformSystems::Propagate),
     );
 }
 
 /// Giro e lugar de um osso no espaço do boneco.
-fn within(
+pub(super) fn within(
     bone: Entity,
     rig: Entity,
     parents: &Query<&ChildOf>,
@@ -143,7 +161,30 @@ fn carry(
         let Some(upper) = above(b.forearm) else {
             continue;
         };
-        let hammer = b.hammer.and_then(|grip| Some((grip, above(grip)?)));
+        // Nas costas, de cabeça para baixo, ele não acompanha a mão.
+        if let Some((grip, haft)) = b.hammer.zip(b.haft) {
+            let back = b.slung.then(|| {
+                let chest = parents
+                    .iter_ancestors(b.forearm)
+                    .find(|e| names.get(*e).is_ok_and(|n| n.as_str() == "peito"))?;
+                let hand = within(grip, rig, &parents, &places)?;
+                let chest = within(chest, rig, &parents, &places)?;
+                let place = Transform::from_translation(SLUNG.0)
+                    .with_rotation(Quat::from_rotation_arc(Vec3::Y, SLUNG.1) * yaw(PI / 2.));
+                let local = hand.to_matrix().inverse() * (chest * place).to_matrix();
+                Some(Transform::from_matrix(local))
+            });
+            let place = back.flatten().unwrap_or_default();
+            if let Ok(mut t) = places.get_mut(haft)
+                && *t != place
+            {
+                *t = place;
+            }
+        }
+        let hammer = b
+            .hammer
+            .filter(|_| !b.slung)
+            .and_then(|grip| Some((grip, above(grip)?)));
         b.up += (f32::from(b.raised) - b.up) * (1. - (-20. * dt).exp());
         if b.up > 0.01 {
             // Escudo na frente do peito, com o punho para dentro.

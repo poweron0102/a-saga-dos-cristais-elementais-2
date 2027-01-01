@@ -14,7 +14,7 @@ use super::{
     cast, foes, liquids, mine, models,
     motion::{self, Motion},
     outline::{self, Outline},
-    scenery, surfaces,
+    scenery, surfaces, wear_looks,
 };
 use crate::game::{
     camera::{self, MainCamera},
@@ -152,7 +152,7 @@ impl Plugin for ReliefPlugin {
                 )
                     .chain(),
             )
-            .add_systems(PostUpdate, (camera::quality, apply_looks));
+            .add_systems(PostUpdate, (camera::quality, apply_looks, wear_looks));
         if mine::demo::requested() {
             app.add_plugins(mine::demo::plugin);
         } else if cast::requested() {
@@ -438,13 +438,16 @@ fn pick(
     mut view: ResMut<View>,
     mut last: Local<Option<Vec2>>,
 ) {
-    let Some(cursor) = window.single().ok().and_then(Window::cursor_position) else {
+    let Ok(window) = window.single() else {
+        return;
+    };
+    let Some(cursor) = window.cursor_position() else {
         return;
     };
     if last.replace(cursor) == Some(cursor) {
         return;
     }
-    let Ok(ray) = camera.0.viewport_to_world(camera.1, cursor) else {
+    let Some(ray) = camera::cursor_ray(window, camera.0, camera.1) else {
         return;
     };
     let found = foes

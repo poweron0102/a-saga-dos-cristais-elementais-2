@@ -110,6 +110,8 @@ struct Slash {
     life: f32,
     wide: f32,
     ink: Ink,
+    /// Quanto cada ponta cobre.
+    veil: [f32; 2],
 }
 
 /// Luz dinâmica pedida neste quadro.
@@ -221,6 +223,10 @@ impl Swarm {
         });
     }
     pub fn slash(&mut self, a: Vec3, b: Vec3, wide: f32, life: f32, ink: Ink) {
+        self.streak([a, b], wide, life, ink, [0.2, 0.9]);
+    }
+    /// Risco com as pontas escolhidas, para emendar vários num rastro só.
+    pub fn streak(&mut self, [a, b]: [Vec3; 2], wide: f32, life: f32, ink: Ink, veil: [f32; 2]) {
         self.slashes.push(Slash {
             a,
             b,
@@ -228,6 +234,7 @@ impl Swarm {
             life,
             wide,
             ink,
+            veil,
         });
     }
     pub fn blaze(&mut self, at: Vec3, color: u32, power: f32, life: f32) {
@@ -314,7 +321,7 @@ impl Swarm {
         }
         for s in &self.slashes {
             let k = 1. - s.age / s.life;
-            c.streak(s.a, s.b, s.wide * k, s.ink, [0.2 * k, 0.9 * k]);
+            c.streak(s.a, s.b, s.wide * k, s.ink, s.veil.map(|v| v * k));
         }
         for b in &self.blazes {
             let k = b.left / b.life;

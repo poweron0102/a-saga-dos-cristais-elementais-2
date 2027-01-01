@@ -3,7 +3,11 @@
 use super::{Body, Pose, Stage, canvas::Canvas};
 use crate::game::{
     camera::{ANGLE, MainCamera, TILT},
-    prologue::game::Game,
+    prologue::{
+        cutscene::{Anchor, Lens},
+        game::{Game, Vista},
+        rooms,
+    },
     rules::{MINE, RUDEUS, land::SCALE},
     settings::Settings,
     visuals::art::{pitch, yaw},
@@ -13,14 +17,22 @@ use std::f32::consts::PI;
 
 pub const FOV: f32 = 0.48;
 /// Na fuga a câmera fica mais baixa, para a Caldeira caber em pé.
-const CHASE_TILT: f32 = 0.5;
+const CHASE_TILT: f32 = 0.6;
+/// No mirante o olhar sobe até o horizonte entrar no quadro.
+const VISTA_TILT: f32 = 0.14;
+/// Quantos blocos à frente do carro fica o meio do quadro. O caminho é o que importa.
+const CHASE_AHEAD: f32 = 3.;
 
-pub fn turn(chase: bool) -> f32 {
-    if chase { PI - 0.12 } else { ANGLE }
+/// Segundos para a câmera dar a volta e olhar para trás, ou voltar.
+const SWING: f32 = 1.35;
+
+/// Giro da câmera, com `swing` de 0, o de sempre, a 1, o da fuga.
+pub fn turn(swing: f32) -> f32 {
+    ANGLE + (PI - 0.12 - ANGLE) * swing
 }
 /// Até onde vai a sombra do sol.
-pub fn shadows(chase: bool) -> f32 {
-    if chase { 74. } else { 62. }
+pub fn shadows(swing: f32) -> f32 {
+    62. + 12. * swing
 }
 
 /// Onde a câmera está agora, antes do tremor.
@@ -28,8 +40,117 @@ pub fn shadows(chase: bool) -> f32 {
 pub struct Rig {
     at: Vec3,
     height: f32,
-    tilt: f32,
     room: u32,
+    /// Quanto da volta já deu, em tempo.
+    swing: f32,
+    film: Film,
+}
+
+/// De onde se olha, para onde e com que abertura.
+#[derive(Clone, Copy)]
+struct View {
+    eye: Vec3,
+    at: Vec3,
+    fov: f32,
+}
+
+impl View {
+    fn toward(self, to: Self, k: f32) -> Self {
+        Self {
+            eye: self.eye.lerp(to.eye, k),
+            at: self.at.lerp(to.at, k),
+            fov: self.fov + (to.fov - self.fov) * k,
+        }
+    }
+}
+
+/// Segundos para a câmera da cena virar a do jogo.
+const RETURN: f32 = 2.6;
+
+/// As tomadas de uma cena: a de agora, a de antes, e há quanto tempo foi a troca.
+#[derive(Default)]
+struct Film {
+    take: u32,
+    now: Option<Lens>,
+    old: Option<(Lens, f32)>,
+    t: f32,
+}
+
+impl Film {
+    /// A câmera que vale neste quadro. `None` é a do jogo.
+    fn view(&mut self, stage: &Stage, g: &Game, game: View, dt: f32) -> Option<View> {
+        if g.lens.is_none() && self.now.is_some() || g.lens.is_some() && self.take != g.takes {
+            self.old = self.now.map(|l| (l, self.t));
+            (self.now, self.take, self.t) = (g.lens, g.takes, 0.);
+        }
+        self.t += dt;
+        let solve = |l: &Lens, t: f32| {
+            let base = match l.on {
+                Anchor::Spot => Vec3::ZERO,
+                Anchor::Pair => (seat(stage, g, RUDEUS) + seat(stage, g, MINE)) / 2.,
+                Anchor::Car => seat(stage, g, RUDEUS),
+            };
+            let (eye, at) = (base + l.eye * SCALE, base + l.at * SCALE);
+            // Um resto de mão segurando a câmera, para a tomada parada não parecer foto.
+            let sway = Vec3::new((t * 0.9).sin(), (t * 1.3).sin() * 0.6, (t * 0.7).cos()) * 0.012;
+            View {
+                eye: eye + (at - eye).normalize_or_zero() * l.push * SCALE * t + sway,
+                at,
+                fov: l.fov,
+            }
+        };
+        let smooth = |k: f32| {
+            let k = k.clamp(0., 1.);
+            k * k * (3. - 2. * k)
+        };
+        match (&self.now, &self.old) {
+            (Some(l), old) => {
+                let to = solve(l, self.t);
+                let k = smooth(self.t / l.ease.max(1e-3));
+                Some(match old {
+                    Some((o, t)) if k < 1. => solve(o, t + self.t).toward(to, k),
+                    _ => to,
+                })
+            }
+            (None, Some((o, t))) if self.t < RETURN => {
+                let k = smooth(self.t / RETURN);
+                Some(solve(o, t + self.t).toward(game, k))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Onde este herói está na tela, a pé ou no carro.
+fn seat(stage: &Stage, g: &Game, i: usize) -> Vec3 {
+    let h = &g.world.heroes[i];
+    let (who, at) = match h.ride.and_then(|id| g.world.machine(id)) {
+        Some(m) => (Body::Machine(m.id), m.pos()),
+        None => (Body::Hero(i), h.pos()),
+    };
+    stage.seen(who, Pose { at, angle: 0. }).0
+}
+
+/// O quadro do mirante: a dupla de um lado, de costas, e o vale do outro.
+fn overlook(g: &Game, v: &Vista) -> (Vec3, f32) {
+    let middle = (v.posts[0] + v.posts[1]) / 2.;
+    let floor = g.world.land.floor(middle, 99.);
+    let right = yaw(turn(1.)) * Vec3::X;
+    let at = Vec3::new(middle.x, floor, middle.y) * SCALE;
+    (at + right * 2.8 + Vec3::Y * 1.1, 9.)
+}
+
+/// Onde a câmera fica para ver este quadro.
+fn stand(at: Vec3, height: f32, look: Quat) -> Vec3 {
+    let distance = height * 0.5 / (FOV * 0.5).tan();
+    at + Vec3::Y * 0.6 + look * Vec3::Z * distance
+}
+
+/// Onde a câmera vai parar no mirante, para a tela adiantar o cenário e pôr o vale.
+pub fn lookout(g: &Game, v: &Vista) -> Transform {
+    let (at, height) = overlook(g, v);
+    let look = yaw(turn(1.)) * pitch(-VISTA_TILT);
+    Transform::from_translation(stand(at, height, look)).with_rotation(look)
 }
 
 /// O que precisa caber: centro e altura do quadro, em blocos.
@@ -44,7 +165,7 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
         stage.seen(Body::Hero(i), now).0
     };
     #[cfg(feature = "lab")]
-    if let Some((tall, boss)) = stage.close {
+    if let Some((tall, boss)) = stage.zoomed {
         let at = match w.boiler.as_ref().filter(|_| boss) {
             Some(b) => {
                 let now = Pose {
@@ -63,12 +184,14 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
             .boiler
             .as_ref()
             .map_or(12., |b| (b.at.y - w.heroes[RUDEUS].at.y).abs() * SCALE);
-        // O meio do caminho entre o carro e ela, com espaço para ver a pista.
-        let back = (boss * 0.42).clamp(3., 8.5);
+        // O carro fica no meio da tela, ela no alto, e a metade de baixo é caminho.
         return (
-            car + Vec3::new(0., 1.2, back - 2.),
-            (13.5 + boss * 0.28).min(21.),
+            car + Vec3::new(0., 1.2, -CHASE_AHEAD),
+            (21. + (boss - 10.) * 0.5).clamp(22.5, 25.),
         );
+    }
+    if let Some(v) = g.vista.filter(|v| v.open) {
+        return overlook(g, &v);
     }
     if let Some(p) = g.focus {
         // Na entrada da Caldeira o quadro é dela.
@@ -77,7 +200,7 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
             return (at * SCALE + Vec3::Y * 1.4, 16.5);
         }
         let y = w.ground(p, 0.).y;
-        return (Vec3::new(p.x, y, p.y) * SCALE, g.zoom.min(13.5));
+        return (Vec3::new(p.x, y, p.y) * SCALE, g.zoom().min(13.5));
     }
     let me = hero(if g.coop { RUDEUS } else { g.who });
     let mut points = vec![me];
@@ -116,49 +239,68 @@ fn frame(stage: &Stage, g: &Game, aspect: f32) -> (Vec3, f32) {
         let to = (a.xz() * SCALE - me.xz()).clamp_length_max(9.);
         middle += to * 0.13;
     }
-    let height = (size.y * 0.76)
+    let mut height = (size.y * 0.76)
         .max(size.x / aspect.max(0.5))
-        .clamp(g.zoom, g.zoom + 9.);
+        .clamp(g.zoom(), g.zoom() + 9.);
+    // No pátio do portão o quadro abre e sobe um pouco, para ele caber inteiro.
+    if g.room == rooms::GATE && rooms::before_gate(me.xz() / SCALE) {
+        middle.y -= 2.6;
+        height += 3.;
+    }
     (Vec3::new(middle.x, y, middle.y), height)
 }
 
 pub fn follow(
     time: Res<Time>,
-    stage: Res<Stage>,
+    mut stage: ResMut<Stage>,
     settings: Res<Settings>,
     window: Option<Single<&Window>>,
     mut canvas: ResMut<Canvas>,
     mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>,
     mut rig: Local<Rig>,
 ) {
-    let g = stage.game();
+    let shared = stage.shared.clone();
+    let g = shared.lock().unwrap();
     let dt = time.delta_secs();
     let aspect = window.map_or(16. / 9., |w| w.width() / w.height().max(1.));
     let (goal, height) = frame(&stage, &g, aspect);
     let chase = g.world.fleeing;
-    let tilt = if chase { CHASE_TILT } else { TILT };
+    let vista = g.vista;
+    let back = if g.behind || vista.is_some_and(|v| v.open) {
+        1.
+    } else {
+        0.
+    };
     if rig.room != g.serial || rig.height == 0. || rig.at.distance(goal) > 30. {
         *rig = Rig {
             at: goal,
             height,
-            tilt,
             room: g.serial,
+            swing: back,
+            film: std::mem::take(&mut rig.film),
         };
     }
     let ease = |rate: f32| 1. - (-rate * dt).exp();
     // Atrás do carro a câmera não pode ficar para trás.
+    rig.swing += (back - rig.swing).clamp(-dt / SWING, dt / SWING);
+    let swing = rig.swing * rig.swing * (3. - 2. * rig.swing);
+    let turning = rig.swing > 0. && rig.swing < 1.;
     let rate = match (chase, g.scene, g.world.boiler.is_some()) {
         (true, ..) => 12.,
+        _ if turning => 5.,
         (_, true, _) => 2.6,
         (_, _, true) => 3.6,
         _ => 6.,
     };
     rig.at = rig.at.lerp(goal, ease(rate));
     rig.height += (height - rig.height) * ease(2.4);
-    rig.tilt = tilt;
-    let look = yaw(stage.turn) * pitch(-rig.tilt);
+    let tilt = if vista.is_some() {
+        VISTA_TILT
+    } else {
+        CHASE_TILT
+    };
+    let look = yaw(turn(swing)) * pitch(-(TILT + (tilt - TILT) * swing));
     let back = look * Vec3::Z;
-    let distance = rig.height * 0.5 / (FOV * 0.5).tan();
     let t = time.elapsed_secs();
     let force = if settings.shake {
         g.shake * g.shake * 0.5
@@ -166,15 +308,34 @@ pub fn follow(
         0.
     };
     let jitter = Vec3::new((t * 61.).sin(), (t * 47.).cos(), (t * 53.).sin()) * force;
-    *camera.0 = Transform::from_translation(rig.at + Vec3::Y * 0.6 + back * distance + jitter)
-        .with_rotation(look);
-    *camera.1 = Projection::Perspective(PerspectiveProjection {
+    let game = View {
+        eye: stand(rig.at, rig.height, look),
+        at: rig.at + Vec3::Y * 0.6,
         fov: FOV,
-        near: 1.,
+    };
+    let film = rig.film.view(&stage, &g, game, dt);
+    let (eye, look, back) = match film {
+        Some(v) => {
+            let look = Transform::from_translation(v.eye).looking_at(v.at, Vec3::Y);
+            (v.eye, look.rotation, look.rotation * Vec3::Z)
+        }
+        None => (game.eye, look, back),
+    };
+    // De perto o mesmo tremor balançaria demais.
+    let jitter = jitter * if film.is_some() { 0.35 } else { 1. };
+    *camera.0 = Transform::from_translation(eye + jitter).with_rotation(look);
+    *camera.1 = Projection::Perspective(PerspectiveProjection {
+        fov: film.map_or(FOV, |v| v.fov),
+        near: if film.is_some() { 0.2 } else { 1. },
         aspect_ratio: aspect,
         ..default()
     });
     canvas.right = look * Vec3::X;
     canvas.up = look * Vec3::Y;
     canvas.toward = back;
+    let here = film.map_or(rig.at, |v| v.at);
+    let round = film.map_or(turn(swing), |_| back.x.atan2(back.z));
+    drop(g);
+    stage.close = film.is_some();
+    (stage.turn, stage.swing, stage.eye) = (round, swing, here);
 }

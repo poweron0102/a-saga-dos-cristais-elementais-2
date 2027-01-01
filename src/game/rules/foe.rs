@@ -20,6 +20,8 @@ pub enum Limb {
     Plate,
     Furnace,
     Mouth,
+    /// Pedra que ela arremessou na fuga.
+    Rock,
 }
 
 struct Sheet {
@@ -57,15 +59,6 @@ impl Kind {
             Self::Thrower => row(58., 0.9, 2., 0.32, 1.2, 12., 26., 2.4, 0.55, Some(8.5)),
             Self::Barrel => row(6., 0.8, 0., 0.34, 0.8, 0., 0., 9., 9., None),
             Self::Part => row(1., 60., 0., 0.6, 1.2, 0., 0., 9., 9., None),
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Automaton => "Autômato",
-            Self::Rat => "Rato de corda",
-            Self::Thrower => "Lançador",
-            Self::Barrel => "Barril",
-            Self::Part => "Caldeira",
         }
     }
 }
@@ -118,7 +111,7 @@ pub struct Foe {
     pub swing: f32,
     /// Armando o golpe.
     pub windup: f32,
-    wait: f32,
+    pub(super) wait: f32,
     pub pace: f32,
     ice_resist: i32,
     ice_until: f32,
@@ -147,6 +140,10 @@ impl Foe {
     /// Já nasceu e ainda está de pé.
     pub fn ready(&self) -> bool {
         !self.dead && self.born <= 0.
+    }
+    /// Dono de si: um golpe armado agora sai mesmo.
+    pub(super) fn awake(&self) -> bool {
+        self.stunned <= 0. && self.frozen <= 0. && self.floored <= 0. && self.afloat <= 0.
     }
     /// Marca a pancada e diz se ela vale.
     pub(super) fn again(&mut self, key: Again, now: f32, wait: f32) -> bool {
@@ -849,6 +846,16 @@ impl World {
                 f.settle(&self.land);
             }
         }
+    }
+
+    /// O golpe que ele está armando vai pegar este herói? Pedra ainda não conta.
+    pub(super) fn threatens(&self, f: &Foe, i: usize) -> bool {
+        let level = |t: &Target| t.d < f.r + 1.3 && (t.feet - f.feet()).abs() <= STEP;
+        f.kind.sheet().far.is_none()
+            && f.limb.is_none()
+            && self
+                .target_of(f)
+                .is_some_and(|t| t.who == Who::Hero(i) && level(&t))
     }
 
     fn strike(&mut self, id: u32, s: &Sheet, a: Target) {

@@ -5,9 +5,11 @@
 use super::{GameState, camera::MainCamera, tutorial::Run};
 use bevy::{
     audio::{GlobalVolume, Volume},
-    camera::{NormalizedRenderTarget, RenderTarget},
+    camera::{ImageRenderTarget, NormalizedRenderTarget, RenderTarget},
     diagnostic::{Diagnostic, DiagnosticsStore},
-    picking::pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput},
+    picking::pointer::{
+        Location, PointerAction, PointerButton, PointerId, PointerInput, PointerLocation,
+    },
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
@@ -29,14 +31,18 @@ pub fn requested() -> Option<String> {
     std::env::var("CRISTAIS_LAB").ok()
 }
 
-pub fn resolution() -> UVec2 {
+/// Pontos da imagem e quantos deles cabem num ponto lógico: `1800x810@2` é um celular
+/// de 900×405 com a tela duas vezes mais densa.
+fn resolution() -> (UVec2, f32) {
     std::env::var("CRISTAIS_LAB_SIZE")
         .ok()
         .and_then(|s| {
-            let (w, h) = s.split_once('x')?;
-            Some(UVec2::new(w.parse().ok()?, h.parse().ok()?))
+            let (size, dense) = s.split_once('@').unwrap_or((&s, "1"));
+            let (w, h) = size.split_once('x')?;
+            let size = UVec2::new(w.parse().ok()?, h.parse().ok()?);
+            Some((size, dense.parse().ok()?))
         })
-        .unwrap_or(UVec2::new(1280, 720))
+        .unwrap_or((UVec2::new(1280, 720), 1.))
 }
 
 #[derive(Resource)]
@@ -62,7 +68,11 @@ struct Clock {
 }
 
 #[derive(Resource)]
-struct Target(Handle<Image>);
+struct Target(ImageRenderTarget);
+
+/// Controle de mentira, na ordem em que foi ligado.
+#[derive(Component)]
+struct Toy(usize);
 
 pub struct LabPlugin(pub String);
 impl Plugin for LabPlugin {
@@ -107,7 +117,12 @@ impl Plugin for LabPlugin {
             .add_systems(First, |mut c: ResMut<Clock>| c.frame = Instant::now())
             .add_systems(PreStartup, window)
             // Depois de `quality`, que troca as câmeras em PostUpdate.
-            .add_systems(Last, (retarget, advance).chain());
+            .add_systems(
+                Last,
+                (retarget, advance)
+                    .chain()
+                    .after(bevy::picking::input::deactivate_touch_pointers),
+            );
         // Com `CRISTAIS_LAB_LIVRE=1` os quadros não esperam a placa de vídeo, como
         // no jogo aberto numa janela: é a medida certa para o `bench`.
         if std::env::var_os("CRISTAIS_LAB_LIVRE").is_none()
@@ -125,17 +140,20 @@ impl Plugin for LabPlugin {
 }
 
 fn window(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let size = resolution();
+    let (size, dense) = resolution();
     commands.spawn((
         Window {
-            resolution: WindowResolution::new(size.x, size.y),
+            resolution: WindowResolution::new(size.x, size.y).with_scale_factor_override(dense),
             ..default()
         },
         PrimaryWindow,
     ));
     let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
-    commands.insert_resource(Target(images.add(image)));
+    commands.insert_resource(Target(ImageRenderTarget {
+        handle: images.add(image),
+        scale_factor: dense,
+    }));
 }
 
 fn retarget(
@@ -147,7 +165,7 @@ fn retarget(
         if matches!(current, RenderTarget::Window(_)) {
             commands
                 .entity(e)
-                .insert(RenderTarget::Image(target.0.clone().into()));
+                .insert(RenderTarget::Image(target.0.clone()));
         }
     }
 }
@@ -177,9 +195,9 @@ fn advance(world: &mut World) {
     } else if script.wait > 0 {
         script.wait -= 1;
     } else if let Some((dir, at, total)) = script.film.take() {
-        let image = world.resource::<Target>().0.clone();
+        let image = RenderTarget::Image(world.resource::<Target>().0.clone());
         world
-            .spawn(Screenshot::image(image))
+            .spawn(Screenshot(image))
             .observe(save_to_disk(dir.join(format!("{at:04}.png"))));
         if at + 1 < total {
             script.film = Some((dir, at + 1, total));
@@ -200,9 +218,9 @@ fn advance(world: &mut World) {
                 }
             }
             "shot" => {
-                let image = world.resource::<Target>().0.clone();
+                let image = RenderTarget::Image(world.resource::<Target>().0.clone());
                 world
-                    .spawn(Screenshot::image(image))
+                    .spawn(Screenshot(image))
                     .observe(save_to_disk(PathBuf::from(arg)));
                 script.wait = 6;
             }
@@ -307,7 +325,7 @@ fn advance(world: &mut World) {
                 script.wait = 5;
                 script.steps.push_front(format!("room {arg}"));
             }
-            // prologo <sala 1..6> [leve|normal|dificil] [robo]: abre o prólogo ali,
+            // prologo <área 1..8> [leve|normal|dificil] [robo]: abre o prólogo ali,
             // com o que a dupla teria. O robô joga no lugar de quem joga.
             // prologo bench [vezes]: o mapa gigante, com o prólogo repetido.
             "prologo" => {
@@ -338,6 +356,15 @@ fn advance(world: &mut World) {
                     .resource_mut::<NextState<GameState>>()
                     .set(GameState::Prologue);
                 script.wait = 5;
+            }
+            // idioma <código>: muda a língua, como nas opções. Os códigos estão em `lang.rs`.
+            "idioma" => {
+                use super::{lang::Lang, settings::Settings};
+                world.resource_mut::<Settings>().language = Lang::find(arg).unwrap_or_else(|| {
+                    error!("não há a língua {arg}");
+                    Lang::default()
+                });
+                script.wait = 2;
             }
             // cristais <n>: quantos setores já foram vencidos.
             "cristais" => {
@@ -400,6 +427,122 @@ fn advance(world: &mut World) {
                 }
                 script.wait = 2;
             }
+            // controle [sony|nintendo]: liga mais um controle de mentira. O primeiro é o 0.
+            // desliga [n] e religa [n] [sony|nintendo]: tira e devolve o controle n.
+            "controle" | "desliga" | "religa" => {
+                use bevy::input::gamepad::{GamepadConnection, GamepadConnectionEvent};
+                let e = if name == "controle" {
+                    let n = world.query::<&Toy>().iter(world).count();
+                    world.spawn(Toy(n)).id()
+                } else {
+                    let n = arg.split(' ').next().and_then(|n| n.parse().ok());
+                    toy(world, n.unwrap_or(0))
+                };
+                let connection = if name == "desliga" {
+                    GamepadConnection::Disconnected
+                } else {
+                    GamepadConnection::Connected {
+                        name: "Laboratório".into(),
+                        vendor_id: match arg.split(' ').next_back() {
+                            Some("sony") => Some(0x054c),
+                            Some("nintendo") => Some(0x057e),
+                            _ => None,
+                        },
+                        product_id: None,
+                    }
+                };
+                world.write_message(GamepadConnectionEvent::new(e, connection));
+                script.wait = 3;
+            }
+            // guia [vila|dupla]: abre a tela de controles.
+            "guia" => {
+                use super::ui::guide::{Book, Open};
+                world.resource_mut::<Open>().0 = Some(match arg {
+                    "vila" => Book::Village,
+                    arg => Book::Prologue {
+                        coop: arg == "dupla",
+                    },
+                });
+                script.wait = 6;
+            }
+            // botoes <0..3>: de que controle são os botões: automático, Xbox, PlayStation
+            // e Nintendo.
+            "botoes" => {
+                let n: usize = arg.parse().unwrap_or(0);
+                world.resource_mut::<super::settings::Settings>().buttons =
+                    super::settings::Buttons::ALL[n.min(3)];
+            }
+            // botao <nome> [n]: um toque no controle n. aperta e larga: segurar e soltar.
+            "botao" | "aperta" | "larga" => {
+                use bevy::input::gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent};
+                let (word, n) = arg.split_once(' ').unwrap_or((arg, "0"));
+                let e = toy(world, n.parse().unwrap_or(0));
+                let value = if name == "larga" { 0. } else { 1. };
+                let event = RawGamepadButtonChangedEvent::new(e, knob(word), value);
+                world.write_message(RawGamepadEvent::Button(event));
+                if name == "botao" {
+                    script.steps.push_front(format!("larga {arg}"));
+                }
+                script.wait = 2;
+            }
+            // eixo <lx|ly|rx|ry> <-1..1> [n]: inclina uma alavanca.
+            "eixo" => {
+                use bevy::input::gamepad::{
+                    GamepadAxis, RawGamepadAxisChangedEvent, RawGamepadEvent,
+                };
+                let words: Vec<&str> = arg.split_whitespace().collect();
+                let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
+                let e = toy(world, number(2).unwrap_or(0.) as usize);
+                let axis = match words.first() {
+                    Some(&"lx") => GamepadAxis::LeftStickX,
+                    Some(&"ly") => GamepadAxis::LeftStickY,
+                    Some(&"rx") => GamepadAxis::RightStickX,
+                    _ => GamepadAxis::RightStickY,
+                };
+                let event = RawGamepadAxisChangedEvent::new(e, axis, number(1).unwrap_or(0.));
+                world.write_message(RawGamepadEvent::Axis(event));
+                script.wait = 2;
+            }
+            // dedo <n> <x> <y>: põe o dedo n ali, ou o arrasta até lá, em unidades da
+            // interface. dedo <n> solta: tira ele da tela.
+            "dedo" => {
+                let words: Vec<&str> = arg.split_whitespace().collect();
+                let n: u64 = words.first().and_then(|w| w.parse().ok()).unwrap_or(1);
+                let at = words.get(1).zip(words.get(2)).and_then(|(x, y)| {
+                    let zoom = world.resource::<bevy::ui::UiScale>().0;
+                    Some(Vec2::new(x.parse().ok()?, y.parse().ok()?) * zoom)
+                });
+                finger(world, n, at);
+                script.wait = 2;
+            }
+            // quem <teclado|toque|n> <teclado|toque|n>: a dois, com o que se joga com o
+            // Rudeus e com a Mine.
+            "quem" => {
+                use super::prologue::view::hands::{Grip, Hands};
+                let pair: Vec<Grip> = arg
+                    .split_whitespace()
+                    .map(|w| match w.parse() {
+                        Ok(n) => Grip::Pad(toy(world, n)),
+                        Err(_) if w == "toque" => Grip::Touch,
+                        Err(_) => Grip::Keys,
+                    })
+                    .collect();
+                let mut hands = world.resource_mut::<Hands>();
+                // Só existem os aparelhos citados, como num celular sem teclado.
+                hands.typing = pair.contains(&Grip::Keys);
+                hands.touching = pair.contains(&Grip::Touch);
+                hands.pair = Some([pair[0], pair[1]]);
+                script.wait = 2;
+            }
+            // cursor [x y]: põe o mouse ali, ou tira ele da janela.
+            "cursor" => {
+                let n: Vec<f32> = arg.split(' ').filter_map(|s| s.parse().ok()).collect();
+                let at = (n.len() == 2).then(|| Vec2::new(n[0], n[1]));
+                let mut q = world.query_filtered::<&mut Window, With<PrimaryWindow>>();
+                q.single_mut(world).unwrap().set_cursor_position(at);
+            }
+            // diz <rótulo>: escreve no terminal como está a partida do prólogo.
+            "diz" => println!("DIZ {arg} | {}", super::prologue::view::report(world)),
             "passo" => {
                 world.resource_mut::<Run>().step = arg.parse().unwrap_or(0);
                 world.resource_mut::<Run>().started = false;
@@ -443,6 +586,35 @@ fn advance(world: &mut World) {
         world.write_message(AppExit::Success);
     }
     world.insert_resource(script);
+}
+
+fn toy(world: &mut World, n: usize) -> Entity {
+    let mut q = world.query::<(Entity, &Toy)>();
+    let found = q.iter(world).find(|t| t.1.0 == n);
+    found.expect("esse controle não foi ligado").0
+}
+
+fn knob(name: &str) -> GamepadButton {
+    use GamepadButton::*;
+    match name {
+        "a" => South,
+        "b" => East,
+        "x" => West,
+        "y" => North,
+        "lb" => LeftTrigger,
+        "rb" => RightTrigger,
+        "lt" => LeftTrigger2,
+        "rt" => RightTrigger2,
+        "l3" => LeftThumb,
+        "r3" => RightThumb,
+        "cima" => DPadUp,
+        "baixo" => DPadDown,
+        "esquerda" => DPadLeft,
+        "direita" => DPadRight,
+        "select" => Select,
+        "start" => Start,
+        _ => panic!("botão desconhecido: {name}"),
+    }
 }
 
 fn hold(world: &mut World, script: &mut Script, name: &str) {
@@ -490,11 +662,52 @@ fn hold(world: &mut World, script: &mut Script, name: &str) {
 /// Põe o mouse num ponto da imagem do laboratório. Sem ação, só o move até lá.
 fn point(world: &mut World, position: Vec2, action: Option<PointerAction>) {
     let location = Location {
-        target: NormalizedRenderTarget::Image(world.resource::<Target>().0.clone().into()),
+        target: NormalizedRenderTarget::Image(world.resource::<Target>().0.clone()),
         position,
     };
     let action = action.unwrap_or(PointerAction::Move { delta: Vec2::ONE });
     world.write_message(PointerInput::new(PointerId::Mouse, location, action));
+}
+
+/// Um dedo de mentira encosta, anda ou, sem lugar, sai da tela.
+fn finger(world: &mut World, id: u64, at: Option<Vec2>) {
+    use bevy::input::touch::{TouchInput, TouchPhase, Touches};
+    let window = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(world)
+        .expect("janela do laboratório");
+    let old = world.resource::<Touches>().get_pressed(id);
+    let old = old.map(|t| t.position());
+    let (phase, position) = match (at, old) {
+        (Some(p), Some(_)) => (TouchPhase::Moved, p),
+        (Some(p), None) => (TouchPhase::Started, p),
+        (None, Some(p)) => (TouchPhase::Ended, p),
+        (None, None) => return,
+    };
+    world.write_message(TouchInput {
+        phase,
+        position,
+        window,
+        force: None,
+        id,
+    });
+    // Os menus ouvem os ponteiros, e o do Bevy procura a janela, que aqui não existe.
+    let location = Location {
+        target: NormalizedRenderTarget::Image(world.resource::<Target>().0.clone()),
+        position,
+    };
+    let pointer = PointerId::Touch(id);
+    let action = match phase {
+        TouchPhase::Started => {
+            world.spawn((pointer, PointerLocation::new(location.clone())));
+            PointerAction::Press(PointerButton::Primary)
+        }
+        TouchPhase::Moved => PointerAction::Move {
+            delta: position - old.unwrap_or(position),
+        },
+        _ => PointerAction::Release(PointerButton::Primary),
+    };
+    world.write_message(PointerInput::new(pointer, location, action));
 }
 
 fn press(world: &mut World, key_code: KeyCode, down: bool) {

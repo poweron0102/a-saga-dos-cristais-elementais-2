@@ -76,6 +76,18 @@ impl Ui<'_, '_> {
     }
 }
 
+/// Uma frase com botões no meio da placa.
+fn middle(ui: &mut Ui, plate: Entity, text: &str, gear: Gear, size: f32) {
+    let node = Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    rich(ui, plate, node, Rich::new(text, gear, size, CREAM));
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw(
     mut ui: Ui,
@@ -84,7 +96,9 @@ pub(super) fn draw(
     old: Query<(Entity, Option<&Transform>), With<Rebuild>>,
     mut lens: Single<&mut Lens>,
     mode: Res<ControlMode>,
-    device: Res<Device>,
+    hands: Res<Hands>,
+    devices: Query<Entity, With<Gamepad>>,
+    pads_query: Query<&Gamepad>,
 ) {
     if !ed.dirty {
         return;
@@ -98,7 +112,20 @@ pub(super) fn draw(
         ui.cmd.entity(e).despawn();
     }
     let coop = *mode == ControlMode::LocalCoop;
-    let pad = device.0 && !coop;
+    // A dois, cada coluna mostra as teclas do dono. Rudeus só tem controle quando há dois.
+    let gears = if coop {
+        let list = pads(&devices);
+        let brand = |id| {
+            let pad = pads_query.get(pad_for(*mode, id, &list)?).ok()?;
+            Some(hands.brand(pad))
+        };
+        [
+            brand(HeroId::Rudeus).unwrap_or(Gear::Keys),
+            brand(HeroId::Mine).unwrap_or(hands.pad()),
+        ]
+    } else {
+        [hands.menu(); 2]
+    };
     // No Grimório não há maquete para desenhar.
     lens.0 = if coop || ed.side == 0 {
         lens.0.max(0.6)
@@ -137,27 +164,22 @@ pub(super) fn draw(
         }
     }
     if !coop {
-        ui.hints(
-            root,
-            480.,
-            21.,
-            &[(if pad { "Select" } else { "G" }, "Trocar aba")],
-        );
+        ui.hints(root, 480., 20., gears[0], &["{G|select} Trocar aba"]);
     }
     if coop {
         ui.panel(root, rect(639., 12., 2., 600.), LINE, 1.);
     }
     if coop || ed.side == 0 {
-        workshop(&mut ui, root, &ed, coop, pad);
+        workshop(&mut ui, root, &ed, coop, gears[0]);
         model(&mut p, &ed, turn);
     }
     if coop || ed.side == 1 {
-        grimoire(&mut ui, root, &ed, coop, pad);
+        grimoire(&mut ui, root, &ed, coop, gears[1]);
     }
-    footer(&mut ui, root, &ed, coop, pad);
+    footer(&mut ui, root, &ed, coop, gears);
 }
 
-fn workshop(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
+fn workshop(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, gear: Gear) {
     let grid = ed.grid();
     // Projetos 1 a 3, com o estado de cada um.
     for i in 0..3 {
@@ -269,7 +291,7 @@ fn workshop(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
         let b = ui.choice(root, node, Edit::Piece(kind), edge);
         ui.icon(b, 8., 6., icon, Icon::block(kind));
         let spec = kind.spec();
-        if !pad && !coop {
+        if !gear.pad() && !coop {
             ui.label(b, w - 20., 6., (i + 1).to_string(), 15., MUTED);
         }
         ui.label(
@@ -297,11 +319,11 @@ fn workshop(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
             CREAM,
         );
     }
-    sheet(ui, root, ed, coop, pad, grid);
+    sheet(ui, root, ed, coop, gear, grid);
 }
 
 /// Ficha do projeto: o que faz, quanto custa e o que falta.
-fn sheet(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool, grid: &ConstructGrid) {
+fn sheet(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, gear: Gear, grid: &ConstructGrid) {
     let node = if coop {
         rect(12., 456., 616., 152.)
     } else {
@@ -372,7 +394,8 @@ fn sheet(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool, grid: &C
             ui.block(s, (300., 14., 300.), k.role(), 16., CREAM);
         }
         ui.block(s, (300., 76., 300.), ed.message.clone(), 16., MINT);
-        ui.label(s, 16., 118., "M   Modelos       U   Desfazer", 16., MUTED);
+        let keys = ["{M|cima} Modelos", "{U|baixo} Desfazer"];
+        ui.hints(s, 16., 114., gear, &keys);
         return;
     }
     let mut y = 122.;
@@ -390,16 +413,17 @@ fn sheet(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool, grid: &C
     let list = super::models(&ed.pieces, ed.limit);
     if ed.upgraded {
         let b = ui.choice(s, rect(12., 392., w - 26., 52.), Edit::Model, LINE);
-        ui.key(
-            b,
-            8.,
-            13.,
-            if pad { 48. } else { 28. },
-            if pad { "Cima" } else { "M" },
-        );
-        let x = if pad { 66. } else { 46. };
-        ui.label(b, x, 6., "Modelo pronto", 14., MUTED);
-        ui.label(b, x, 24., list[ed.model % list.len()].0, 17., CREAM);
+        let node = Node {
+            position_type: PositionType::Absolute,
+            left: px(8),
+            width: px(30),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        rich(ui, b, node, Rich::new("{M|cima}", gear, 16., MUTED));
+        ui.label(b, 46., 6., "Modelo pronto", 14., MUTED);
+        ui.label(b, 46., 24., list[ed.model % list.len()].0, 17., CREAM);
     }
     let b = ui.choice(s, rect(12., 454., w - 26., 52.), Edit::Undo, LINE);
     ui.icon(b, 10., 12., 26., Icon::Undo);
@@ -413,7 +437,7 @@ fn sheet(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool, grid: &C
     );
 }
 
-fn grimoire(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
+fn grimoire(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, gear: Gear) {
     let x0 = if coop { 640. } else { 0. };
     // Três formas de magia.
     for (i, (name, image, cost)) in FORMS.into_iter().enumerate() {
@@ -512,7 +536,7 @@ fn grimoire(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
                 PINK,
             );
         }
-        if !pad && !coop {
+        if !gear.pad() && !coop {
             ui.label(b, rw - 20., 6., (i + 1).to_string(), 15., MUTED);
         }
     }
@@ -583,7 +607,7 @@ fn grimoire(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
     }
 }
 
-fn footer(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
+fn footer(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, gears: [Gear; 2]) {
     ui.panel(root, rect(-1280., 624., 3840., 500.), 0x101b2e, 1.);
     let (title, c) = if !ed.message.is_empty() && !coop {
         (ed.message.clone(), MINT)
@@ -614,41 +638,38 @@ fn footer(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
         )
     };
     ui.label(root, 24., 636., title, 17., c);
-    let hints: &[(&str, &str)] = match (coop, pad, ed.side) {
-        (true, ..) => &[
-            ("WASD", "Mover"),
-            ("Espaço", "Encaixar"),
-            ("X", "Tirar"),
-            ("L", "Forma e glifo"),
-            ("LT + ABXY", "Runas"),
-        ],
-        (_, true, 0) => &[
-            ("L", "Mover"),
-            ("LT RT", "Camada"),
-            ("LB RB", "Peça"),
-            ("A", "Encaixar"),
-            ("X", "Tirar"),
-        ],
-        (_, true, _) => &[("L", "Forma e glifo"), ("LT + ABXY", "Runas")],
-        (_, _, 0) => &[
-            ("WASD", "Mover"),
-            ("Q E", "Camada"),
-            ("Espaço", "Encaixar"),
-            ("X", "Tirar"),
-            ("R", "Girar"),
-        ],
-        _ => &[("W S", "Forma"), ("A D", "Glifo"), ("1–4", "Runas")],
-    };
-    ui.hints(root, 24., 674., hints);
+    // Até as placas da direita: em x = 790 sozinho, em 860 a dois.
+    let magic = ["{|L} Forma e glifo", "{|LT} + {|A,B,X,Y} Runas"];
+    if coop {
+        let build = ["{WASD|L} Mover", "{Espaço|ok} Encaixar", "{X} Tirar"];
+        ui.hints(root, 24., 674., gears[0], &build);
+        ui.hints(root, 440., 674., gears[1], &magic);
+    } else {
+        // No teclado, cada peça já mostra o número dela.
+        let hints: &[&str] = match (gears[0].pad(), ed.side) {
+            (true, 0) => &[
+                "{|L} Mover",
+                "{|LT,RT} Camada",
+                "{|LB,RB} Peça",
+                "{|ok} Encaixar",
+                "{|X} Tirar",
+                "{|Y} Girar",
+            ],
+            (true, _) => &magic,
+            (_, 0) => &[
+                "{WASD} Mover",
+                "{Q,E} Camada",
+                "{Espaço} Encaixar",
+                "{X} Tirar",
+                "{R} Girar",
+            ],
+            _ => &["{W,S} Forma", "{A,D} Glifo", "{1,2,3,4} Runas"],
+        };
+        ui.hints(root, 24., 674., gears[0], hints);
+    }
     if ed.room == VILLAGE && !coop {
         let b = ui.choice(root, rect(790., 644., 200., 56.), Edit::Test, GOLD);
-        ui.center(
-            b,
-            17.,
-            if pad { "B   Testar" } else { "T   Testar" },
-            18.,
-            CREAM,
-        );
+        middle(ui, b, "{T|voltar} Testar", gears[0], 18.);
     }
     if coop {
         for (i, ready) in ed.ready.into_iter().enumerate() {
@@ -660,24 +681,14 @@ fn footer(ui: &mut Ui, root: Entity, ed: &Editor, coop: bool, pad: bool) {
             );
             let text = match (ready, i) {
                 (true, _) => "Pronto",
-                (_, 0) => "P1   Enter",
-                _ => "P2   Start",
+                (_, 0) => "P1 {Enter|start}",
+                _ => "P2 {|start}",
             };
-            ui.center(b, 17., text, 17., CREAM);
+            middle(ui, b, text, gears[i], 17.);
         }
     } else {
         let b = ui.choice(root, rect(1006., 644., 250., 56.), Edit::Ready(0), MINT);
-        ui.center(
-            b,
-            17.,
-            if pad {
-                "Start   Concluir"
-            } else {
-                "Enter   Concluir"
-            },
-            18.,
-            CREAM,
-        );
+        middle(ui, b, "{Enter|start} Concluir", gears[0], 18.);
     }
 }
 

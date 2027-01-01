@@ -26,6 +26,7 @@ Rode `olhar` no GLB e abra `fotos.png`, `corte_rosto.png` e as fotos das mãos. 
 | Olhe | Bom | Ruim |
 |---|---|---|
 | Boca, no corte do rosto | Qualquer uma: é refeita na etapa 7 | Só reprova se a pele em volta estiver torta ou derretida |
+| Em volta da boca | Pele lisa: uns 2% da altura do modelo até o nariz e 4% até a ponta do queixo | Nariz colado na boca ou queixo curto: o riso e o grito não cabem |
 | Atrás da boca | Vazio de uns 5% da altura do modelo | Malha cheia: a cavidade não cabe |
 | Olhos e sobrancelhas | Íris e sobrancelha em peças soltas | Íris só pintada: o olhar terá de ser feito na textura |
 | Mãos | Dedos separados, palma para a coxa | Dedos fundidos; palma para a frente pede giro antes do esqueleto (mesmo script) |
@@ -34,3 +35,7 @@ Rode `olhar` no GLB e abra `fotos.png`, `corte_rosto.png` e as fotos das mãos. 
 | Linhas `SOBRA` | Nenhuma | Lascas e bicos: anote o ponto, saem na etapa 6 |
 
 Vista aproximada: acrescente em `"vistas"` no `pecas.json` e rode de novo. Mão esquerda dele, por exemplo: `"mao": [0, 0, 0.24, 0.34, 0.2]`.
+
+## Personagem na versão 3.1
+
+Testado na Íris em 26/12/2026: a aparência é ótima, mas vem num bloco só, com 974 mil triângulos. Cabelo comprido gruda no corpo, a saia é maciça e não há perna dentro dela. Dá para consertar sem crédito: `prototipos/tripo/iris/ferramentas/` separa cabeça e corpo, espelha o lado limpo, abre a saia, faz pernas e pescoço e reduz para 18 mil. As medidas e as sementes são dela; em outro personagem, meça de novo.

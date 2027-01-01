@@ -1,16 +1,32 @@
 //! Interface: menus, HUD, cenas, vila, Oficina e Grimório. Projetada em
-//! 1280 × 720 e escalada para a janela.
+//! 1280 × 720 e escalada para a janela. O que sobra dela é de quem se prende às bordas
+//! ([`Screen`]).
 mod config;
+pub mod guide;
 mod hud;
+mod kit;
 pub mod menu;
 pub mod options;
 mod panels;
 mod story;
 use super::{
-    GameState, PlayState, heroes::HeroId, intent::ControlMode, persistence::Loadout, tutorial::Run,
+    GameState, PlayState,
+    heroes::HeroId,
+    intent::ControlMode,
+    lang::t,
+    persistence::Loadout,
+    prologue::view::{
+        glyphs::{Rich, rich},
+        hands::{Gear, Hands},
+    },
+    settings::Settings,
+    tutorial::Run,
     visuals::art::color,
 };
-use bevy::{ecs::system::SystemParam, input::InputSystems, prelude::*, ui::ColorStop};
+use bevy::{
+    ecs::system::SystemParam, input::InputSystems, platform::collections::HashMap, prelude::*,
+    ui::ColorStop,
+};
 
 pub const CREAM: u32 = 0xfff2d8;
 pub const GOLD: u32 = 0xf7c576;
@@ -28,14 +44,17 @@ impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Focus>()
             .init_resource::<Nav>()
-            .init_resource::<Device>()
+            .init_resource::<Tap>()
+            .init_resource::<Screen>()
             .insert_resource(Loadout::load())
-            .add_systems(PreUpdate, navigate.after(InputSystems))
-            .add_systems(Update, (scale, highlight, clicks))
+            .add_systems(PreUpdate, (scale, navigate.after(InputSystems)))
+            .add_systems(Update, (cover, highlight, clicks))
             .add_systems(OnEnter(GameState::Playing), hud::spawn)
             .add_systems(Update, hud::refresh.run_if(in_state(GameState::Playing)))
             .add_plugins((
                 config::ConfigPlugin,
+                guide::plugin,
+                kit::plugin,
                 menu::plugin,
                 options::plugin,
                 panels::plugin,
@@ -44,12 +63,63 @@ impl Plugin for InterfacePlugin {
     }
 }
 
-pub(super) fn scale(mut scale: ResMut<UiScale>, window: Single<&Window>) {
-    let size = (window.width() / 1280.)
-        .min(window.height() / 720.)
-        .max(0.25);
-    if scale.0 != size {
-        scale.0 = size;
+/// A janela medida em unidades da interface. A caixa de 1280 × 720 em que tudo é
+/// desenhado sempre cabe, e uma tela mais larga ou mais alta tem espaço de sobra.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct Screen(pub Vec2);
+
+impl Default for Screen {
+    fn default() -> Self {
+        Self(Self::BOX)
+    }
+}
+
+impl Screen {
+    pub const BOX: Vec2 = Vec2::new(1280., 720.);
+    /// Abaixo deste zoom a tela é de celular: letra miúda não se lê, nem com controle.
+    pub const SMALL: f32 = 0.72;
+
+    /// Quantos pontos da janela tem uma unidade.
+    pub fn zoom(window: Vec2) -> f32 {
+        let k = window / Self::BOX;
+        k.x.min(k.y).max(0.25)
+    }
+    /// Nunca menor que a caixa: minimizada, a janela mede zero.
+    pub fn of(window: Vec2) -> Self {
+        Self((window / Self::zoom(window)).max(Self::BOX))
+    }
+}
+
+pub(super) fn scale(
+    mut scale: ResMut<UiScale>,
+    mut screen: ResMut<Screen>,
+    window: Single<&Window>,
+) {
+    let size = Vec2::new(window.width(), window.height());
+    let zoom = Screen::zoom(size);
+    if scale.0 != zoom {
+        scale.0 = zoom;
+    }
+    screen.set_if_neq(Screen::of(size));
+}
+
+/// Imagem de 16:9 que cobre a janela inteira, seja qual for a proporção dela.
+#[derive(Component)]
+pub struct Cover;
+
+fn cover(
+    screen: Res<Screen>,
+    fresh: Query<(), Added<Cover>>,
+    mut all: Query<&mut Node, With<Cover>>,
+) {
+    if !screen.is_changed() && fresh.is_empty() {
+        return;
+    }
+    let Vec2 { x: w, y: h } = screen.0;
+    let size = Vec2::new(w.max(h * 16. / 9.), h.max(w * 9. / 16.));
+    for mut node in &mut all {
+        let at = (screen.0 - size) / 2.;
+        node.set_if_neq(rect(at.x, at.y, size.x, size.y));
     }
 }
 
@@ -62,17 +132,24 @@ pub struct Nav {
     pub right: bool,
     pub ok: bool,
     pub back: bool,
+    /// A direção veio de quem está segurando, e não de um toque novo.
+    pub again: bool,
 }
 
-/// Verdadeiro quando o último comando veio de um controle.
-#[derive(Resource, Default, PartialEq)]
-pub struct Device(pub bool);
+/// Confirmar e voltar tocados em botões da própria tela. Quem lê limpa.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
+pub struct Tap {
+    pub ok: bool,
+    pub back: bool,
+}
 
 /// Item em foco em cada tela aberta. Só a de cima recebe comandos.
 #[derive(Resource, Default)]
 pub struct Focus {
     levels: Vec<(usize, usize)>,
     pub click: bool,
+    /// A tela de cima lê cada aparelho por conta própria, e o [`Nav`] fica quieto.
+    pub raw: bool,
 }
 
 impl Focus {
@@ -83,14 +160,18 @@ impl Focus {
             self.levels.push((0, 1));
         }
         self.levels.push((at.min(count.max(1) - 1), count.max(1)));
-        self.click = false;
+        (self.click, self.raw) = (false, false);
     }
     pub fn close(&mut self, depth: usize) {
         self.levels.truncate(depth - 1);
-        self.click = false;
+        (self.click, self.raw) = (false, false);
     }
     pub fn at(&self, depth: usize) -> usize {
         self.levels.get(depth - 1).map_or(0, |l| l.0)
+    }
+    /// Quantas telas estão abertas, uma por cima da outra.
+    pub fn depth(&self) -> usize {
+        self.levels.len()
     }
     pub fn active(&self, depth: usize) -> bool {
         self.levels.len() == depth
@@ -101,32 +182,133 @@ impl Focus {
 #[derive(Component, Clone, Copy, PartialEq)]
 pub struct Item(pub usize, pub usize);
 
+/// Direção de menu no controle: o primeiro passo na hora, e outros enquanto se segura.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Repeat {
+    dir: IVec2,
+    wait: f32,
+}
+
+impl Repeat {
+    /// Para baixo é positivo, como na tela.
+    pub fn step(&mut self, now: IVec2, dt: f32) -> IVec2 {
+        if now != self.dir {
+            *self = Self {
+                dir: now,
+                wait: 0.34,
+            };
+            return now;
+        }
+        self.wait -= dt;
+        if self.wait > 0. {
+            return IVec2::ZERO;
+        }
+        self.wait = 0.1;
+        now
+    }
+    /// O que já está apertado não conta: a tela acabou de abrir.
+    pub fn hush(&mut self, now: IVec2) {
+        *self = Self {
+            dir: now,
+            wait: f32::INFINITY,
+        };
+    }
+    /// A alavanca vira direcional: um eixo por vez, com folga para não tremer.
+    pub fn tilt(&self, stick: Vec2) -> IVec2 {
+        let need = if self.dir == IVec2::ZERO { 0.6 } else { 0.4 };
+        if stick.length() < need {
+            IVec2::ZERO
+        } else if stick.x.abs() > stick.y.abs() {
+            IVec2::X * stick.x.signum() as i32
+        } else {
+            IVec2::Y * -stick.y.signum() as i32
+        }
+    }
+}
+
+/// O direcional do controle, com para baixo positivo.
+pub fn cross(pad: &Gamepad) -> IVec2 {
+    use GamepadButton as B;
+    let on = |b| i32::from(pad.pressed(b));
+    IVec2::new(
+        on(B::DPadRight) - on(B::DPadLeft),
+        on(B::DPadDown) - on(B::DPadUp),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn navigate(
     keys: Res<ButtonInput<KeyCode>>,
-    clicks: Res<ButtonInput<MouseButton>>,
-    pads: Query<&Gamepad>,
+    pads: Query<(Entity, &Gamepad)>,
+    settings: Option<Res<Settings>>,
+    state: Option<Res<State<GameState>>>,
+    time: Res<Time<Real>>,
+    mut held: Local<(HashMap<Entity, Repeat>, usize)>,
     mut nav: ResMut<Nav>,
     mut focus: ResMut<Focus>,
-    mut device: ResMut<Device>,
+    mut taps: ResMut<Tap>,
 ) {
     use GamepadButton as B;
     use KeyCode as K;
-    let pad = |b| pads.iter().any(|p| p.just_pressed(b));
-    let next = Nav {
-        up: keys.any_just_pressed([K::KeyW, K::ArrowUp]) || pad(B::DPadUp),
-        down: keys.any_just_pressed([K::KeyS, K::ArrowDown]) || pad(B::DPadDown),
-        left: keys.any_just_pressed([K::KeyA, K::ArrowLeft]) || pad(B::DPadLeft),
-        right: keys.any_just_pressed([K::KeyD, K::ArrowRight]) || pad(B::DPadRight),
-        ok: keys.any_just_pressed([K::Enter, K::Space, K::KeyE]) || pad(B::South),
-        back: keys.just_pressed(K::Escape) || pad(B::East),
+    let pad = |b| pads.iter().any(|p| p.1.just_pressed(b));
+    // Confirmar e voltar ficam onde a marca do controle manda.
+    let buttons = settings.map_or(default(), |s| s.buttons);
+    let own = |b: fn(Gear) -> B| {
+        let mut all = pads.iter();
+        all.any(|p| p.1.just_pressed(b(buttons.of(p.1))))
     };
+    // Na vila só vale o toque no direcional. No resto, a alavanca também anda e segurar
+    // repete.
+    let village = state.is_some_and(|s| *s.get() == GameState::Playing);
+    let (repeats, depth) = &mut *held;
+    let (way, again) = if village {
+        let on = |b| i32::from(pad(b));
+        let way = IVec2::new(
+            on(B::DPadRight) - on(B::DPadLeft),
+            on(B::DPadDown) - on(B::DPadUp),
+        );
+        (way, false)
+    } else {
+        let fresh = focus.levels.len() != *depth || focus.levels.is_empty();
+        *depth = focus.levels.len();
+        let mut step = (IVec2::ZERO, false);
+        // Cada controle repete por conta própria: a alavanca que um segura não tapa nem
+        // empurra o direcional do outro.
+        for (e, pad) in &pads {
+            let repeat = repeats.entry(e).or_default();
+            let now = match cross(pad) {
+                IVec2::ZERO => repeat.tilt(pad.left_stick()),
+                way => way,
+            };
+            // Quem andava quando a tela abriu não sai passando pelos itens.
+            if fresh {
+                repeat.hush(now);
+            }
+            let again = now == repeat.dir;
+            let way = repeat.step(now, time.delta_secs());
+            if step.0 == IVec2::ZERO {
+                step = (way, again);
+            }
+        }
+        step
+    };
+    // A tela que lê os aparelhos por conta própria lê também estes.
+    let tap = if focus.raw {
+        Tap::default()
+    } else {
+        std::mem::take(taps.bypass_change_detection())
+    };
+    let next = Nav {
+        up: keys.any_just_pressed([K::KeyW, K::ArrowUp]) || way.y < 0,
+        down: keys.any_just_pressed([K::KeyS, K::ArrowDown]) || way.y > 0,
+        left: keys.any_just_pressed([K::KeyA, K::ArrowLeft]) || way.x < 0,
+        right: keys.any_just_pressed([K::KeyD, K::ArrowRight]) || way.x > 0,
+        ok: keys.any_just_pressed([K::Enter, K::Space, K::KeyE]) || own(Gear::ok) || tap.ok,
+        back: keys.just_pressed(K::Escape) || own(Gear::back) || tap.back,
+        again: again && way != IVec2::ZERO,
+    };
+    let next = if focus.raw { Nav::default() } else { next };
     nav.set_if_neq(next);
-    if pads.iter().any(|p| p.get_just_pressed().next().is_some()) {
-        device.set_if_neq(Device(true));
-    } else if keys.get_just_pressed().next().is_some() || clicks.get_just_pressed().next().is_some()
-    {
-        device.set_if_neq(Device(false));
-    }
     if next.up != next.down
         && let Some((at, count)) = focus.levels.last_mut()
     {
@@ -136,7 +318,12 @@ fn navigate(
 
 type Row<'a> = (&'a Item, &'a mut BackgroundColor, &'a mut BorderColor);
 
-fn highlight(focus: Res<Focus>, mut rows: Query<Row>, fresh: Query<(), Added<Item>>) {
+/// Os itens de caixa. Os de faixa acendem em [`kit`].
+fn highlight(
+    focus: Res<Focus>,
+    mut rows: Query<Row, Without<kit::Glow>>,
+    fresh: Query<(), Added<Item>>,
+) {
     if !focus.is_changed() && fresh.is_empty() {
         return;
     }
@@ -336,6 +523,12 @@ impl Ui<'_, '_> {
     /// Botão que participa do foco. O clique vale como confirmar.
     pub fn item(&mut self, parent: Entity, node: Node, depth: usize, index: usize) -> Entity {
         let e = self.plate(parent, node, NAVY, LINE);
+        self.focusable(e, depth, index);
+        e
+    }
+
+    /// Faz de um nó um item: o mouse por cima dá o foco, e o clique confirma.
+    fn focusable(&mut self, e: Entity, depth: usize, index: usize) {
         self.cmd
             .entity(e)
             .insert(Item(depth, index))
@@ -350,17 +543,28 @@ impl Ui<'_, '_> {
                     f.click = true;
                 }
             });
-        e
     }
 
-    /// Dicas de teclas no rodapé, conforme o último aparelho usado.
-    pub fn hints(&mut self, parent: Entity, x: f32, y: f32, list: &[(&str, &str)]) {
-        let mut x = x;
-        for (key, action) in list {
-            let w = 18. + key.chars().count() as f32 * 9.;
-            self.key(parent, x, y, w, key);
-            self.label(parent, x + w + 9., y + 1., *action, 16., MUTED);
-            x += w + 9. + action.chars().count() as f32 * 9.2 + 30.;
+    /// Dicas no rodapé, uma por frase com botões: `{Enter|ok} Confirmar`. As teclas são
+    /// as do aparelho dado.
+    pub fn hints(&mut self, parent: Entity, x: f32, y: f32, gear: Gear, list: &[&str]) {
+        let node = Node {
+            position_type: PositionType::Absolute,
+            left: px(x),
+            top: px(y),
+            height: px(26),
+            align_items: AlignItems::Center,
+            column_gap: px(28),
+            ..default()
+        };
+        let line = self.cmd.spawn((ChildOf(parent), node)).id();
+        for text in list {
+            rich(
+                self,
+                line,
+                Node::default(),
+                Rich::new(text, gear, 16., MUTED),
+            );
         }
     }
 }
@@ -524,11 +728,6 @@ impl Ui<'_, '_> {
             .id()
     }
 
-    pub fn key(&mut self, parent: Entity, x: f32, y: f32, w: f32, key: &str) -> Entity {
-        let cap = self.plate(parent, rect(x, y, w, 24.), 0x283950, 0x4e6178);
-        self.center(cap, 2., key, 14., CREAM)
-    }
-
     /// Barra com moldura. Devolve a entidade que encolhe.
     pub fn bar(&mut self, parent: Entity, node: Node, fill: u32) -> Entity {
         let frame = self.panel(parent, node, 0x344059, 1.);
@@ -558,9 +757,115 @@ pub fn write(text: &mut Mut<Text>, value: String) {
 }
 
 pub fn clock(seconds: u32) -> String {
-    if seconds >= 3600 {
-        format!("{} h {:02} min", seconds / 3600, seconds / 60 % 60)
+    let m = seconds / 60;
+    if m >= 60 {
+        t!("tempo.horas", h = m / 60, m = format!("{:02}", m % 60))
     } else {
-        format!("{} min", seconds / 60)
+        t!("tempo.minutos", m = m)
+    }
+}
+
+/// O mesmo com os segundos, para o que dura pouco.
+pub fn stopwatch(seconds: u32) -> String {
+    let s = format!("{:02}", seconds % 60);
+    t!("tempo.segundos", m = seconds / 60, s = s)
+}
+
+/// `Fim do prólogo` vira `F I M   D O   P R Ó L O G O`, para as linhas de cima dos títulos.
+pub fn spaced(text: &str) -> String {
+    let all: Vec<String> = text.to_uppercase().chars().map(String::from).collect();
+    all.join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn world() -> World {
+        let mut w = World::new();
+        w.init_resource::<Nav>();
+        w.init_resource::<Focus>();
+        w.init_resource::<Tap>();
+        w.init_resource::<Time<Real>>();
+        w.init_resource::<ButtonInput<KeyCode>>();
+        w.init_resource::<ButtonInput<MouseButton>>();
+        w.resource_mut::<Focus>().open(1, 3, 0);
+        w
+    }
+    fn step(w: &mut World, secs: f32) -> Nav {
+        w.resource_mut::<Time<Real>>()
+            .update_with_duration(Duration::from_secs_f32(secs));
+        w.run_system_cached(navigate).unwrap();
+        *w.resource::<Nav>()
+    }
+
+    #[test]
+    fn holding_repeats_and_tells_it_from_a_tap() {
+        let mut w = world();
+        let pad = w.spawn(Gamepad::default()).id();
+        step(&mut w, 0.);
+        let mut hand = w.get_mut::<Gamepad>(pad).unwrap();
+        hand.digital_mut().press(GamepadButton::DPadRight);
+        let nav = step(&mut w, 0.01);
+        assert!(nav.right && !nav.again);
+        assert!(!step(&mut w, 0.1).right);
+        let nav = step(&mut w, 0.4);
+        assert!(nav.right && nav.again);
+    }
+
+    #[test]
+    fn a_screen_that_reads_each_device_silences_the_menus() {
+        let mut w = world();
+        w.resource_mut::<Focus>().raw = true;
+        w.resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Enter);
+        assert!(step(&mut w, 0.01) == Nav::default());
+        // Fechou a tela, voltam os comandos comuns.
+        w.resource_mut::<Focus>().open(1, 3, 0);
+        assert!(step(&mut w, 0.01).ok);
+    }
+
+    #[test]
+    fn each_brand_confirms_with_its_own_button() {
+        use crate::game::settings::Buttons;
+        for (buttons, ok) in [
+            (Buttons::Xbox, GamepadButton::South),
+            (Buttons::Nintendo, GamepadButton::East),
+        ] {
+            let mut w = world();
+            w.insert_resource(Settings {
+                buttons,
+                ..default()
+            });
+            let pad = w.spawn(Gamepad::default()).id();
+            step(&mut w, 0.);
+            w.get_mut::<Gamepad>(pad).unwrap().digital_mut().press(ok);
+            let nav = step(&mut w, 0.01);
+            assert!(nav.ok && !nav.back, "{buttons:?}");
+        }
+    }
+
+    #[test]
+    fn a_stick_held_by_one_does_not_disturb_the_other() {
+        // Quem anda pode ser o primeiro ou o segundo controle.
+        for walker in [0, 1] {
+            let mut w = world();
+            let pads = [0, 1].map(|_| w.spawn(Gamepad::default()).id());
+            let mut stick = w.get_mut::<Gamepad>(pads[walker]).unwrap();
+            stick.analog_mut().set(GamepadAxis::LeftStickY, 1.);
+            step(&mut w, 0.);
+            for want in [1, 2] {
+                let mut hand = w.get_mut::<Gamepad>(pads[1 - walker]).unwrap();
+                hand.digital_mut().press(GamepadButton::DPadDown);
+                step(&mut w, 0.01);
+                let mut hand = w.get_mut::<Gamepad>(pads[1 - walker]).unwrap();
+                hand.digital_mut().release(GamepadButton::DPadDown);
+                for _ in 0..8 {
+                    step(&mut w, 0.1);
+                }
+                assert_eq!(w.resource::<Focus>().at(1), want, "{walker}");
+            }
+        }
     }
 }

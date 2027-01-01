@@ -1,0 +1,466 @@
+{
+  "lang": "en",
+  "voice_design_model": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+  "base_clone_model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+  "total_seconds": 250.8,
+  "spec": {
+    "language_name": "English",
+    "title": "English (EN)",
+    "characters": {
+      "rudeus": {
+        "lines": [
+          {
+            "id": "01_chegada",
+            "label": "Confident / Opening (VoiceDesign reference)",
+            "text": "Two days of climbing and not a scratch. I expected more from this mountain. Just so we're clear: I'm going first."
+          },
+          {
+            "id": "02_fornalha",
+            "label": "Excited / Machines",
+            "text": "Hold on! This is one of the old Furnaces! My machines died with the Vein, but this one has her own embers. Fixing is petting, with a hammer!"
+          },
+          {
+            "id": "03_sincero",
+            "label": "Amazed / Sincere",
+            "text": "It went back into place! That was beautiful! You're terrifying... that was a compliment, you know."
+          },
+          {
+            "id": "04_acao",
+            "label": "Action / Chase",
+            "text": "Mine, take the wheel! Just while I hammer! It's the Boiler, she's real!"
+          }
+        ],
+        "styles": [
+          {
+            "id": "01_shonen_energetico",
+            "title": "Energetic / Adventure (anime dub style)",
+            "seed": 1101,
+            "instruct": "Young American man in his early twenties speaking natural English. Bright, energetic, youthful tenor voice with confident bravado and playful enthusiasm, crisp diction, dynamic expressive pitch, like a lively action-RPG or anime protagonist."
+          },
+          {
+            "id": "02_carismatico_malandro",
+            "title": "Charismatic / Relaxed (warm and playful)",
+            "seed": 1202,
+            "instruct": "Young American man in his mid-twenties speaking natural English. Warm, relaxed medium baritone voice with a charming, slightly cocky grin in his tone, friendly natural conversational delivery, effortless charisma."
+          },
+          {
+            "id": "03_heroico_encorpado",
+            "title": "Heroic / Steady (richer, protective voice)",
+            "seed": 1303,
+            "instruct": "Young adult man in his mid-twenties speaking clear natural English. Rich, resonant medium-low voice, bold and steady with grounded warmth and strong vocal projection, sounding like a dependable, confident vanguard artificer."
+          },
+          {
+            "id": "04_impulsivo_oficina",
+            "title": "Excitable / Impulsive (raspy, animated tinkerer)",
+            "seed": 1404,
+            "instruct": "Young American man in his early twenties speaking natural English. Lively, slightly raspy light voice with fast, animated rhythm and genuine excitement, quirky impulsive inventor energy with big expressive inflections."
+          }
+        ]
+      },
+      "mine": {
+        "lines": [
+          {
+            "id": "01_chegada",
+            "label": "Ironic / Opening (VoiceDesign reference)",
+            "text": "I expected less talking. Great, go ahead... that way you'll find the traps first, artificer."
+          },
+          {
+            "id": "02_magia",
+            "label": "Proud / Magic",
+            "text": "Fire Dart. Water, earth, air and fire... now I have all four elements again. Now I mix them."
+          },
+          {
+            "id": "03_tsundere",
+            "label": "Tsundere / Hiding concern",
+            "text": "Are you hurt? No reason, you'd slow us down. I was startled... don't get used to it, artificer."
+          },
+          {
+            "id": "04_acao",
+            "label": "Action / Comic panic in chase",
+            "text": "What do you mean, real?! That explains a lot! Rudeus, wall! Rudeus, WALL!"
+          }
+        ],
+        "styles": [
+          {
+            "id": "01_ironica_elegante",
+            "title": "Ironic / Poised (dry, smart, controlled)",
+            "seed": 1505,
+            "instruct": "Young woman in her early twenties speaking crisp natural English. Clear, cool mezzo-soprano voice, composed and articulate with sharp dry irony and proud scholar confidence, subtle warmth hidden beneath her poise."
+          },
+          {
+            "id": "02_tsundere_anime",
+            "title": "Expressive Tsundere (sharp, spirited anime dub)",
+            "seed": 1606,
+            "instruct": "Young American woman in her early twenties speaking natural English. Bright, agile youthful voice with crisp tsundere attitude and lively sarcastic punch, proud and spirited like a sharp-tongued anime heroine."
+          },
+          {
+            "id": "03_firme_madura",
+            "title": "Steady / Alto (composed, deadpan wit)",
+            "seed": 1707,
+            "instruct": "Young adult woman in her mid-twenties speaking natural English. Smooth, slightly low alto voice with calm authority, deadpan wit, and poised elegance, measured conversational pacing with subtle edge."
+          },
+          {
+            "id": "04_suave_orgulhosa",
+            "title": "Soft / Proud (delicate timbre, stubborn shell)",
+            "seed": 1808,
+            "instruct": "Young woman in her early twenties speaking natural English. Soft, crystalline high-medium voice with a proud, slightly haughty edge, delicate yet stubborn tone that sounds charmingly defensive."
+          }
+        ]
+      }
+    }
+  },
+  "clips": [
+    {
+      "character": "rudeus",
+      "style_id": "01_shonen_energetico",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 6.48,
+      "peak": 0.7188,
+      "gen_s": 7.05,
+      "rel_path": "rudeus/01_shonen_energetico/01_chegada.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "02_carismatico_malandro",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 8.08,
+      "peak": 0.625,
+      "gen_s": 7.05,
+      "rel_path": "rudeus/02_carismatico_malandro/01_chegada.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "03_heroico_encorpado",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 8.16,
+      "peak": 0.668,
+      "gen_s": 7.05,
+      "rel_path": "rudeus/03_heroico_encorpado/01_chegada.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "04_impulsivo_oficina",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 7.12,
+      "peak": 0.5156,
+      "gen_s": 7.05,
+      "rel_path": "rudeus/04_impulsivo_oficina/01_chegada.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "01_ironica_elegante",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 6.72,
+      "peak": 0.6719,
+      "gen_s": 4.85,
+      "rel_path": "mine/01_ironica_elegante/01_chegada.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "02_tsundere_anime",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 6.64,
+      "peak": 0.6328,
+      "gen_s": 4.85,
+      "rel_path": "mine/02_tsundere_anime/01_chegada.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "03_firme_madura",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 6.08,
+      "peak": 0.6328,
+      "gen_s": 4.85,
+      "rel_path": "mine/03_firme_madura/01_chegada.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "04_suave_orgulhosa",
+      "line_id": "01_chegada",
+      "stage": "voice_design",
+      "sr": 24000,
+      "duration_s": 6.0,
+      "peak": 0.5898,
+      "gen_s": 4.85,
+      "rel_path": "mine/04_suave_orgulhosa/01_chegada.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "01_shonen_energetico",
+      "line_id": "02_fornalha",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 8.08,
+      "peak": 0.6484,
+      "gen_s": 7.52,
+      "rel_path": "rudeus/01_shonen_energetico/02_fornalha.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "01_shonen_energetico",
+      "line_id": "03_sincero",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 5.92,
+      "peak": 0.5977,
+      "gen_s": 7.52,
+      "rel_path": "rudeus/01_shonen_energetico/03_sincero.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "01_shonen_energetico",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 4.56,
+      "peak": 0.6484,
+      "gen_s": 7.52,
+      "rel_path": "rudeus/01_shonen_energetico/04_acao.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "02_carismatico_malandro",
+      "line_id": "02_fornalha",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 9.76,
+      "peak": 0.6172,
+      "gen_s": 9.06,
+      "rel_path": "rudeus/02_carismatico_malandro/02_fornalha.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "02_carismatico_malandro",
+      "line_id": "03_sincero",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 7.04,
+      "peak": 0.457,
+      "gen_s": 9.06,
+      "rel_path": "rudeus/02_carismatico_malandro/03_sincero.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "02_carismatico_malandro",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.64,
+      "peak": 0.6523,
+      "gen_s": 9.06,
+      "rel_path": "rudeus/02_carismatico_malandro/04_acao.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "03_heroico_encorpado",
+      "line_id": "02_fornalha",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 8.56,
+      "peak": 0.6641,
+      "gen_s": 8.26,
+      "rel_path": "rudeus/03_heroico_encorpado/02_fornalha.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "03_heroico_encorpado",
+      "line_id": "03_sincero",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.48,
+      "peak": 0.6055,
+      "gen_s": 8.26,
+      "rel_path": "rudeus/03_heroico_encorpado/03_sincero.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "03_heroico_encorpado",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 5.36,
+      "peak": 0.6172,
+      "gen_s": 8.26,
+      "rel_path": "rudeus/03_heroico_encorpado/04_acao.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "04_impulsivo_oficina",
+      "line_id": "02_fornalha",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 9.2,
+      "peak": 0.5547,
+      "gen_s": 8.53,
+      "rel_path": "rudeus/04_impulsivo_oficina/02_fornalha.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "04_impulsivo_oficina",
+      "line_id": "03_sincero",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 5.92,
+      "peak": 0.5781,
+      "gen_s": 8.53,
+      "rel_path": "rudeus/04_impulsivo_oficina/03_sincero.wav"
+    },
+    {
+      "character": "rudeus",
+      "style_id": "04_impulsivo_oficina",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 4.88,
+      "peak": 0.5273,
+      "gen_s": 8.53,
+      "rel_path": "rudeus/04_impulsivo_oficina/04_acao.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "01_ironica_elegante",
+      "line_id": "02_magia",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.72,
+      "peak": 0.6367,
+      "gen_s": 7.02,
+      "rel_path": "mine/01_ironica_elegante/02_magia.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "01_ironica_elegante",
+      "line_id": "03_tsundere",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 7.52,
+      "peak": 0.6367,
+      "gen_s": 7.02,
+      "rel_path": "mine/01_ironica_elegante/03_tsundere.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "01_ironica_elegante",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.16,
+      "peak": 0.5703,
+      "gen_s": 7.02,
+      "rel_path": "mine/01_ironica_elegante/04_acao.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "02_tsundere_anime",
+      "line_id": "02_magia",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 7.92,
+      "peak": 0.4531,
+      "gen_s": 7.17,
+      "rel_path": "mine/02_tsundere_anime/02_magia.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "02_tsundere_anime",
+      "line_id": "03_tsundere",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 7.12,
+      "peak": 0.4844,
+      "gen_s": 7.17,
+      "rel_path": "mine/02_tsundere_anime/03_tsundere.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "02_tsundere_anime",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.48,
+      "peak": 0.5078,
+      "gen_s": 7.17,
+      "rel_path": "mine/02_tsundere_anime/04_acao.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "03_firme_madura",
+      "line_id": "02_magia",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 7.2,
+      "peak": 0.6797,
+      "gen_s": 6.71,
+      "rel_path": "mine/03_firme_madura/02_magia.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "03_firme_madura",
+      "line_id": "03_tsundere",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.96,
+      "peak": 0.9062,
+      "gen_s": 6.71,
+      "rel_path": "mine/03_firme_madura/03_tsundere.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "03_firme_madura",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.32,
+      "peak": 0.5508,
+      "gen_s": 6.71,
+      "rel_path": "mine/03_firme_madura/04_acao.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "04_suave_orgulhosa",
+      "line_id": "02_magia",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 5.76,
+      "peak": 0.6289,
+      "gen_s": 6.31,
+      "rel_path": "mine/04_suave_orgulhosa/02_magia.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "04_suave_orgulhosa",
+      "line_id": "03_tsundere",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 6.72,
+      "peak": 0.5469,
+      "gen_s": 6.31,
+      "rel_path": "mine/04_suave_orgulhosa/03_tsundere.wav"
+    },
+    {
+      "character": "mine",
+      "style_id": "04_suave_orgulhosa",
+      "line_id": "04_acao",
+      "stage": "voice_clone",
+      "sr": 24000,
+      "duration_s": 5.68,
+      "peak": 0.5781,
+      "gen_s": 6.31,
+      "rel_path": "mine/04_suave_orgulhosa/04_acao.wav"
+    }
+  ]
+}

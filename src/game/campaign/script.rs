@@ -155,13 +155,12 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// Prólogo, chegada à vila e epílogo. Só no jogo com janela.
+/// Chegada à vila e epílogo. Só no jogo com janela.
 pub fn tell(run: Res<Run>, mut progress: ResMut<Progress>, mut cinema: ResMut<Cinema>) {
     if cinema.busy() || run.pending.is_some() {
         return;
     }
     let (key, beats): (_, fn() -> Vec<Beat>) = match run.room {
-        1 => ("abertura", opening),
         super::VILLAGE if progress.finished => ("epilogo", epilogue),
         super::VILLAGE => ("chegada", arrival),
         _ => return,
@@ -259,25 +258,6 @@ const fn npc(id: NpcId) -> Speaker {
 }
 use NpcId::*;
 
-pub fn opening() -> Vec<Beat> {
-    vec![
-        Picture(
-            "cidade",
-            "A Cidadela-Forja nasceu sobre quatro Veios de cristal: Fogo, Água, Terra e Ar.",
-        ),
-        Picture(
-            "colapso",
-            "Numa única noite, os quatro se apagaram. Ninguém nas duas guildas soube dizer por quê.",
-        ),
-        Picture(
-            "dupla",
-            "A Ordem mandou seu melhor artífice. O Conclave, sua melhor tecelã. Nenhum dos dois pediu companhia.",
-        ),
-        Say(RUDEUS, "Só pra deixar claro: eu vou na frente."),
-        Say(MINE, "Ótimo. Assim você acha as armadilhas primeiro."),
-    ]
-}
-
 pub fn arrival() -> Vec<Beat> {
     vec![
         Look(Vec2::new(0., 1.), 17., 2.2),
@@ -356,7 +336,7 @@ pub fn boss_intro(kind: BossKind, at: Vec2) -> Vec<Beat> {
             ),
             Say(RUDEUS, "E sem as pessoas que moram lá em cima?"),
         ],
-        BossKind::Caldeira => vec![Card("Autômato Caldeira", "Guardião da Antecâmara")],
+        BossKind::Caldeira => vec![Card("A Caldeira", "Guardiã da Forja Velha")],
     });
     beats
 }
@@ -670,8 +650,7 @@ mod tests {
     use super::*;
     #[test]
     fn everyone_has_something_to_say_and_lines_fit_the_box() {
-        let mut beats = opening();
-        beats.extend(arrival());
+        let mut beats = arrival();
         beats.extend(epilogue());
         for kind in [
             BossKind::Ignara,

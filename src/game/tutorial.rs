@@ -44,6 +44,7 @@ pub struct Run {
     pub upgraded: bool,
     pub configured: bool,
     pub plate: bool,
+    /// Aviso e objetivos citam botões entre chaves: `{Tab|select}`. Só a HUD os lê.
     pub note: String,
     pub note_time: f32,
     pub elapsed: f32,
@@ -106,12 +107,16 @@ impl Run {
             constructs::grid::{BlockKind::*, ConstructGrid},
             heroes::HeroId::*,
         };
-        let slot = |kind| gear.starter.iter().position(|g| g.has(kind)).unwrap_or(0) + 1;
+        // No controle, cada projeto é um lado do direcional.
+        let slot = |kind| {
+            let i = gear.starter.iter().position(|g| g.has(kind));
+            ["{1|esquerda}", "{2|cima}", "{3|direita}"][i.unwrap_or(0)]
+        };
         let hero = |id| match (id, mode.human(id)) {
             (Rudeus, true) => "Rudeus",
             (Mine, true) => "Mine",
-            (Rudeus, false) => "F / L3 para Rudeus",
-            (Mine, false) => "F / L3 para Mine",
+            (Rudeus, false) => "{F|L3} para Rudeus",
+            (Mine, false) => "{F|L3} para Mine",
         };
         if let Some(stage) = stage(self.room).filter(|_| !self.cleared) {
             let step = &stage.steps[self.step];
@@ -132,7 +137,8 @@ impl Run {
                         format!("{}   ·   Prisma no projeto {}. {hint}", hero(Rudeus), i + 1)
                     }
                     None => {
-                        "Falta um prisma   ·   Abra a Oficina (Tab) e carregue o modelo.".into()
+                        "Falta um prisma   ·   Abra a Oficina {Tab|select} e carregue o modelo."
+                            .into()
                     }
                 };
             }
@@ -147,10 +153,10 @@ impl Run {
             1 if !self.engaged => "Avance até o círculo central para começar o treino.".into(),
             1 => "Derrote os autômatos. Esquive-se quando o chão ficar vermelho.".into(),
             2 if !self.configured => {
-                "Abra a Oficina com Tab / Select e confirme seus projetos.".into()
+                "Abra a Oficina com {Tab|select} e confirme seus projetos.".into()
             }
             2 if self.locks != [true; 2] && !prism => format!(
-                "{}   ·   Selecione o prisma ({}) e implante no centro com E / RB.",
+                "{}   ·   Selecione o prisma {} e implante {{E|RB}} no centro.",
                 hero(Rudeus),
                 slot(CrystalPrism)
             ),
@@ -159,12 +165,12 @@ impl Run {
                 hero(Mine)
             ),
             2 if !self.infused && !ballista => format!(
-                "{}   ·   Selecione a balista ({}) e implante em um espaço livre com E / RB.",
+                "{}   ·   Selecione a balista {} e implante {{E|RB}} em um espaço livre.",
                 hero(Rudeus),
                 slot(MiniBallista)
             ),
             2 if !self.infused => format!(
-                "{}   ·   Mire na balista e use Infusão com E / RB.",
+                "{}   ·   Mire na balista e use {{E|RB}} Infusão.",
                 hero(Mine)
             ),
             3 if !self.upgraded => {
@@ -174,16 +180,16 @@ impl Run {
                 && gear.advanced.iter().any(ConstructGrid::armored)
                 && gear.book.glyphs.iter().all(Option::is_none) =>
             {
-                "Tab / Select   ·   Falta equipar um glifo no Grimório.".into()
+                "{Tab|select}   ·   Falta equipar um glifo no Grimório.".into()
             }
             3 if !self.configured
                 && gear.book.glyphs.iter().any(Option::is_some)
                 && !gear.advanced.iter().any(ConstructGrid::armored) =>
             {
-                "Tab / Select   ·   Encaixe ferro num projeto com balista ou prisma.".into()
+                "{Tab|select}   ·   Encaixe ferro num projeto com balista ou prisma.".into()
             }
             3 if !self.configured => {
-                "Abra a Oficina com Tab / Select. Confira o ferro e o glifo e salve.".into()
+                "Abra a Oficina com {Tab|select} e confira o ferro e o glifo. Depois, salve.".into()
             }
             3 if !self.engaged && !self.plate => {
                 let index = gear.advanced.iter().position(|g| g.armored()).unwrap_or(0);

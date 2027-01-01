@@ -3,11 +3,19 @@ use super::*;
 use crate::game::{
     campaign::{Progress, VILLAGE, stages::stage},
     enemies::Enemy,
+    lang::{Spoken, t},
     prologue::{
         kit::Kit,
         rooms,
-        view::{Opening, menus::Launch},
+        view::{
+            Opening,
+            hands::Hands,
+            menus::{Act, Launch, tips},
+            seats::{Table, Then},
+            vista::Backdrop,
+        },
     },
+    visuals::title_cast::TitleHero,
 };
 use bevy::app::AppExit;
 
@@ -15,7 +23,17 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Lobby>()
         .init_resource::<MenuCue>()
         .add_systems(OnEnter(GameState::MainMenu), title)
-        .add_systems(Update, choose.run_if(in_state(GameState::MainMenu)))
+        .add_systems(
+            Update,
+            (
+                retitle.run_if(resource_changed::<Spoken>),
+                choose,
+                step_aside,
+                lift,
+            )
+                .chain()
+                .run_if(in_state(GameState::MainMenu)),
+        )
         .add_systems(OnEnter(PlayState::Paused), pause)
         .add_systems(Update, resume.run_if(in_state(PlayState::Paused)))
         .add_systems(OnEnter(PlayState::Defeat), defeat)
@@ -33,9 +51,12 @@ struct Lobby {
     sure: bool,
     /// O prólogo que ficou pela metade.
     kit: Option<Kit>,
-    shown: Option<(usize, bool, bool)>,
+    shown: Option<(usize, bool, bool, bool)>,
 }
 
+/// Tudo o que o menu principal escreve.
+#[derive(Component)]
+struct Title;
 #[derive(Component)]
 struct Help;
 #[derive(Component)]
@@ -47,6 +68,7 @@ pub enum Choice {
     Continue,
     New,
     Mode,
+    Controls,
     Options,
     Quit,
 }
@@ -64,11 +86,17 @@ pub struct MenuCue {
 
 fn choices(saved: bool) -> Vec<Choice> {
     use Choice::*;
-    if saved {
-        vec![Continue, New, Mode, Options, Quit]
-    } else {
-        vec![New, Mode, Options, Quit]
-    }
+    // No navegador quem sai é a aba.
+    let quit = !cfg!(target_arch = "wasm32");
+    let all = [
+        (Continue, saved),
+        (New, true),
+        (Mode, true),
+        (Controls, true),
+        (Options, true),
+        (Quit, quit),
+    ];
+    all.into_iter().filter(|c| c.1).map(|c| c.0).collect()
 }
 
 fn title(
@@ -91,60 +119,145 @@ fn title(
         pulse: 0,
     };
     focus.open(1, list.len(), 0);
+    let dark = ui.frame(DespawnOnExit(GameState::MainMenu), 0);
+    let dark = ui.panel(dark, rect(-1280., -720., 3840., 2160.), INK, 1.);
+    ui.cmd
+        .entity(dark)
+        .insert((Curtain::default(), Pickable::IGNORE));
+    paint(&mut ui, &lobby, &progress);
+}
+
+/// A língua mudou nas opções, que ficam por cima: escreve tudo de novo.
+fn retitle(
+    mut ui: Ui,
+    mut lobby: ResMut<Lobby>,
+    progress: Res<Progress>,
+    spoken: Res<Spoken>,
+    old: Query<Entity, With<Title>>,
+) {
+    if spoken.is_added() {
+        return;
+    }
+    for e in &old {
+        ui.cmd.entity(e).despawn();
+    }
+    lobby.shown = None;
+    paint(&mut ui, &lobby, &progress);
+}
+
+/// O escuro que cobre o cenário enquanto ele carrega, e há quanto tempo.
+#[derive(Component, Default)]
+struct Curtain(f32);
+
+/// Abre quando o vale e os dois heróis já estão no lugar. Se algo demorar, abre assim mesmo.
+fn lift(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    valley: Query<(), With<Backdrop>>,
+    heroes: Query<&TitleHero>,
+    mut curtain: Query<(Entity, &mut Curtain, &mut BackgroundColor)>,
+) {
+    const PATIENCE: f32 = 5.;
+    const OPENS: f32 = 0.7;
+    let set = !valley.is_empty() && heroes.iter().all(TitleHero::ready);
+    for (e, mut c, mut bg) in &mut curtain {
+        c.0 += time.delta_secs().min(0.05);
+        if set {
+            c.0 = c.0.max(PATIENCE);
+        }
+        let k = (c.0 - PATIENCE) / OPENS;
+        bg.0.set_alpha(1. - k.clamp(0., 1.));
+        if k >= 1. {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
+/// Outra tela aberta toma o lugar do menu, com o cenário ainda atrás.
+fn step_aside(focus: Res<Focus>, mut all: Query<&mut Visibility, With<Title>>) {
+    let want = if focus.depth() > 1 {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut v in &mut all {
+        v.set_if_neq(want);
+    }
+}
+
+/// Onde começa a lista, e a distância entre os itens.
+const TOP: f32 = 312.;
+const PITCH: f32 = 47.;
+
+fn paint(ui: &mut Ui, lobby: &Lobby, progress: &Progress) {
+    let list = choices(lobby.saved);
     let root = ui.frame(DespawnOnExit(GameState::MainMenu), 1);
-    ui.cmd.spawn((
-        ChildOf(root),
-        rect(-640., -360., 1465., 1440.),
-        BackgroundGradient::from(LinearGradient::to_right(vec![
-            ColorStop::new(color(INK), percent(0)),
-            ColorStop::new(color(INK), percent(44)),
-            ColorStop::new(color(INK).with_alpha(0.96), percent(67)),
-            ColorStop::new(color(INK).with_alpha(0.82), percent(80)),
-            ColorStop::new(Color::NONE, percent(100)),
-        ])),
-    ));
-    ui.panel(root, rect(86., 71., 47., 2.), GOLD, 1.);
-    ui.diamond(root, 141., 67., 10., GOLD);
-    ui.label(root, 166., 60., "C I D A D E L A - F O R J A", 17., GOLD);
-    ui.label(root, 87., 100., "A Saga dos", 34., CREAM);
-    ui.label(root, 83., 132., "Cristais", 72., CREAM);
-    ui.label(root, 83., 204., "Elementais", 62., GOLD);
-    ui.label(root, 458., 204., "II", 62., CREAM);
+    let root = {
+        // O que some quando outra tela abre fica num nó só.
+        let node = Node {
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        };
+        let all = (ChildOf(root), node, Title, Visibility::Inherited);
+        ui.cmd.spawn(all).id()
+    };
+    ui.page(root);
+    ui.art(root, rect(76., 44., 96., 96.), "emblema");
+    ui.label(root, 192., 58., spaced(t!("jogo.lugar")), 15., MINT);
+    ui.carved(root, (190., 82.), t!("jogo.linha1"), 38., CREAM);
+    ui.carved(root, (78., 126.), t!("jogo.linha2"), 86., CREAM);
+    // O número vem depois da última palavra, do tamanho que ela tiver.
+    let size = 62.;
+    for (y, inks) in [(size * 0.055, [0x4a2b22; 2]), (0., [GOLD, CREAM])] {
+        let node = Node {
+            position_type: PositionType::Absolute,
+            left: px(78),
+            top: px(213. + y),
+            column_gap: px(15),
+            ..default()
+        };
+        let line = ui.cmd.spawn((ChildOf(root), node)).id();
+        for (text, c) in [t!("jogo.linha3"), "II"].into_iter().zip(inks) {
+            let e = ui.label(line, 0., 0., text, size, c);
+            ui.cmd.entity(e).insert(Node::default());
+        }
+    }
     let crystals = progress.count();
     for (i, choice) in list.iter().enumerate() {
-        let y = 306. + i as f32 * 58.;
-        let row = ui.item(root, rect(87., y, 436., 50.), 1, i);
+        let y = TOP + i as f32 * PITCH;
+        let row = ui.ribbon(root, rect(72., y, 500., 42.), 1, i);
         let (name, info) = match choice {
             Choice::Continue => (
-                "Continuar",
+                t!("menu.continuar"),
                 if progress.tutorial {
-                    format!("{crystals} / 4 cristais   ·   {}", clock(progress.seconds))
+                    let crystals = t!("menu.cristais", n = crystals);
+                    format!("{crystals}   ·   {}", clock(progress.seconds))
                 } else {
                     let kit = lobby.kit.as_ref();
                     let (room, secs) = kit.map_or((0, 0.), |k| (k.room, k.seconds));
-                    format!("{}   ·   {}", rooms::room(room).name, clock(secs as u32))
+                    format!("{}   ·   {}", rooms::name(room), clock(secs as u32))
                 },
             ),
-            Choice::New => ("Novo jogo", String::new()),
-            Choice::Mode => ("Jogadores", String::new()),
-            Choice::Options => ("Opções", String::new()),
-            Choice::Quit => ("Sair", String::new()),
+            Choice::New => (t!("menu.novo"), String::new()),
+            Choice::Mode => (t!("menu.jogadores"), String::new()),
+            Choice::Controls => (t!("menu.controles"), String::new()),
+            Choice::Options => (t!("menu.opcoes"), String::new()),
+            Choice::Quit => (t!("menu.sair"), String::new()),
         };
-        ui.diamond(row, 22., 19., 10., if i == 0 { GOLD } else { MINT });
-        ui.label(row, 52., 11., name, 21., CREAM);
-        let info = ui.label(row, 196., 15., info, 16., MUTED);
+        ui.label(row, 46., 8., name, 22., CREAM);
+        let info = ui.label(row, 204., 12., info, 16., MUTED);
         if *choice == Choice::Mode {
             ui.cmd.entity(info).insert(ModeName);
         }
     }
-    let help = ui.block(root, (89., 606., 520.), "", 16., MINT);
+    let help = ui.block(root, (92., 612., 470.), "", 16., MINT);
     ui.cmd.entity(help).insert(Help);
-    ui.hints(
-        root,
-        88.,
-        660.,
-        &[("W S", "Selecionar"), ("Enter", "Confirmar")],
-    );
+    let list = [
+        (Act::Choose, t!("rodape.selecionar")),
+        (Act::Ok, t!("rodape.confirmar")),
+    ];
+    tips(ui, root, rect(90., 664., 440., 26.), &list);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -153,18 +266,25 @@ fn choose(
     mut focus: ResMut<Focus>,
     mut lobby: ResMut<Lobby>,
     mut cue: ResMut<MenuCue>,
-    pads: Query<&Gamepad>,
+    pads: Query<Entity, With<Gamepad>>,
+    hands: Res<Hands>,
     mut mode: ResMut<ControlMode>,
     progress: Res<Progress>,
     mut help: Single<&mut Text, (With<Help>, Without<ModeName>)>,
     mut name: Single<&mut Text, (With<ModeName>, Without<Help>)>,
     mut next: ResMut<NextState<GameState>>,
     mut exit: MessageWriter<AppExit>,
-    mut options: ResMut<options::Open>,
+    (mut options, mut guide): (ResMut<options::Open>, ResMut<guide::Open>),
     mut launch: ResMut<Launch>,
+    mut table: ResMut<Table>,
     mut opening: ResMut<Opening>,
 ) {
     let list = choices(lobby.saved);
+    // A dois, cada um precisa do próprio aparelho.
+    let alone = hands.devices(pads.iter()).len() < 2;
+    // Da vila em diante o jogo ainda é o antigo, sem toque: ali o par pede um controle.
+    let village = progress.tutorial;
+    let bare = hands.bare(pads.iter()) || lobby.coop && pads.is_empty();
     let mut pulsed = false;
     if focus.active(1) {
         let choice = list[focus.at(1).min(list.len() - 1)];
@@ -172,12 +292,13 @@ fn choose(
         if nav.up || nav.down {
             lobby.sure = false;
         }
-        if choice == Choice::Mode && (press || nav.left || nav.right) {
+        let side = (nav.left || nav.right) && !nav.again;
+        if choice == Choice::Mode && (press || side) {
             lobby.coop = !lobby.coop;
             pulsed = true;
         }
         let start = match choice {
-            Choice::Continue => press,
+            Choice::Continue => press && !(village && bare),
             Choice::New if press && lobby.saved && !lobby.sure => {
                 lobby.sure = true;
                 pulsed = true;
@@ -186,22 +307,30 @@ fn choose(
             Choice::New => press,
             _ => false,
         };
-        if start && !(lobby.coop && pads.is_empty()) {
+        if start && !(lobby.coop && alone) {
             *mode = if lobby.coop {
                 ControlMode::LocalCoop
             } else {
                 ControlMode::Solo(HeroId::Rudeus)
             };
+            // A dois, o prólogo começa por quem é quem.
             if choice == Choice::New {
                 // A dificuldade e a abertura vêm antes. O jogo antigo só é apagado lá.
-                launch.0 = Some(lobby.coop);
+                if lobby.coop {
+                    table.ask = Some(Then::Levels);
+                } else {
+                    launch.0 = Some(false);
+                }
             } else if progress.tutorial {
                 focus.close(1);
                 next.set(GameState::Playing);
+            } else if lobby.coop {
+                // Uma cópia: quem voltar daqui ainda pode continuar.
+                table.ask = lobby.kit.clone().map(|k| Then::Enter(Box::new(k)));
             } else {
                 focus.close(1);
                 opening.kit = lobby.kit.take();
-                opening.coop = lobby.coop;
+                opening.coop = false;
                 next.set(GameState::Prologue);
             }
         } else if start {
@@ -209,6 +338,10 @@ fn choose(
         }
         if choice == Choice::Options && press {
             options.0 = true;
+            pulsed = true;
+        }
+        if choice == Choice::Controls && press {
+            guide.0 = Some(guide::Book::Prologue { coop: lobby.coop });
             pulsed = true;
         }
         if choice == Choice::Quit && press {
@@ -220,158 +353,91 @@ fn choose(
         choice: focused,
         coop: lobby.coop,
         sure: lobby.sure,
-        no_pad: pads.is_empty(),
+        no_pad: alone,
         pulse: cue.pulse + u32::from(pulsed),
     };
     if *cue != next_cue {
         *cue = next_cue;
     }
-    let state = (focus.at(1), lobby.coop, lobby.sure);
+    let state = (
+        focus.at(1),
+        lobby.coop,
+        lobby.sure,
+        alone || village && bare,
+    );
     if lobby.shown == Some(state) {
         return;
     }
     lobby.shown = Some(state);
-    name.0 = if lobby.coop {
-        "‹   Dupla no mesmo sofá   ›"
+    let mode = t!(if lobby.coop {
+        "menu.dupla"
     } else {
-        "‹   Solo com parceiro da IA   ›"
-    }
-    .into();
-    help.0 = match choices(lobby.saved)[focus.at(1).min(choices(lobby.saved).len() - 1)] {
-        _ if lobby.coop && pads.is_empty() => "Conecte um controle para jogar em dupla.",
-        Choice::Continue if progress.tutorial => {
-            "Volta para a vila com tudo que vocês já conquistaram."
-        }
-        Choice::Continue => "Volta para o começo da sala em que vocês pararam.",
-        Choice::New if lobby.sure => "Isso apaga o progresso atual. Confirme de novo.",
-        Choice::New => "O prólogo de seis salas, depois a vila e os quatro setores.",
-        Choice::Mode if lobby.coop => "Teclado e controle, ou dois controles.",
-        Choice::Mode => "Troque entre Rudeus e Mine a qualquer momento.",
-        Choice::Options => "Gráficos, som e conforto visual.",
-        Choice::Quit => "Seus projetos e o progresso já estão salvos.",
-    }
+        "menu.solo"
+    });
+    name.0 = format!("‹   {mode}   ›");
+    help.0 = t!(match focused {
+        _ if lobby.coop && alone => "menu.ajuda.sem_par",
+        Choice::Continue if village && bare => "menu.ajuda.vila_sem_controle",
+        Choice::Continue if progress.tutorial => "menu.ajuda.vila",
+        Choice::Continue => "menu.ajuda.continuar",
+        Choice::New if lobby.sure => "menu.ajuda.apagar",
+        Choice::New => "menu.ajuda.novo",
+        Choice::Mode if lobby.coop && hands.touching => "menu.ajuda.dupla_toque",
+        Choice::Mode if lobby.coop => "menu.ajuda.dupla",
+        Choice::Mode => "menu.ajuda.solo",
+        Choice::Controls => "menu.ajuda.controles",
+        Choice::Options => "menu.ajuda.opcoes",
+        Choice::Quit => "menu.ajuda.sair",
+    })
     .into();
 }
 
-const PAUSE: [&str; 5] = [
+// ---------- da vila em diante ----------
+// O jogo antigo, que ainda vai ser refeito: os textos dele não estão na tabela.
+const PAUSE: [&str; 6] = [
     "Continuar",
+    "Controles",
     "Opções",
     "Recomeçar a fase",
     "Voltar para a vila",
     "Menu principal",
 ];
 
-fn pause(
-    mut ui: Ui,
-    run: Res<Run>,
-    mode: Res<ControlMode>,
-    mut focus: ResMut<Focus>,
-    progress: Res<Progress>,
-) {
+fn pause(mut ui: Ui, run: Res<Run>, mut focus: ResMut<Focus>, progress: Res<Progress>) {
     let root = ui.frame(DespawnOnExit(PlayState::Paused), 6);
-    ui.veil(root, 0.84);
-    ui.label(root, 80., 52., "Jogo pausado", 40., CREAM);
-    ui.label(root, 82., 104., run.title(), 18., MINT);
+    ui.veil(root, 0.45);
+    ui.page(root);
+    ui.heading(root, (80., 84.), run.title(), "Jogo pausado");
     focus.open(1, PAUSE.len(), 0);
     for (i, name) in PAUSE.into_iter().enumerate() {
-        let row = ui.item(root, rect(80., 160. + i as f32 * 60., 330., 50.), 1, i);
-        let blocked = i == 3 && (!progress.tutorial || run.room == VILLAGE);
-        ui.diamond(row, 22., 19., 10., if blocked { LINE } else { GOLD });
+        let row = ui.ribbon(root, rect(72., 190. + i as f32 * 50., 480., 44.), 1, i);
+        let blocked = i == 4 && (!progress.tutorial || run.room == VILLAGE);
         ui.label(
             row,
-            52.,
-            12.,
+            46.,
+            9.,
             name,
-            19.,
+            21.,
             if blocked { 0x6b7a90 } else { CREAM },
         );
     }
-    ui.label(
-        root,
-        80.,
-        484.,
-        format!("Fragmentos   {}", progress.fragments),
-        17.,
-        GOLD,
-    );
-    ui.label(
-        root,
-        80.,
-        512.,
-        format!(
-            "Cristais   {} / 4      Memórias   {} / 13",
-            progress.count(),
-            progress.memories.len()
-        ),
-        17.,
-        MUTED,
-    );
-    let panel = ui.plate(root, rect(450., 52., 750., 616.), NAVY, LINE);
-    for (x, icon, name, c, lines) in [
-        (
-            28.,
-            Icon::Rudeus,
-            "Rudeus",
-            GOLD,
-            [
-                ("J  Clique esq.  RT", "Martelo, reparo e coleta"),
-                ("K  Clique dir.  LT", "Escudo e aparo"),
-                ("1 2 3  Direcional", "Escolher projeto"),
-                ("E  RB", "Implantar"),
-                ("R  Direc. baixo", "Girar projeto"),
-                ("H  B", "Desmontar na mira"),
-                ("Espaço  A", "Esquivar"),
-            ],
-        ),
-        (
-            390.,
-            Icon::Mine,
-            "Mine",
-            PINK,
-            [
-                ("J  Clique esq.  RT", "Projétil, 9 de mana"),
-                ("K  Clique dir.  LT", "Área, 24 de mana"),
-                ("1 2 3 4  A B X Y", "Fogo Água Terra Ar"),
-                ("E  RB", "Infusão, 18 de mana"),
-                ("Duas runas", "Viram uma reação"),
-                ("Sem runa", "Lança a favorita"),
-                ("Espaço  LB", "Esquivar"),
-            ],
-        ),
-    ] {
-        ui.icon(panel, x, 20., 46., icon);
-        ui.label(panel, x + 58., 30., name, 22., c);
-        for (i, (key, action)) in lines.iter().enumerate() {
-            let y = 82. + i as f32 * 42.;
-            ui.label(panel, x, y, *key, 15., c);
-            ui.label(panel, x, y + 17., *action, 16., CREAM);
-        }
-    }
-    ui.panel(panel, rect(369., 24., 1., 350.), LINE, 1.);
-    ui.panel(panel, rect(28., 388., 694., 1.), LINE, 1.);
-    let shared = [
-        ("WASD   Alavanca esquerda", "Andar"),
-        ("Setas ou mouse   Alavanca direita", "Mirar"),
-        ("Q   LB ou direc. cima", "Curar-se. Segure para o aliado"),
-        ("C   R3", "Reanimar e segurar interação"),
-        ("Tab   Select", "Oficina e Grimório"),
+    let plate = ui.slab(root, rect(80., 520., 470., 88.), "placa");
+    let facts = [
+        ("Fragmentos", progress.fragments.to_string()),
+        ("Cristais", format!("{} / 4", progress.count())),
+        ("Memórias", format!("{} / 13", progress.memories.len())),
     ];
-    for (i, (key, action)) in shared.iter().enumerate() {
-        let y = 402. + i as f32 * 26.;
-        ui.label(panel, 28., y, *key, 16., MINT);
-        ui.label(panel, 390., y, *action, 16., CREAM);
+    for (i, (name, value)) in facts.into_iter().enumerate() {
+        let x = 30. + i as f32 * 146.;
+        ui.label(plate, x, 18., name, 14.5, MUTED);
+        ui.label(plate, x, 40., value, 22., GOLD);
     }
-    if *mode != ControlMode::LocalCoop {
-        ui.label(panel, 28., 542., "F   L3   Trocar herói", 16., PINK);
-        ui.label(
-            panel,
-            28.,
-            570.,
-            "Ordens:   Z  Atacar      X  Proteger      V  Infundir      B  Seguir",
-            16.,
-            PINK,
-        );
-    }
+    let list = [
+        (Act::Choose, "Selecionar"),
+        (Act::Ok, "Confirmar"),
+        (Act::Back, "Voltar ao jogo"),
+    ];
+    tips(&mut ui, root, rect(90., 664., 600., 26.), &list);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -385,6 +451,7 @@ fn resume(
     mut next: ResMut<NextState<PlayState>>,
     mut game: ResMut<NextState<GameState>>,
     mut options: ResMut<options::Open>,
+    mut guide: ResMut<guide::Open>,
 ) {
     if !focus.active(1) {
         return;
@@ -402,20 +469,24 @@ fn resume(
     match choice {
         0 => next.set(run.playing_state()),
         1 => {
-            options.0 = true;
+            guide.0 = Some(guide::Book::Village);
             return;
         }
         2 => {
+            options.0 = true;
+            return;
+        }
+        3 => {
             run.engaged = false;
             run.restart();
             next.set(PlayState::Exploring);
         }
-        3 if progress.tutorial && run.room != VILLAGE => {
+        4 if progress.tutorial && run.room != VILLAGE => {
             run.engaged = false;
             run.pending = Some(VILLAGE);
             next.set(PlayState::Exploring);
         }
-        4 => game.set(GameState::MainMenu),
+        5 => game.set(GameState::MainMenu),
         _ => return,
     }
     focus.close(1);
@@ -432,16 +503,17 @@ fn defeat(
     run: Res<Run>,
     mut focus: ResMut<Focus>,
     progress: Res<Progress>,
+    hands: Res<Hands>,
     enemies: Query<&Enemy>,
 ) {
     let root = ui.frame(DespawnOnExit(PlayState::Defeat), 8);
-    ui.veil(root, 0.9);
-    ui.center(root, 118., "R U D E U S   &   M I N E", 18., MINT);
-    ui.center(root, 160., "A dupla caiu", 56., GOLD);
+    ui.veil(root, 0.72);
+    ui.dusk(root, 0.8);
+    ui.banner(root, 112., "Rudeus & Mine", "A dupla caiu", GOLD);
     let boss = enemies.iter().find(|e| e.boss);
     ui.center(
         root,
-        250.,
+        244.,
         match (boss, stage(run.room)) {
             (Some(b), _) => format!(
                 "{}   ·   {:.0}% de vida restante",
@@ -465,14 +537,23 @@ fn defeat(
         30..=32 => "O Golem só bloqueia pela frente. Dê a volta ou use Magma.",
         40..=42 => "Um bloco entre você e o vento segura a rajada.",
         13 | 23 | 33 | 43 | 51 => "Os ícones sobre o chefe mostram quais runas abrem a guarda.",
-        _ => "Segure C perto do aliado caído para reanimá-lo.",
+        _ => "Segure {C|R3} perto do aliado caído para reanimá-lo.",
     };
-    ui.center(root, 290., tip, 17., MUTED);
+    let node = Node {
+        justify_content: JustifyContent::Center,
+        ..rect(0., 284., 1280., 30.)
+    };
+    rich(
+        &mut ui,
+        root,
+        node,
+        Rich::new(tip, hands.menu(), 17., MUTED),
+    );
     let count = if progress.tutorial { 3 } else { 2 };
     focus.open(1, count, 0);
     for (i, name) in FALL.into_iter().enumerate().take(count) {
-        let row = ui.item(root, rect(450., 354. + i as f32 * 62., 380., 52.), 1, i);
-        ui.center(row, 14., name, 18., CREAM);
+        let row = ui.card(root, rect(440., 346. + i as f32 * 68., 400., 58.), 1, i);
+        ui.center(row, 17., name, 19., CREAM);
     }
     ui.center(
         root,
@@ -510,15 +591,15 @@ fn retry(
 
 fn victory(mut ui: Ui, run: Res<Run>, mut focus: ResMut<Focus>) {
     let root = ui.frame(DespawnOnExit(PlayState::TutorialComplete), 8);
-    ui.veil(root, 0.92);
-    ui.center(
+    ui.veil(root, 0.72);
+    ui.dusk(root, 0.8);
+    ui.banner(
         root,
-        170.,
-        "A N T E C Â M A R A   D A   F O R J A",
-        18.,
-        MINT,
+        176.,
+        "Antecâmara da Forja",
+        "Forja estabilizada",
+        GOLD,
     );
-    ui.center(root, 224., "Forja estabilizada", 56., GOLD);
     let t = run.elapsed as u32;
     ui.center(
         root,
@@ -539,8 +620,8 @@ fn victory(mut ui: Ui, run: Res<Run>, mut focus: ResMut<Focus>) {
         MUTED,
     );
     focus.open(1, 1, 0);
-    let row = ui.item(root, rect(450., 430., 380., 56.), 1, 0);
-    ui.center(row, 16., "Subir para a vila", 19., CREAM);
+    let row = ui.card(root, rect(440., 430., 400., 62.), 1, 0);
+    ui.center(row, 19., "Subir para a vila", 20., CREAM);
 }
 
 fn depart(

@@ -10,6 +10,7 @@ mod heroes;
 mod intent;
 #[cfg(feature = "lab")]
 pub mod lab;
+mod lang;
 mod magic;
 mod maps;
 mod persistence;
@@ -22,6 +23,9 @@ mod sound;
 mod tutorial;
 pub mod ui;
 pub mod visuals;
+mod voice;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 use bevy::prelude::*;
 
@@ -81,6 +85,7 @@ impl Plugin for GamePlugin {
             .get_resource_or_init::<Time<Virtual>>()
             .set_max_delta(std::time::Duration::from_millis(60));
         app.add_plugins((
+            lang::plugin,
             SimulationPlugin,
             intent::ControlsPlugin,
             camera::CameraPlugin,
@@ -88,6 +93,7 @@ impl Plugin for GamePlugin {
             visuals::VisualPlugin,
             prologue::view::PrologueView,
             sound::SoundPlugin,
+            voice::plugin,
             ui::InterfacePlugin,
         ));
     }

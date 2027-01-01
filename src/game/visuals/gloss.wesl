@@ -21,6 +21,8 @@ struct Mood {
     sun: vec4<f32>,
     // rgb: cor do abismo. a: densidade por unidade abaixo do chão.
     abyss: vec4<f32>,
+    // Altura do chão, de onde a névoa do abismo começa a descer.
+    level: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> mood: Mood;
@@ -79,6 +81,14 @@ fn vertex(raw: Vertex) -> Varying {
             let ripple = time * 7.5 + world.z * 0.7 - along * 5.0;
             bend = vec3<f32>(-0.05 * along, 0.15 * sin(ripple), 0.2 * cos(ripple)) * along;
         }
+    } else if v.uv_b.y < -1.5 {
+        // Queda em folha curva: a textura vem em unidades, esticada em filetes, e
+        // gomos de água descem por ela. A parte fracionária leva a espuma.
+        let foam = saturate(-2.0 - v.uv_b.y);
+        uv = vec2<f32>(v.uv.x * 0.42 + sin(v.uv.y * 0.9 - time * 2.6) * 0.012, v.uv.y * 0.05 - 0.34 * time);
+        kind += 0.12 + 0.3 * foam;
+        let lump = sin(v.uv.y * 2.3 - time * 9.0 + v.uv.x * 3.1) + sin(v.uv.y * 1.1 - time * 6.2 - v.uv.x * 4.7);
+        bend = normal * lump * 0.035 * smoothstep(0.0, 1.5, v.uv.y);
     } else if v.uv_b.y < 0.0 {
         let swell = sin(time * 1.3 + world.x * 0.9 + world.z * 0.5) + sin(time * 0.9 - world.x * 0.4 + world.z * 0.8);
         if layer < 9.5 {
@@ -114,7 +124,7 @@ fn vertex(raw: Vertex) -> Varying {
     // mapa de sombras, senão a copa se sombrearia sozinha.
     out.clip = position_world_to_clip(world + bend);
     out.normal = normal;
-    out.uv = vec4<f32>(uv, kind, saturate(-(world.y + 0.35) * mood.abyss.a));
+    out.uv = vec4<f32>(uv, kind, saturate((mood.level - world.y - 0.35) * mood.abyss.a));
     out.tint = vec4<f32>(v.color.rgb, v.color.a * mood.sky.a);
     out.glow = vec4<f32>(
         mix(mood.earth.rgb, mood.sky.rgb, up) + v.tangent.rgb * flicker + rgb565(state) * 1.6,
@@ -146,9 +156,14 @@ fn liquid(first: vec3<f32>, uv: vec2<f32>, kind: f32, detail: f32) -> vec3<f32> 
             + vec3<f32>(0.42, 0.08, 0.008) * surge * surge * smoothstep(0.02, 0.3, first.r);
     }
     if fract(kind) > 0.1 {
-        let foam = textureSampleLevel(sheet, sheet_sampler, uv * vec2<f32>(1.7, 0.8) + vec2<f32>(0.37, -0.2 * time), 10, detail + 0.6).rgb;
-        let streak = max(first.r, foam.r);
-        return (first + foam) * 0.5 + vec3<f32>(0.75, 0.8, 0.8) * smoothstep(0.34, 0.75, streak);
+        // Queda: dois jogos de filetes em ritmos diferentes, com fundo azul, corpo claro
+        // e crista branca. A espuma do vértice baixa o ponto em que o branco começa.
+        let foam = saturate((fract(kind) - 0.12) / 0.3);
+        let quick = textureSampleLevel(sheet, sheet_sampler, uv * vec2<f32>(1.9, 0.8) + vec2<f32>(0.37, -0.21 * time), 10, detail + 0.6).r;
+        let streak = max(first.r, quick * 0.92);
+        let body = mix(vec3<f32>(0.2, 0.36, 0.46), vec3<f32>(0.6, 0.78, 0.84), smoothstep(0.2, 0.46, (first.r + quick) * 0.5));
+        let white = smoothstep(0.52 - 0.42 * foam, 0.72 - 0.4 * foam, streak);
+        return mix(body, vec3<f32>(1.15, 1.2, 1.2), white);
     }
     // Água: a primeira camada empurra a segunda, que corre em outra direção.
     let drift = uv.yx * 0.78 + vec2<f32>(0.036, 0.021) * time + (first.rg - 0.3) * 0.09;

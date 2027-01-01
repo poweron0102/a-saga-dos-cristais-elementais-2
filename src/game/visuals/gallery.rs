@@ -34,6 +34,7 @@ pub(super) fn show(
     old: Query<Entity, Or<(With<Exhibit>, (With<Node>, Without<ChildOf>))>>,
     title: Query<Entity, With<super::scene::Title>>,
     mut camera: Single<(&mut Transform, &mut Projection), With<camera::MainCamera>>,
+    mut materials: ResMut<Assets<Gloss>>,
 ) {
     let Some(request) = request.filter(|r| r.is_changed()) else {
         return;
@@ -41,6 +42,10 @@ pub(super) fn show(
     for e in old.iter().chain(&title) {
         p.commands.entity(e).despawn();
     }
+    // A luz do jogo, e não a do menu, que é de fim de tarde.
+    p.art.eye = camera::ANGLE;
+    p.art.tune(&mut materials, Some(DAY), &p.settings);
+    p.commands.run_system_cached(super::title::leave);
     let root = p
         .commands
         .spawn((Exhibit, Transform::default(), Visibility::default()))

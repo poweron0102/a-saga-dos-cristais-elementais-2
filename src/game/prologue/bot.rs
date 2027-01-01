@@ -1,21 +1,24 @@
 //! Um robô que joga o prólogo inteiro pelos mesmos comandos do jogador. Os testes o
 //! usam sem janela, e o laboratório o usa para filmar.
 use super::{
+    cutscene,
     game::{Game, Orders},
     kit::Good,
-    sculpt::MARGIN,
+    rooms::{self, CANAL, CHASE, GALE, GARAGE, GATE, QUARRY, SCRAPYARD},
 };
 use crate::game::rules::{
-    Kind, MINE, Phase, RUDEUS, TICK, Who, World,
+    Kind, MINE, Phase, RUDEUS, TICK, Who,
     boiler::Act,
-    land::{CELL, STEP, Tile},
+    land::{CELL, DROP, STEP, Tile},
+    machine::Machine,
     parts::{Part, duo_cart, saw_cart},
-    spell::circle,
+    spell::{Form, Gem, Rune, circle},
 };
 use bevy::prelude::*;
 
-fn at(x: f32, z: f32) -> Vec2 {
-    (Vec2::new(x, z) + MARGIN as f32) * CELL
+/// Quantas casas deste tipo há na área em que a dupla está.
+fn left(g: &Game, tile: Tile) -> usize {
+    g.world.land.count(rooms::bounds(g.room), tile)
 }
 
 #[derive(Default)]
@@ -26,6 +29,10 @@ pub struct Bot {
     /// Segundos até pedir outra magia.
     rest: f32,
     held: bool,
+    /// Segundos com o carro preso, ou os que faltam da manobra, negativos.
+    jam: f32,
+    /// Aonde quer chegar a pé, e há quantos segundos tenta.
+    tries: (Vec2, f32),
     /// Não usa gelo no chefe: prova que dá para vencer sem prender o braço.
     pub no_ice: bool,
 }
@@ -40,10 +47,16 @@ impl Bot {
             ..default()
         };
         self.rest -= TICK;
+        // Ele não usa a Onda, e precisa da casa dela para as outras magias.
+        for c in &mut g.kit.circles {
+            if c.len() == 1 && c.values().all(|r| *r == Rune::Form(Form::Wave)) {
+                c.clear();
+            }
+        }
         if g.scene || g.curtain.is_some() || !me.able() {
             return;
         }
-        if g.who == MINE && g.room != 4 {
+        if g.who == MINE && g.room != CHASE {
             g.orders.swap = true;
             return;
         }
@@ -54,12 +67,23 @@ impl Bot {
             g.orders.heal[RUDEUS] = true;
         }
         match g.room {
-            0 => self.gate(g),
-            1 => self.scrapyard(g),
-            2 => self.canal(g),
-            3 => self.garage(g),
-            4 => self.chase(g),
+            GATE => self.gate(g),
+            QUARRY => self.quarry(g),
+            SCRAPYARD => self.scrapyard(g),
+            GALE => self.gale(g),
+            CANAL => self.canal(g),
+            GARAGE => self.garage(g),
+            CHASE => self.chase(g),
             _ => self.heart(g),
+        }
+        // O próprio carro parou bem ali: recolhe, como qualquer um faria.
+        if me.ride.is_some() || self.goal.distance(self.tries.0) > 1. {
+            self.tries = (self.goal, 0.);
+        }
+        self.tries.1 += TICK;
+        if self.tries.1 > 12. {
+            g.orders.recall = true;
+            self.tries.1 = 0.;
         }
     }
 
@@ -138,7 +162,8 @@ impl Bot {
                 g.orders.hammer = true;
             }
         } else {
-            self.go(g, f.at, 0.4);
+            // Inimigo bem embaixo da beirada: desce até ele.
+            self.go(g, f.at, if level { 0.4 } else { 0.05 });
         }
         self.ask(g, 0, f.chest(), Some(Who::Foe(id)), 45.);
         true
@@ -196,19 +221,22 @@ impl Bot {
     }
 
     fn leave(&mut self, g: &mut Game) {
-        let door = g.door();
-        self.go(g, door - Vec2::Y * CELL * 0.4, 0.1);
+        // O caminho da saída leva à entrada da próxima área.
+        let next = g.spots(g.room + 1, 'r').first().copied();
+        self.go(g, next.unwrap_or(g.door()), 0.1);
     }
 
     // ---------- as salas ----------
     fn gate(&mut self, g: &mut Game) {
-        if self.fight(g) || self.wake(g, 'a') {
+        let at = |x: f32, z: f32| rooms::spot(GATE, x, z);
+        // Quem acordou lá em cima não desce, nem ele sobe, antes de queimar as raízes.
+        let apart = !g.world.burned && g.squad('a') == 0;
+        if !apart && (self.fight(g) || self.wake(g, 'a')) {
             return;
         }
-        let roots = |w: &World| w.land.count(Tile::Root);
         if !g.world.burned {
-            if self.go(g, at(17., 38.), 0.6) && roots(&g.world) > 0 {
-                let p = g.world.ground(at(17., 34.), 0.3);
+            if self.go(g, at(17., 39.6), 0.6) && left(g, Tile::Root) > 0 {
+                let p = g.world.ground(at(17., 36.5), 0.3);
                 self.ask(g, 0, p, None, 0.);
             }
             return;
@@ -225,7 +253,98 @@ impl Bot {
         }
     }
 
+    fn quarry(&mut self, g: &mut Game) {
+        let at = |x: f32, z: f32| rooms::spot(QUARRY, x, z);
+        // Do fundo da cava não se alcança quem ficou em cima: primeiro sai dela.
+        let feet = g.world.heroes[RUDEUS].feet();
+        let above = self
+            .nearest(g)
+            .and_then(|n| g.world.foe(n.1))
+            .is_some_and(|f| f.feet() - feet > STEP * 1.5);
+        if !above && (self.fight(g) || self.wake(g, 'q')) {
+            return;
+        }
+        if g.kit.has(Good::Rune(Rune::Gem(Gem::Earth))) == 0 {
+            if !self.wake(g, 's') {
+                self.loot(g);
+            }
+            return;
+        }
+        if g.kit.circles[1].is_empty() {
+            g.kit.circles[1] = circle(&[((1, 0), "dardo"), ((0, 1), "terra")]);
+            g.reread();
+        }
+        // A escada, de dentro da cava, e a estrada, da beira do trecho já erguido.
+        let work = [
+            (rooms::steps(), at(30.8, 36.5), at(27.6, 36.5)),
+            (rooms::stretch(0), at(36., 14.4), at(36., 11.5)),
+            (rooms::stretch(1), at(36., 11.), at(36., 8.5)),
+            (rooms::stretch(2), at(36., 8.), at(36., 6.)),
+        ];
+        let next = work
+            .into_iter()
+            .find(|w| g.world.land.count(w.0, Tile::Loose) > 0);
+        let Some((_, from, to)) = next else {
+            return self.leave(g);
+        };
+        if self.go(g, from, 0.4) {
+            let p = g.world.ground(to, 0.);
+            self.ask(g, 1, p, None, 0.);
+        }
+    }
+
+    fn gale(&mut self, g: &mut Game) {
+        let at = |x: f32, z: f32| rooms::spot(GALE, x, z);
+        let air = g.kit.has(Good::Rune(Rune::Gem(Gem::Air))) > 0;
+        let breath = g.kit.has(Good::Rune(Rune::Form(Form::Breath))) > 0;
+        if air && breath && g.kit.circles[2].is_empty() && g.kit.circles[3].is_empty() {
+            g.kit.circles[2] = circle(&[((1, 0), "sopro"), ((0, 1), "ar")]);
+            g.reread();
+        }
+        if g.kit.said.contains("vento") && air && breath && g.fight.is_none() {
+            // Ainda falta a emboscada: espera no pico.
+            if !g.kit.said.contains("beirada") {
+                return;
+            }
+        }
+        if self.fight(g) || self.wake(g, 'v') || self.loot(g) {
+            return;
+        }
+        // A pedra que tomba, e o baú atrás dela.
+        if !g.kit.secrets.contains("Pedra bamba") {
+            if g.kit.circles[3].is_empty() {
+                // Os cristais são contados: tira das outras para montar esta.
+                g.kit.circles[0].clear();
+                g.kit.circles[2].clear();
+                g.kit.circles[3] = circle(&[((1, 0), "dardo"), ((0, 1), "ar"), ((1, -1), "fogo")]);
+                g.reread();
+            }
+            if g.world.land.leans[0].since.is_some() {
+                self.go(g, at(1.5, 25.5), 0.2);
+            } else if self.go(g, at(15.5, 25.5), 0.4) {
+                let p = g.world.ground(at(5.5, 25.5), 0.);
+                self.ask(g, 3, p, None, 0.);
+            }
+            return;
+        }
+        if g.kit.circles[0].is_empty() {
+            g.kit.circles[3].clear();
+            g.kit.circles[0] = circle(&[((1, 0), "dardo"), ((0, 1), "fogo")]);
+            g.kit.circles[2] = circle(&[((1, 0), "sopro"), ((0, 1), "ar")]);
+            g.reread();
+        }
+        if g.world.land.spun.is_none() {
+            if g.fight.is_none() && self.go(g, at(17., 14.), 0.4) {
+                let p = g.world.ground(at(17.5, 9.8), 0.5);
+                self.ask(g, 2, p, None, 0.);
+            }
+        } else if left(g, Tile::Gate) == 0 {
+            self.leave(g);
+        }
+    }
+
     fn scrapyard(&mut self, g: &mut Game) {
+        let at = |x: f32, z: f32| rooms::spot(SCRAPYARD, x, z);
         let asleep = g
             .world
             .machines
@@ -264,10 +383,11 @@ impl Bot {
             }
             return;
         }
-        let shut = g.world.land.count(Tile::Gate) > 0;
-        if !shut && !g.kit.said.contains("beco-0") {
+        let shut = left(g, Tile::Gate) > 0;
+        let north = closed(g, at(17., 5.5));
+        if !shut && north && !g.kit.said.contains("beco-0") {
             self.go(g, at(17., 15.), 0.6);
-        } else if closed(g, at(17., 5.5)) {
+        } else if north {
             self.bash(g, at(17., 6.5), at(17., 5.));
         } else if !shut {
             self.leave(g);
@@ -275,14 +395,25 @@ impl Bot {
     }
 
     fn canal(&mut self, g: &mut Game) {
-        if g.kit.book && g.kit.circles[1].is_empty() {
-            g.kit.circles[1] = circle(&[((1, 0), "sopro"), ((0, 1), "agua"), ((1, -1), "ar")]);
+        let at = |x: f32, z: f32| rooms::spot(CANAL, x, z);
+        let water = g.kit.has(Good::Rune(Rune::Gem(Gem::Water))) > 0;
+        if water && g.kit.circles[2].len() < 3 {
+            g.kit.circles[2] = circle(&[((1, 0), "sopro"), ((0, 1), "agua"), ((1, -1), "ar")]);
             g.reread();
         }
         let me = g.world.heroes[RUDEUS].clone();
         let south = me.at.y > at(0., 34.).y;
-        let icy = g.world.land.cells.iter().any(|c| c.over.is_some());
-        if !g.kit.book {
+        let icy = {
+            let land = &g.world.land;
+            let mut cells = land.within(rooms::bounds(CANAL));
+            cells.any(|i| land.cells[i].over.is_some())
+        };
+        // O gelo encosta na margem do sul?
+        let joined = (8..27).any(|x| {
+            let c = g.world.land.cell(at(x as f32 + 0.5, 35.5));
+            c.is_some_and(|c| c.over.is_some())
+        });
+        if !water {
             self.loot(g);
             return;
         }
@@ -305,7 +436,7 @@ impl Bot {
             });
             if let Some(p) = first {
                 let p = g.world.ground(p - Vec2::Y, 0.);
-                self.ask(g, 1, p, None, 0.);
+                self.ask(g, 2, p, None, 0.);
             }
             return;
         }
@@ -325,10 +456,13 @@ impl Bot {
             let wet: Vec<_> = across.iter().filter(|f| f.2).collect();
             if wet.len() >= 2 {
                 self.ask(g, 0, wet[0].1, Some(Who::Foe(wet[0].0)), 12.);
-            } else if !icy {
-                self.go(g, at(17., 29.3), 0.5);
-                let p = g.world.ground(at(17., 35.), 0.);
-                self.ask(g, 1, p, None, 40.);
+            } else if !icy || !joined {
+                // A isca só serve inteira: se o gelo não chegou lá, sopra mais longe.
+                // Anda pela margem: parado, a Mine pode ficar longe demais para acertar.
+                let side = (g.kit.seconds / 6.) as i32 % 2;
+                self.go(g, at(17. + side as f32 * 3., 29.3), 0.5);
+                let p = g.world.ground(at(17., if icy { 38. } else { 35. }), 0.);
+                self.ask(g, 2, p, None, 40.);
             } else {
                 self.go(g, at(17., 25.), 0.5);
             }
@@ -337,19 +471,29 @@ impl Bot {
         if self.fight(g) || self.wake(g, 'n') || self.loot(g) {
             return;
         }
-        if g.world.land.count(Tile::Gate) == 0 {
+        if left(g, Tile::Gate) == 0 {
             self.leave(g);
         }
     }
 
     /// Dirige até o ponto. O pátio é aberto, então vai reto.
-    fn drive(&self, g: &mut Game, to: Vec2) {
+    fn drive(&mut self, g: &mut Game, to: Vec2) {
         let id = g.world.heroes[RUDEUS].ride.unwrap();
-        let at = g.world.machine(id).unwrap().at;
-        g.orders.walk[RUDEUS] = (to - at).normalize_or_zero();
+        let m = g.world.machine(id).unwrap();
+        let way = (to - m.at).normalize_or_zero();
+        // De nariz na parede: manobra para trás e de lado antes de tentar de novo.
+        self.jam = match self.jam {
+            t if t < 0. => t + TICK,
+            t if m.vel.length() > 0.5 || m.at.distance(to) < 1. => (t - TICK).max(0.),
+            t if t > 1.5 => -1.2,
+            t => t + TICK,
+        };
+        let back = (way.perp() - way).normalize_or_zero();
+        g.orders.walk[RUDEUS] = if self.jam < 0. { back } else { way };
     }
 
     fn garage(&mut self, g: &mut Game) {
+        let at = |x: f32, z: f32| rooms::spot(GARAGE, x, z);
         if g.kit.built(&[Part::Driver, Part::Rider]).is_none() {
             if !self.loot(g) && g.kit.has(Good::Part(Part::Rider)) > 0 {
                 g.kit.plans[0] = duo_cart();
@@ -358,7 +502,12 @@ impl Bot {
             return;
         }
         let ride = g.world.heroes[RUDEUS].ride;
-        let car = ride.and_then(|id| g.world.machine(id)).map(|m| m.at);
+        let car = ride.and_then(|id| g.world.machine(id));
+        if car.is_some_and(|m| m.wheels == 0) {
+            g.orders.recall = true;
+            return;
+        }
+        let car = car.map(|m| m.at);
         let won = g.back == Some(at(18., 19.));
         let down = g.world.land.lowered.is_some();
         if !won {
@@ -395,9 +544,9 @@ impl Bot {
             return;
         }
         if !down {
-            if g.kit.circles[2].is_empty() {
-                g.kit.circles[1].clear();
-                g.kit.circles[2] = circle(&[((1, 0), "dardo"), ((0, 1), "ar")]);
+            if g.kit.circles[3].is_empty() {
+                g.kit.circles[2].clear();
+                g.kit.circles[3] = circle(&[((1, 0), "dardo"), ((0, 1), "ar")]);
                 g.reread();
             }
             if ride.is_some() {
@@ -407,41 +556,43 @@ impl Bot {
             let me = g.world.heroes[RUDEUS].clone();
             if me.at.y < at(0., 12.).y {
                 self.go(g, at(18., 7.), 0.1);
+            } else if g.mind.request.is_some() {
+                // Pediu o vento: espera parado, de frente para o vão.
+                let p = me.pos() + Vec3::new(0., 0.5, -3.);
+                self.look(g, p, None);
             } else if self.go(g, at(18., 16.6), 0.2) {
                 // Olha para o outro lado, e a Mine se põe atrás dele.
                 let p = me.pos() + Vec3::Y * 0.5;
                 if me.dir.y > -0.9 {
                     self.look(g, p - Vec3::Z * 3., None);
                 } else {
-                    self.ask(g, 2, p, Some(Who::Hero(RUDEUS)), 14.);
+                    self.ask(g, 3, p, Some(Who::Hero(RUDEUS)), 14.);
                 }
             }
             return;
         }
-        let Some(car) = car else {
-            return self.board(g);
-        };
-        if g.world.heroes[MINE].ride.is_some() {
-            let x = at(18., 0.).x;
-            let straight = (car.x - x).abs() < 0.7 || car.y > at(0., 21.).y;
-            let to = if straight {
-                Vec2::new(x, car.y - 4.)
-            } else {
-                Vec2::new(x, car.y)
-            };
-            self.drive(g, to);
+        // O baú do santuário, e dali em diante é cena.
+        if ride.is_some() {
+            g.orders.mount[RUDEUS] = true;
+        } else {
+            self.go(g, at(cutscene::CHEST.x, cutscene::CHEST.y + 0.9), 0.2);
         }
     }
 
     /// Chama o carro, se não houver, e sobe nele.
     fn board(&mut self, g: &mut Game) {
+        let at = |x: f32, z: f32| rooms::spot(GARAGE, x, z);
         let me = g.world.heroes[RUDEUS].clone();
-        let mut cars = g.world.machines.iter();
-        match cars
-            .find(|m| m.phase == Phase::Live)
-            .map(|m| (m.at, m.radius))
-        {
-            Some((p, r)) => {
+        // O carro perdeu um banco ou as rodas na luta: recolhe e chama inteiro.
+        // Chamar por cima traria os mesmos estragos.
+        let live = g.world.machines.iter().find(|m| m.phase == Phase::Live);
+        let whole =
+            |m: &Machine| m.wheels > 0 && m.seat(RUDEUS).is_some() && m.seat(MINE).is_some();
+        match live.map(|m| (m.at, m.radius, whole(m))) {
+            Some((p, r, false)) => {
+                g.orders.recall = self.go(g, p, r + 1.5);
+            }
+            Some((p, r, _)) => {
                 if self.go(g, p, r + 1.) {
                     g.orders.mount[RUDEUS] = true;
                 }
@@ -469,8 +620,10 @@ impl Bot {
         let Some(car) = w.heroes[RUDEUS].ride.and_then(|id| w.machine(id)) else {
             return;
         };
+        // No túnel ela ainda não apareceu, e o carro anda sozinho.
         let Some(b) = &w.boiler else { return };
-        let car = car.at;
+        let (car, ground) = (car.at, car.ground);
+        let at = |x: f32, z: f32| rooms::spot(CHASE, x, z);
         let (left, right) = (at(3., 0.).x, at(17., 0.).x);
         let middle = (left + right) / 2.;
         let mut best = (f32::INFINITY, car.x);
@@ -482,7 +635,8 @@ impl Bot {
                 for side in [-0.85, 0., 0.85] {
                     let bad = w.land.find(Vec2::new(x + side, car.y - d)).is_none_or(|i| {
                         let c = &w.land.cells[i];
-                        w.land.solid(i) && c.tile != Tile::Cracked || c.tile == Tile::Void
+                        let deep = c.tile == Tile::Loose && c.top < ground - DROP;
+                        w.land.solid(i) && c.tile != Tile::Cracked || c.tile == Tile::Void || deep
                     });
                     if bad {
                         k += (14. - d).max(0.) * 1.4;
@@ -490,7 +644,9 @@ impl Bot {
                 }
             }
             for n in &w.notices {
-                if n.holds(Vec2::new(x, car.y), 0.95) {
+                // O que vai cair à frente também conta.
+                let ahead = (car.y - n.at.y).clamp(0., 9.);
+                if n.holds(Vec2::new(x, car.y - ahead), 1.1) {
                     k += 25.;
                 }
             }
@@ -511,6 +667,20 @@ impl Bot {
         if dx.abs() > 0.18 {
             g.orders.walk[RUDEUS].x = dx.signum();
         }
+        // Terra no trecho afundado que vem aí.
+        let sunk = (4..14).find_map(|d| {
+            let p = Vec2::new(car.x, car.y - d as f32 * CELL);
+            [-4., 0., 4.].into_iter().find_map(|x| {
+                let i = g.world.land.find(p + Vec2::X * x)?;
+                let c = &g.world.land.cells[i];
+                let still = c.soil.is_some_and(|s| s.since.is_none());
+                (c.tile == Tile::Loose && still).then(|| Vec3::new(p.x + x, c.top, p.y))
+            })
+        });
+        if let Some(p) = sunk {
+            self.ask(g, 1, p, None, 0.);
+            return;
+        }
         if open || g.world.mana > 70. {
             self.look(
                 g,
@@ -522,9 +692,15 @@ impl Bot {
     }
 
     fn heart(&mut self, g: &mut Game) {
-        if g.kit.circles[1].is_empty() {
-            g.kit.circles[2].clear();
-            g.kit.circles[1] = circle(&[((1, 0), "sopro"), ((0, 1), "agua"), ((1, -1), "ar")]);
+        let at = |x: f32, z: f32| rooms::spot(rooms::HEART, x, z);
+        if g.world.heroes[RUDEUS].ride.is_some() {
+            // O que sobrou do carro da fuga volta para a oficina.
+            g.orders.mount[RUDEUS] = true;
+            return;
+        }
+        if g.kit.circles[2].is_empty() {
+            g.kit.circles[3].clear();
+            g.kit.circles[2] = circle(&[((1, 0), "sopro"), ((0, 1), "agua"), ((1, -1), "ar")]);
             g.reread();
         }
         let Some(b) = g.world.boiler.clone() else {
@@ -534,8 +710,8 @@ impl Bot {
             return;
         };
         if b.over {
-            if !self.loot(g) && g.last_room {
-                self.leave(g);
+            if !self.loot(g) && left(g, Tile::Gate) == 0 {
+                self.go(g, g.door(), 0.1);
             }
             return;
         }
@@ -557,7 +733,7 @@ impl Bot {
         if b.act == Act::Drink && !self.no_ice {
             let p = Vec3::new(hand.at.x, b.ground + 0.2, hand.at.y);
             if b.sipping() {
-                self.ask(g, 1, p, Some(Who::Foe(hand.part)), 0.);
+                self.ask(g, 2, p, Some(Who::Foe(hand.part)), 0.);
             }
         }
         if b.open {
@@ -593,16 +769,32 @@ mod tests {
         kit::{Kit, Level},
     };
     use super::*;
+    use crate::game::rules::{Boiler, Rng, parts::CORE};
 
     /// Joga da sala `from` até `to` e devolve os minutos e as quedas.
     fn run(level: Level, from: usize, to: usize, no_ice: bool) -> (f32, u32, Vec<String>) {
+        lucky(level, from, to, no_ice, None)
+    }
+
+    /// O mesmo, com outra sorte nas lutas.
+    fn lucky(
+        level: Level,
+        from: usize,
+        to: usize,
+        no_ice: bool,
+        luck: Option<u32>,
+    ) -> (f32, u32, Vec<String>) {
         let mut s = Session::new(Kit::arriving(from, level), false);
+        if let Some(n) = luck {
+            s.game.lock().unwrap().world.rng = Rng::new(n);
+        }
         let mut bot = Bot {
             no_ice,
             ..default()
         };
         let mut log = vec![];
         let (mut room, mut since) = (from, 0.);
+        let goal = to.min(rooms::COUNT - 1);
         loop {
             s.tick();
             let mut g = s.game.lock().unwrap();
@@ -618,16 +810,16 @@ mod tests {
                     w.heroes[0].hp
                 ));
                 (room, since) = (g.room, 0.);
-                if g.ended || room > to {
+                if g.ended || room > goal {
                     return (g.kit.seconds / 60., g.kit.falls, log);
                 }
             }
             if since > 420. {
                 let h = &g.world.heroes;
-                let blocks = |p: Vec2| p / CELL - MARGIN as f32;
+                let blocks = |p: Vec2| (p - rooms::spot(room, 0., 0.)) / CELL;
                 let last = g.kit.said.len();
                 panic!(
-                    "{level:?} parou na sala {room}: Rudeus {:.1} {:?}, Mine {:.1} {:?}, inimigos {:?}, \
+                    "{level:?} {luck:?} parou na sala {room}: Rudeus {:.1} {:?}, Mine {:.1} {:?}, inimigos {:?}, \
                      máquinas {}, chefe {:?}, {last} conversas, {} quedas, \
                      rumo {:?} por {:?}, ordens {:?}\n{log:#?}",
                     blocks(h[0].at),
@@ -660,7 +852,7 @@ mod tests {
     #[test]
     fn parado_na_entrada_ninguem_apanha() {
         // A fuga e a Caldeira começam correndo, e não entram na conta.
-        for n in 0..4 {
+        for n in 0..CHASE {
             let mut s = Session::new(Kit::arriving(n, Level::Hard), true);
             for _ in 0..(20. / TICK) as usize {
                 s.tick();
@@ -672,10 +864,497 @@ mod tests {
         }
     }
 
+    /// Cruza a linha de chegada da fuga com o carro do jeito que `harm` o deixar, e
+    /// devolve se a dupla entrou no coração da Forja e quantas vezes caiu.
+    fn finish(x: f32, harm: impl Fn(&mut Game, u32), late: bool) -> (bool, u32) {
+        let mut s = Session::new(Kit::arriving(CHASE, Level::Normal), false);
+        for _ in 0..(2. / TICK) as usize {
+            s.tick();
+        }
+        {
+            let mut g = s.game.lock().unwrap();
+            let car = g.world.heroes[RUDEUS].ride.unwrap();
+            g.world.ready_car(car, rooms::spot(CHASE, x, 15.5), 0.);
+            if !late {
+                harm(&mut g, car);
+            }
+        }
+        let mut hurt = !late;
+        for _ in 0..(40. / TICK) as usize {
+            s.tick();
+            let mut g = s.game.lock().unwrap();
+            if g.scene && !hurt {
+                hurt = true;
+                let car = g.world.heroes[RUDEUS].ride.unwrap();
+                harm(&mut g, car);
+            }
+            if g.room == rooms::HEART {
+                let there = g.world.heroes.iter().all(|h| {
+                    h.at.y < rooms::spot(rooms::HEART, 0., 41.).y
+                        && h.down <= 0.
+                        && h.at.is_finite()
+                });
+                return (there && g.curtain.is_none(), g.kit.falls);
+            }
+        }
+        (false, s.game.lock().unwrap().kit.falls)
+    }
+
+    /// O carro quebrava na cena da porta, ninguém refazia a fuga, e a tela ficava
+    /// apagando e acendendo para sempre.
+    #[test]
+    fn fuga_acaba_com_o_carro_quebrado() {
+        for x in [3.5, 10., 16.5] {
+            assert_eq!(finish(x, |_, _| {}, false), (true, 0), "inteiro, em {x}");
+        }
+        let panic = |g: &mut Game, car: u32| g.world.hurt_block(car, CORE, 1e6);
+        assert_eq!(finish(10., panic, false), (true, 0), "pânico na chegada");
+        assert_eq!(finish(10., panic, true), (true, 0), "golpe na cena");
+        let gone = |g: &mut Game, car: u32| g.world.recall(car, true);
+        assert_eq!(finish(10., gone, true), (true, 0), "sem carro");
+        let wedge = |g: &mut Game, car: u32| {
+            g.world.machine_mut(car).unwrap().phase = Phase::Dormant;
+        };
+        assert_eq!(finish(10., wedge, true), (true, 0), "carro emperrado");
+    }
+
+    /// Mostra, trecho a trecho, onde a fuga é perdida e quanto da placa se vai.
+    #[test]
+    #[ignore = "só para olhar"]
+    fn fuga_por_dentro() {
+        for level in Level::ALL {
+            for luck in 1..5u32 {
+                let mut s = Session::new(Kit::arriving(CHASE, level), false);
+                s.game.lock().unwrap().world.rng = Rng::new(luck.wrapping_mul(0x9e37_79b9));
+                let mut gone = false;
+                let (mut bot, mut falls, mut secs, mut stopped) = (Bot::default(), 0, 0., 0.);
+                while secs < 200. {
+                    s.tick();
+                    let mut g = s.game.lock().unwrap();
+                    g.cues.clear();
+                    let z = (g.world.heroes[RUDEUS].at.y - rooms::spot(CHASE, 0., 0.).y) / CELL;
+                    let bare = |b: &Boiler| b.dents(&g.world) >= 1.;
+                    if g.world.boiler.as_ref().is_some_and(bare) && !gone {
+                        gone = true;
+                        println!("  a placa caiu na fileira {z:.0}");
+                    }
+                    g.sounds.clear();
+                    secs += TICK;
+                    if g.room != CHASE {
+                        break;
+                    }
+                    let car = g.world.heroes[RUDEUS]
+                        .ride
+                        .and_then(|id| g.world.machine(id));
+                    if let Some(m) = car {
+                        let slow = m.vel.length() < 1.6;
+                        stopped += if slow { TICK } else { 0. };
+                    }
+                    if g.kit.falls != falls {
+                        falls = g.kit.falls;
+                        let at = (g.world.heroes[RUDEUS].at - rooms::spot(CHASE, 0., 0.)) / CELL;
+                        let b = g.world.boiler.as_ref().and_then(|b| b.chase);
+                        println!(
+                            "  caiu em {at:.0}, carro {:?}, faltavam {:?}",
+                            car.map(|m| (m.vel, m.health(), m.panic)),
+                            b.map(|c| c.distance)
+                        );
+                    }
+                    bot.play(&mut g);
+                }
+                let g = s.game.lock().unwrap();
+                println!(
+                    "{level:?} {luck}: {secs:.0} s, {falls} quedas, {stopped:.1} s parado, placa {:.0}%",
+                    g.kit.dents * 100.
+                );
+            }
+        }
+    }
+
+    /// Por onde o carro andou no último segundo. A velocidade não serve para saber se ele
+    /// travou: empurrado contra um pilar ela é alta, e ele não sai do lugar.
+    #[derive(Default)]
+    struct Trail(std::collections::VecDeque<Vec2>);
+
+    impl Trail {
+        fn stalled(&mut self, at: Vec2) -> bool {
+            self.0.push_back(at);
+            self.0.len() > 60 && self.0.pop_front().unwrap().distance(at) < 0.6
+        }
+    }
+
+    /// Quem dirige mal raspa na beirada e perde tempo, mas o carro nunca empaca. Aqui
+    /// ele vai encostado num lado, no outro, reto, e trocando de lado sem olhar.
+    #[test]
+    fn na_fuga_o_carro_nao_trava() {
+        type Hand = fn(f32) -> f32;
+        let hands: [(&str, Hand); 4] = [
+            ("reto", |_| 0.),
+            ("à esquerda", |_| -1.),
+            ("à direita", |_| 1.),
+            ("sem olhar", |t| (t * 1.7).sin().signum()),
+        ];
+        for (name, hand) in hands {
+            let mut s = Session::new(Kit::arriving(CHASE, Level::Easy), false);
+            let (mut t, mut trail) = (0., Trail::default());
+            loop {
+                s.tick();
+                t += TICK;
+                let mut g = s.game.lock().unwrap();
+                g.cues.clear();
+                g.sounds.clear();
+                if g.scene || g.room != CHASE {
+                    break;
+                }
+                // Só a pista importa aqui: ela não alcança, e o carro não se estraga.
+                if let Some(c) = g.world.boiler.as_mut().and_then(|b| b.chase.as_mut()) {
+                    c.distance = 10.;
+                }
+                if let Some(id) = g.world.heroes[RUDEUS].ride {
+                    g.world.mend(id);
+                    let m = g.world.machine(id).unwrap();
+                    let stalled = trail.stalled(m.at) && t > 3.;
+                    let at = (m.at - rooms::spot(CHASE, 0., 0.)) / CELL;
+                    assert!(!stalled, "{name}: parado em {at:.0}");
+                }
+                g.orders.walk[RUDEUS].x = hand(t);
+                let at = (g.world.heroes[RUDEUS].at - rooms::spot(CHASE, 0., 0.)) / CELL;
+                let car = g.world.heroes[RUDEUS].ride.and_then(|i| g.world.machine(i));
+                assert_eq!(
+                    g.kit.falls,
+                    0,
+                    "{name}: caiu em {at:.0}, {:?}, {:?}",
+                    car.map(|m| (m.health(), m.y, m.vel)),
+                    g.world.boiler.as_ref().and_then(|b| b.chase)
+                );
+                assert!(t < 150., "{name}: parou em {at:.0}");
+            }
+        }
+    }
+
+    /// Entre um pilar e a mureta o carro cabe folgado. Ele chega nos pilares de cada
+    /// ponto da largura, em cada direção, e nenhum deles o prende.
+    #[test]
+    fn nenhum_pilar_da_pista_prende_o_carro() {
+        let corner = rooms::spot(CHASE, 0., 0.);
+        let land = rooms::map().land;
+        // A fileira do sul de cada pilar no meio da pista.
+        let wall = |x: i32, z: i32| {
+            let c = land.cell(corner + Vec2::new(x as f32 + 0.5, z as f32 + 0.5) * CELL);
+            c.is_some_and(|c| c.tile == Tile::Wall)
+        };
+        let feet: Vec<i32> = (6..rooms::LONG - 6)
+            .filter(|&z| (2..18).any(|x| wall(x, z) && !wall(x, z + 1)))
+            .collect();
+        assert!(feet.len() >= 4, "{feet:?}");
+        let run = |foot: i32| -> Vec<String> {
+            let mut held = vec![];
+            for (x, hand, lean) in (0..14).flat_map(|i| {
+                [
+                    (-1., 0.),
+                    (0., 0.),
+                    (1., 0.),
+                    (0., 0.5),
+                    (0., -0.5),
+                    (9., 0.),
+                ]
+                .map(|(hand, lean)| (3.5 + i as f32, hand, lean))
+            }) {
+                // Só de onde ele cabe inteiro na largada.
+                let z = foot + 6;
+                if (-3..3).any(|k| (-2..=1).any(|d| wall((x + d as f32) as i32, z + k))) {
+                    continue;
+                }
+                let mut s = Session::new(Kit::arriving(CHASE, Level::Easy), false);
+                for _ in 0..(1. / TICK) as usize {
+                    s.tick();
+                }
+                {
+                    let mut g = s.game.lock().unwrap();
+                    let car = g.world.heroes[RUDEUS].ride.unwrap();
+                    let from = rooms::spot(CHASE, x, z as f32);
+                    g.world.ready_car(car, from, lean);
+                }
+                let mut trail = Trail::default();
+                for k in 0..(4. / TICK) as usize {
+                    s.tick();
+                    let mut g = s.game.lock().unwrap();
+                    g.cues.clear();
+                    g.sounds.clear();
+                    if let Some(c) = g.world.boiler.as_mut().and_then(|b| b.chase.as_mut()) {
+                        c.distance = 10.;
+                    }
+                    let Some(id) = g.world.heroes[RUDEUS].ride else {
+                        break;
+                    };
+                    g.world.mend(id);
+                    let m = g.world.machine(id).unwrap();
+                    if trail.stalled(m.at) {
+                        let at = (m.at - corner) / CELL;
+                        held.push(format!("de {x} com {hand} e {lean}: preso em {at:.1}"));
+                        break;
+                    }
+                    // 9 é a mão que não se decide.
+                    let t = k as f32 * TICK;
+                    let sway = (t * 5.).sin().signum();
+                    g.orders.walk[RUDEUS].x = if hand == 9. { sway } else { hand };
+                }
+            }
+            held
+        };
+        let held: Vec<String> = std::thread::scope(|s| {
+            let all: Vec<_> = feet.iter().map(|&z| s.spawn(move || run(z))).collect();
+            all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        assert!(held.is_empty(), "{}: {held:#?}", held.len());
+    }
+
+    /// Um dardo da Mine, mirado na pedra em voo, a quebra antes de cair.
+    #[test]
+    fn a_mine_quebra_a_pedra_no_ar() {
+        use crate::game::rules::{Cue, Limb};
+        let mut s = Session::new(Kit::arriving(CHASE, Level::Normal), false);
+        let mut bot = Bot::default();
+        let (mut thrown, mut broken, mut seen) = (0, 0, 0);
+        for _ in 0..(70. / TICK) as usize {
+            s.tick();
+            let mut g = s.game.lock().unwrap();
+            let cues = std::mem::take(&mut g.cues);
+            broken += cues.iter().filter(|c| matches!(c, Cue::Swatted(_))).count();
+            g.sounds.clear();
+            if g.room != CHASE {
+                break;
+            }
+            bot.play(&mut g);
+            let rock = g.world.foes.iter().find(|f| f.limb == Some(Limb::Rock));
+            if let Some((id, at)) = rock.map(|f| (f.id, f.chest())) {
+                thrown += usize::from(id != seen);
+                seen = id;
+                g.world.mana = 100.;
+                g.orders.aim = [Some(at); 2];
+                g.orders.on = [Some(Who::Foe(id)); 2];
+                g.orders.cast = [true, false, false, false];
+            }
+        }
+        println!("{broken} de {thrown} pedras");
+        assert!(thrown > 2 && broken * 2 > thrown, "{broken} de {thrown}");
+    }
+
+    /// O que se quebra na fuga chega quebrado na luta.
+    #[test]
+    fn a_placa_da_fuga_chega_na_luta() {
+        let mut kit = Kit::arriving(rooms::HEART, Level::Normal);
+        kit.dents = 0.4;
+        let mut s = Session::new(kit, false);
+        let mut bot = Bot::default();
+        for _ in 0..(90. / TICK) as usize {
+            s.tick();
+            let mut g = s.game.lock().unwrap();
+            g.cues.clear();
+            g.sounds.clear();
+            if let Some(b) = &g.world.boiler {
+                assert!((b.dents(&g.world) - 0.4).abs() < 0.01);
+                return;
+            }
+            bot.play(&mut g);
+        }
+        panic!("ela não entrou");
+    }
+
+    /// A história precisa chegar inteira a quem joga: cada conversa do caminho acontece, e
+    /// nenhuma outra a corta no meio.
+    #[test]
+    fn a_historia_do_caminho_e_contada_inteira() {
+        const TALE: [&str; 30] = [
+            "chegada",
+            "guardas",
+            "portao1",
+            "pedreira",
+            "inteiros",
+            "acordou",
+            "invocados",
+            "nome",
+            "monte",
+            "ar",
+            "mirante",
+            "girou",
+            "quatro",
+            "bloco",
+            "margem",
+            "bancos",
+            "machucou",
+            "sulcos",
+            "cofre",
+            "licenca",
+            "gastou",
+            "trovao",
+            "lenda",
+            "corre",
+            "carga",
+            "avo",
+            "dentro",
+            "luz",
+            "moldes",
+            "fim",
+        ];
+        let mut s = Session::new(Kit::arriving(GATE, Level::Normal), false);
+        let mut bot = Bot::default();
+        let (mut heard, mut last) = (vec![], 0);
+        loop {
+            s.tick();
+            let mut g = s.game.lock().unwrap();
+            g.cues.clear();
+            g.sounds.clear();
+            if let Some(l) = g.line.as_ref().filter(|l| l.shown > 0.) {
+                let whole = l.shown >= l.text().chars().count() as f32;
+                if l.serial != last {
+                    last = l.serial;
+                    let (area, secs) = (g.room + 1, g.kit.seconds);
+                    println!("{secs:6.1} s, área {area}, {:?}: {}", l.who, l.text());
+                }
+                if whole && heard.last() != Some(&l.text()) {
+                    heard.push(l.text());
+                }
+            }
+            if g.ended {
+                break;
+            }
+            assert!(g.kit.seconds < 2400., "parou na área {}", g.room + 1);
+            bot.play(&mut g);
+        }
+        for id in TALE {
+            for line in crate::game::lang::talk(id) {
+                let text = crate::game::prologue::game::cue(line).3;
+                assert!(heard.contains(&text), "{id}: ninguém ouviu \"{text}\"");
+            }
+        }
+    }
+
+    /// A cena do Relicário corre até o fim de qualquer jeito que se chegue a ela: abrindo o
+    /// baú, com a Mine ainda do outro lado do vão, ou parando o carro direto na placa.
+    #[test]
+    fn a_cena_do_relicario_acaba_na_fuga() {
+        for way in ["no baú", "sem esperar", "pela placa"] {
+            let mut s = Session::new(Kit::arriving(GARAGE, Level::Normal), false);
+            let at = |x: f32, z: f32| rooms::spot(GARAGE, x, z);
+            let (mut bot, mut t, mut astray, mut seen) = (Bot::default(), 0., false, false);
+            loop {
+                s.tick();
+                t += TICK;
+                assert!(t < 200., "{way}: a cena não acabou");
+                let mut g = s.game.lock().unwrap();
+                g.cues.clear();
+                g.sounds.clear();
+                let down = g.world.land.lowered.is_some();
+                if down && !astray && !g.scene {
+                    let car = g.world.machines.first().map(|m| m.id);
+                    match way {
+                        "sem esperar" => {
+                            let floor = g.world.land.floor(at(6.5, 6.), 99.);
+                            g.world.heroes[RUDEUS].place(at(6.5, 6.), floor);
+                            astray = true;
+                        }
+                        "pela placa" => {
+                            if let Some(id) = car {
+                                g.world.ready_car(id, at(18., -2.6), 0.);
+                                astray = g.world.mount(RUDEUS, id) && g.world.mount(MINE, id);
+                            }
+                        }
+                        _ => astray = true,
+                    }
+                }
+                if g.scene && g.room == GARAGE {
+                    seen = true;
+                    assert!(g.world.immortal, "{way}: ninguém apanha na cena");
+                    assert_eq!(g.kit.has(Good::Part(Part::Reliquary)), 1, "{way}");
+                }
+                if g.room == CHASE && !g.scene {
+                    let w = &g.world;
+                    let hunted = w.boiler.as_ref().is_some_and(|b| b.chase.is_some());
+                    if hunted {
+                        assert!(seen && g.rider_casts() && !w.immortal && w.fleeing, "{way}");
+                        assert!(g.haul.is_none() && g.focus.is_none() && g.behind, "{way}");
+                        assert!(
+                            g.loot
+                                .iter()
+                                .all(|l| l.goods != [(Good::Part(Part::Reliquary), 1)])
+                        );
+                        break;
+                    }
+                }
+                bot.play(&mut g);
+            }
+        }
+    }
+
+    /// No mirante os dois param na beirada, mesmo quem estava caído ou longe, e depois tudo
+    /// volta a ser como era.
+    #[test]
+    fn o_mirante_junta_os_dois_e_devolve_os_comandos() {
+        for astray in [false, true] {
+            let mut s = Session::new(Kit::arriving(GALE, Level::Normal), false);
+            let mut bot = Bot::default();
+            let (mut together, mut t) = (false, 0.);
+            loop {
+                s.tick();
+                t += TICK;
+                assert!(t < 240., "o mirante não acabou");
+                let mut g = s.game.lock().unwrap();
+                g.cues.clear();
+                g.sounds.clear();
+                match g.vista.filter(|v| v.open) {
+                    Some(v) if v.t <= TICK && astray => {
+                        // Longe dali, e no chão.
+                        let start = g.spot('m');
+                        let floor = g.world.land.floor(start, 99.);
+                        g.world.heroes[MINE].place(start, floor);
+                        (g.world.heroes[MINE].down, g.world.heroes[MINE].hp) = (6., 0.);
+                    }
+                    Some(v) if v.t > 6. => {
+                        let there = |i: usize| g.world.heroes[i].at.distance(v.posts[i]) < 0.35;
+                        together |= there(RUDEUS) && there(MINE);
+                        assert!(g.scene && g.world.immortal);
+                    }
+                    None if together && g.vista.is_none() => {
+                        assert!(!g.scene && !g.world.immortal);
+                        break;
+                    }
+                    _ => {}
+                }
+                bot.play(&mut g);
+            }
+        }
+    }
+
     fn whole(level: Level) {
-        let (minutes, falls, log) = run(level, 0, 5, false);
+        let (minutes, falls, log) = run(level, GATE, rooms::HEART, false);
         println!("{level:?}: {minutes:.1} min, {falls} quedas\n{log:#?}");
-        assert_eq!(log.len(), 6);
+        assert_eq!(log.len(), rooms::COUNT);
+    }
+
+    /// Oitenta partidas com sortes diferentes: nenhuma pode travar no caminho.
+    #[test]
+    #[ignore = "demora uns segundos em todos os núcleos"]
+    fn joga_tudo_com_outras_sortes() {
+        let play = |k: u32| {
+            let level = [Level::Easy, Level::Normal, Level::Hard][k as usize % 3];
+            let luck = Some(0x1234_5678 ^ k.wrapping_mul(0x9e37_79b9));
+            let (minutes, falls, _) = lucky(level, GATE, rooms::HEART, false, luck);
+            println!("{k} {level:?}: {minutes:.1} min, {falls} quedas");
+        };
+        let stuck: usize = std::thread::scope(|s| {
+            let hands: Vec<_> = (0..8)
+                .map(|h| {
+                    s.spawn(move || {
+                        let mine = (h..80).step_by(8);
+                        mine.filter(|&k| std::panic::catch_unwind(|| play(k)).is_err())
+                            .count()
+                    })
+                })
+                .collect();
+            hands.into_iter().map(|h| h.join().unwrap()).sum()
+        });
+        assert_eq!(stuck, 0, "partidas que travaram");
     }
 
     #[test]
@@ -692,13 +1371,13 @@ mod tests {
     }
     #[test]
     fn vence_a_caldeira_sem_gelo() {
-        let (minutes, falls, _) = run(Level::Normal, 5, 5, true);
+        let (minutes, falls, _) = run(Level::Normal, rooms::HEART, rooms::HEART, true);
         println!("sem gelo: {minutes:.1} min, {falls} quedas");
     }
 
     fn only(n: usize) {
         let (minutes, falls, _) = run(Level::Normal, n, n, false);
-        println!("sala {n}: {minutes:.1} min, {falls} quedas");
+        println!("área {n}: {minutes:.1} min, {falls} quedas");
     }
     #[test]
     fn sala_1() {
@@ -723,5 +1402,13 @@ mod tests {
     #[test]
     fn sala_6() {
         only(5);
+    }
+    #[test]
+    fn sala_7() {
+        only(6);
+    }
+    #[test]
+    fn sala_8() {
+        only(7);
     }
 }

@@ -138,6 +138,7 @@ pub fn theme(room: u8) -> Theme {
             earth: rgb(0x5a5a80, 0.9, 0.),
             sun: rgb(0xffe9c8, 1.25, 0.),
             abyss: rgb(0x0b2438, 1., 0.3),
+            level: 0.,
         },
     };
     match room {
@@ -156,6 +157,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x54428a, 1., 0.),
                 sun: rgb(0xd9d2ff, 1.02, 0.),
                 abyss: rgb(0x0d1140, 1., 0.3),
+                level: 0.,
             },
             ..base
         },
@@ -172,6 +174,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x6a4a4a, 1., 0.),
                 sun: rgb(0xffdcb8, 1.12, 0.),
                 abyss: rgb(0x0c2024, 1., 0.3),
+                level: 0.,
             },
             ..base
         },
@@ -190,6 +193,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x7a6a70, 0.9, 0.),
                 sun: rgb(0xffe2ae, 1.4, 0.),
                 abyss: rgb(0x14405c, 1., 0.22),
+                level: 0.,
             },
         },
         10..=13 => Theme {
@@ -206,6 +210,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0xd0522a, 0.85, 0.),
                 sun: rgb(0xffcfa0, 1.05, 0.),
                 abyss: rgb(0x7c2208, 1., 0.18),
+                level: 0.,
             },
             ..base
         },
@@ -224,6 +229,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x2f6f86, 1., 0.),
                 sun: rgb(0xdff6ff, 1.05, 0.),
                 abyss: rgb(0x06283c, 1., 0.3),
+                level: 0.,
             },
         },
         30..=33 => Theme {
@@ -241,6 +247,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x5c5a34, 1., 0.),
                 sun: rgb(0xffeebc, 1.05, 0.),
                 abyss: rgb(0x14160c, 1., 0.34),
+                level: 0.,
             },
         },
         40..=43 => Theme {
@@ -258,6 +265,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x8fb0cc, 0.9, 0.),
                 sun: rgb(0xfff6e0, 1.2, 0.),
                 abyss: rgb(0xa8cbe6, 0.9, 0.42),
+                level: 0.,
             },
         },
         REACTOR | THRONE => Theme {
@@ -274,6 +282,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0x6a3fa0, 1., 0.),
                 sun: rgb(0xf2dcff, 1.05, 0.),
                 abyss: rgb(0x1c0c48, 1., 0.26),
+                level: 0.,
             },
             ..base
         },
@@ -291,6 +300,7 @@ pub fn theme(room: u8) -> Theme {
                 earth: rgb(0xb4452a, 0.9, 0.),
                 sun: rgb(0xffc9a4, 0.98, 0.),
                 abyss: rgb(0x8a2408, 1., 0.2),
+                level: 0.,
             },
             ..base
         },
@@ -495,7 +505,7 @@ fn paint(p: &mut Painter, entity: Entity, terrain: &Terrain, theme: &Theme) {
         portal(p, root, theme, terrain.gate);
     }
     let count = 84 * p.settings.particles as i32 / 100;
-    scene::sparks(p, entity, count, half + 3.);
+    scene::sparks(p, entity, count, half + 3., &[0xff983c]);
 }
 
 fn bridge(p: &mut Painter, root: At, terrain: &Terrain, theme: &Theme, pos: Vec2) {
@@ -559,13 +569,9 @@ fn horizon(p: &mut Painter, root: At, terrain: &Terrain, theme: &Theme) {
                 match theme.biome {
                     Biome::Court => tree(p, root, top, seed),
                     Biome::Tide if i % 4 == 0 => {
-                        falls(p, root, pos, h);
-                        // Nas margens laterais a coluna vizinha cobre a queda,
-                        // menos na última.
-                        if !along_z || i == n {
-                            let foot = pos + v(0., -2.36, 1.14);
-                            super::liquids::splash(p, root, terrain, foot, 1.1);
-                        }
+                        // Nas margens laterais a coluna vizinha cobre o pé da queda, menos
+                        // na última.
+                        falls(p, root, terrain, pos, h, !along_z || i == n);
                     }
                     Biome::Basalt | Biome::Reactor if i % 3 == 0 => {
                         crystals(p, root, top, theme.crystal, seed);
@@ -667,16 +673,25 @@ pub fn round_tree(p: &mut Painter, root: At, at: Vec3, seed: u32) {
     p.still();
 }
 
-/// Queda-d'água na margem distante.
-fn falls(p: &mut Painter, root: At, pos: Vec3, h: f32) {
-    p.piece(
-        root,
-        Box,
-        0x8fdcff | WATER | GLOW,
-        pos + v(0., h * 0.5 - 1.6, 1.04),
-        v(1.1, h + 1.6, 0.1),
-    );
-    p.piece(root, Box, IRON, pos + v(0., h - 1.1, 0.9), v(1.5, 0.3, 0.7));
+/// Queda-d'água na margem distante: corre pelo alto da coluna e cai no leito.
+fn falls(p: &mut Painter, root: At, terrain: &Terrain, pos: Vec3, h: f32, open: bool) {
+    let (top, bed) = (h - 1.46, -2.36);
+    let fall = super::liquids::Cascade {
+        foot: pos + v(0., bed, 1.),
+        wide: 1.3,
+        high: top - bed,
+        run: 1.7,
+    };
+    fall.sheets(p, root);
+    if open {
+        super::liquids::splash(p, root, terrain, fall);
+    }
+    for s in [-1., 1.] {
+        let at = pos + v(s * 0.83, top + 0.05, 0.15);
+        p.piece(root, Box, IRON, at, v(0.32, 0.4, 1.7));
+    }
+    let back = pos + v(0., top + 0.05, -0.75);
+    p.piece(root, Box, IRON, back, v(1.98, 0.4, 0.3));
 }
 
 /// Moinho de vento das torres. Nas margens laterais ele olha para o lado, para
@@ -752,10 +767,37 @@ pub fn pillar(p: &mut Painter, root: At, at: Vec3, stone: u32, h: f32) {
     }
 }
 
+/// Cano de latão com cintas de ferro.
+fn pipe(p: &mut Painter, root: At, at: Vec3, height: f32, d: f32) {
+    p.piece(
+        root,
+        Column,
+        BRASS,
+        at + Vec3::Y * (height * 0.5),
+        v(d, height, d),
+    );
+    for k in [0.14, 0.64, 0.9, 1.] {
+        p.piece(
+            root,
+            Column,
+            IRON,
+            at + Vec3::Y * (height * k),
+            v(d * 1.24, 0.16, d * 1.24),
+        );
+    }
+    p.piece(
+        root,
+        Column,
+        ORANGE | GLOW,
+        at + Vec3::Y * (height - 0.12),
+        v(d * 1.08, 0.084, d * 1.08),
+    );
+}
+
 /// Topo das muralhas, com variações por bioma.
 fn rampart(p: &mut Painter, root: At, top: Vec3, theme: &Theme, seed: u32) {
     match theme.biome {
-        Biome::Foundry => scene::pipe(p, root, top, 1.1 + ((seed >> 3) % 11) as f32 * 0.18, 0.96),
+        Biome::Foundry => pipe(p, root, top, 1.1 + ((seed >> 3) % 11) as f32 * 0.18, 0.96),
         Biome::Court => meadow(p, root, top, seed),
         Biome::Village => {
             p.piece(
@@ -776,7 +818,7 @@ fn rampart(p: &mut Painter, root: At, top: Vec3, theme: &Theme, seed: u32) {
             }
         }
         Biome::Embers if seed.is_multiple_of(4) => {
-            scene::pipe(p, root, top, 1.2 + ((seed >> 3) % 9) as f32 * 0.16, 0.8);
+            pipe(p, root, top, 1.2 + ((seed >> 3) % 9) as f32 * 0.16, 0.8);
         }
         Biome::Tide => {
             p.piece(
@@ -848,8 +890,15 @@ pub fn brazier(p: &mut Painter, root: At, at: Vec3, phase: f32) {
         center + Vec3::Y * 0.31,
         v(0.86, 0.1, 0.86),
     );
+    flames(p, root, center, phase);
+    p.halo(root, 0xff8935, center + Vec3::Y * 0.6, 3.4);
+    p.lamp(root, center + Vec3::Y * 0.77, 0xff8935, 335000., 1.);
+}
+
+/// Três línguas de fogo que tremem, com o pé em `at`.
+pub fn flames(p: &mut Painter, root: At, at: Vec3, phase: f32) {
     for i in 0..3 {
-        let base = center + v((i - 1) as f32 * 0.19, if i == 1 { 0.82 } else { 0.56 }, 0.);
+        let base = at + v((i - 1) as f32 * 0.19, if i == 1 { 0.82 } else { 0.56 }, 0.);
         let fire = p.solo(
             root,
             Point,
@@ -860,8 +909,6 @@ pub fn brazier(p: &mut Painter, root: At, at: Vec3, phase: f32) {
         );
         p.commands.entity(fire).insert(Flame(phase + i as f32));
     }
-    p.halo(root, 0xff8935, center + Vec3::Y * 0.6, 3.4);
-    p.lamp(root, center + Vec3::Y * 0.77, 0xff8935, 335000., 1.);
 }
 
 pub fn crystals(p: &mut Painter, root: At, at: Vec3, c: u32, seed: u32) {

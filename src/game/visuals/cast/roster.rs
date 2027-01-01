@@ -216,7 +216,7 @@ pub fn roster(root: &Path) -> Vec<Entry> {
 
 /// Clipe do arquivo, grupo na lista e nome na tela. Vale para qualquer
 /// personagem, e por isso os nomes não dizem quem é.
-const LABELS: [(&str, &str, &str); 42] = [
+const LABELS: [(&str, &str, &str); 46] = [
     ("parada", "Parado", "Em repouso"),
     ("guarda", "Parado", "Em guarda"),
     ("flutuar", "Parado", "Flutuando no vapor"),
@@ -229,6 +229,10 @@ const LABELS: [(&str, &str, &str); 42] = [
     ("escorregar", "Andar e correr", "Escorregar no gelo"),
     ("cair", "Andar e correr", "Cair"),
     ("pousar", "Andar e correr", "Pousar"),
+    ("golpe_1", "Martelo e escudo", "Golpe 1: batida"),
+    ("golpe_2", "Martelo e escudo", "Golpe 2: varrida"),
+    ("golpe_3", "Martelo e escudo", "Golpe 3: marretada"),
+    ("contra", "Martelo e escudo", "Contra-ataque"),
     ("dardo", "Magias", "Dardo"),
     ("sopro", "Magias", "Sopro"),
     ("onda", "Magias", "Onda"),
@@ -329,7 +333,7 @@ pub fn feats(figure: Figure) -> Vec<Act> {
 }
 
 /// Expressões de `mine::face`, na mesma ordem.
-pub const FACES: [(&str, &str); 18] = [
+pub const FACES: [(&str, &str); 21] = [
     ("neutra", "Neutro"),
     ("sorrisao", "Sorrisão"),
     ("alegre", "Alegria"),
@@ -348,6 +352,9 @@ pub const FACES: [(&str, &str); 18] = [
     ("serena", "Serenidade"),
     ("piscadela", "Piscadela"),
     ("sono", "Sono"),
+    ("corada", "Corada"),
+    ("emburrada", "Emburrada"),
+    ("terna", "Ternura"),
 ];
 
 /// Falas do Rudeus no prólogo, com o rosto e o gesto de cada uma.

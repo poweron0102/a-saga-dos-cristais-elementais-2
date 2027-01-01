@@ -1,19 +1,29 @@
 //! O prólogo na tela. As regras andam em passos de 1/60 de segundo; aqui a imagem
 //! caminha entre dois passos, e tudo o que se vê sai de [`Stage`].
 mod actors;
+mod aim;
 mod boss;
 mod camera;
 mod canvas;
 mod cues;
 mod desk;
 mod fx;
+pub mod glyphs;
 mod ground;
+pub mod hands;
 mod hud;
 mod input;
 pub mod menus;
 mod pics;
+mod portal;
+mod relics;
 mod rings;
-mod widgets;
+pub mod seats;
+mod staging;
+pub mod touch;
+pub mod vista;
+mod wand;
+pub mod widgets;
 
 use super::{
     bench,
@@ -30,6 +40,7 @@ use crate::game::{
         dungeon, liquids, mine, outline, scenery,
         surfaces::{Gloss, Mood},
     },
+    voice::Booth,
 };
 use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::{
@@ -40,6 +51,7 @@ use bevy::{
 };
 use canvas::Canvas;
 use fx::Swarm;
+use hands::Hands;
 #[cfg(feature = "lab")]
 use std::f32::consts::PI;
 use std::sync::{Mutex, MutexGuard};
@@ -50,6 +62,7 @@ impl Plugin for PrologueView {
         app.add_plugins((outline::plugin, mine::skins))
             .init_resource::<Opening>()
             .init_resource::<cues::Air>()
+            .init_resource::<wand::Wand>()
             .add_systems(Startup, straight_to_bench)
             .add_systems(
                 OnEnter(GameState::Prologue),
@@ -62,7 +75,7 @@ impl Plugin for PrologueView {
             .add_systems(
                 Update,
                 (
-                    (desk::listen, desk::work, desk::run, desk::draw).chain(),
+                    (desk::listen, desk::work, desk::run, desk::draw, desk::paint).chain(),
                     input::read,
                     advance,
                     scenery_room,
@@ -71,22 +84,36 @@ impl Plugin for PrologueView {
                         actors::foes,
                         actors::machines,
                         actors::things,
+                        staging::dress,
                         actors::veil,
                         actors::trace,
                     )
                         .chain(),
                     boss::stand,
-                    cues::hear,
-                    cues::linger,
                     camera::follow,
+                    actors::recede,
+                    climate,
+                    vista::unroll,
                     scenery_plots,
-                    cues::paint,
                     pics::shoot,
                     hud::refresh,
-                    (scenery::turn, dungeon::flicker, liquids::animate, music),
+                    (
+                        scenery::turn,
+                        actors::sails,
+                        actors::tumble,
+                        (portal::part, portal::slide),
+                        dungeon::flicker,
+                        liquids::animate,
+                        music,
+                        speak,
+                    ),
                 )
                     .chain()
                     .run_if(resource_exists::<Stage>),
+            )
+            .add_systems(
+                Update,
+                (vista::backdrop, dungeon::flicker).run_if(in_state(GameState::MainMenu)),
             )
             .add_systems(
                 PostUpdate,
@@ -94,11 +121,26 @@ impl Plugin for PrologueView {
                     .after(bevy::app::AnimationSystems)
                     .before(TransformSystems::Propagate)
                     .run_if(resource_exists::<Stage>),
+            )
+            // Os efeitos saem da ponta do cajado, que só tem o lugar deste quadro
+            // depois da animação.
+            .add_systems(
+                PostUpdate,
+                (wand::track, cues::hear, cues::linger, cues::paint)
+                    .chain()
+                    .after(bevy::app::AnimationSystems)
+                    .before(TransformSystems::Propagate)
+                    .before(bevy::asset::AssetEventSystems)
+                    .run_if(resource_exists::<Stage>),
             );
+        hands::plugin(app);
+        glyphs::plugin(app);
+        touch::plugin(app);
         desk::plugin(app);
         menus::plugin(app);
         actors::plugin(app);
         boss::plugin(app);
+        vista::plugin(app);
     }
 }
 
@@ -150,24 +192,38 @@ pub struct Stage {
     past: HashMap<Body, Pose>,
     /// Raiz de tudo o que some ao sair do prólogo.
     pub root: Entity,
-    /// O cenário, com a sala a que ele pertence.
+    /// O cenário, com o mapa a que ele pertence.
     room: Option<(u32, Entity)>,
     terra: Option<ground::Terra>,
     /// Menu, pausa ou Oficina abertos: o mundo espera.
     pub halted: bool,
-    /// Segurando Q: mostra comandos e números.
-    pub see: bool,
+    /// Quem está segurando o botão que mostra comandos e números.
+    pub see: [bool; 2],
+    /// A magia que alguém está mirando com o dedo.
+    pub lead: Option<input::Lead>,
     /// Giro da câmera, que decide para onde é "cima" no direcional.
     pub turn: f32,
+    /// Quanto a câmera já virou para trás, de 0 a 1, e o ponto que ela olha.
+    pub swing: f32,
+    pub eye: Vec3,
+    /// A câmera é a de uma cena, perto dos dois.
+    pub close: bool,
+    /// A sombra está ajustada para essa câmera.
+    near: bool,
+    /// A luz de onde a câmera está.
+    pub mood: Mood,
     #[cfg(feature = "lab")]
     robot: Option<super::bot::Bot>,
     /// Câmera de perto, para filmar: altura do quadro e se olha a Caldeira.
     #[cfg(feature = "lab")]
-    close: Option<(f32, bool)>,
+    zoomed: Option<(f32, bool)>,
     /// A dupla desliza pelo passeio do mapa gigante: blocos por segundo e quanto já
     /// andou.
     #[cfg(feature = "lab")]
     glide: Option<(f32, f32)>,
+    /// O Rudeus bate sem parar.
+    #[cfg(feature = "lab")]
+    pub pound: bool,
     #[cfg(feature = "lab")]
     pub meter: Meter,
 }
@@ -228,6 +284,14 @@ impl Stage {
         }
     }
 
+    /// Com a câmera virada num mirante, só aparece o que está em cima dele: o terreno em
+    /// volta não está pintado, e um boneco ali ficaria solto no ar. Em blocos da tela.
+    pub fn hides(&self, g: &Game, at: Vec2) -> bool {
+        self.swing > ALOFT
+            && g.vista
+                .is_some_and(|v| at.distance((v.posts[0] + v.posts[1]) / 2. * SCALE) > 9.)
+    }
+
     pub fn game(&self) -> MutexGuard<'_, Game> {
         self.shared.lock().unwrap()
     }
@@ -246,10 +310,71 @@ impl Stage {
                 g.hush();
                 g.orders = default();
             }
-            ["perto", who, tall] => {
-                self.close = tall.parse().ok().map(|h| (h, *who == "caldeira"));
+            // assume <rudeus|mine>: sem conversa nem cena, e com este herói na mão.
+            ["assume", who] => {
+                let mut g = self.game();
+                g.hush();
+                (g.scene, g.world.immortal) = (false, true);
+                g.who = usize::from(*who == "mine");
             }
-            ["longe"] => self.close = None,
+            // fim: a tela do fim do prólogo.
+            ["fim"] => self.game().ended = true,
+            // fala <nome>: corta a conversa que estiver no ar e começa esta.
+            ["fala", id] => {
+                let mut g = self.game();
+                g.kit.said.remove(*id);
+                g.shout(id);
+            }
+            // mirante <1|2>: a dupla aparece no do passo ou no do fim, e a câmera vira.
+            // Sem número, ela volta.
+            ["mirante", n @ ..] => {
+                let mut g = self.game();
+                let Some(n) = n.first() else {
+                    return g.look_away();
+                };
+                let vista = super::script::vista(&g, *n == "2");
+                for (i, at) in vista.posts.into_iter().enumerate() {
+                    let y = g.world.land.floor(at, 99.);
+                    g.world.heroes[i].place(at, y);
+                }
+                g.vista = Some(vista);
+                g.overlook();
+            }
+            // projetos: mais três máquinas na mochila. A segunda tem os dois bancos, e a
+            // terceira junta caixotes, placa e Relicário, para ver as emendas.
+            ["projetos"] => {
+                use crate::game::rules::parts::*;
+                let joints = Plan::build(&[
+                    (CORE, FRONT, Part::Block, None),
+                    ([0, 0, -1], RIGHT, Part::Block, None),
+                    ([0, 0, -1], FRONT, Part::Plate, None),
+                    ([1, 0, -1], UP, Part::Saw, None),
+                    (CORE, RIGHT, Part::Wheel, None),
+                    (CORE, BACK, Part::Reliquary, None),
+                    ([0, 0, 1], BACK, Part::Saw, None),
+                    (CORE, UP, Part::Block, None),
+                ]);
+                let mut g = self.game();
+                (g.kit.plans[1], g.kit.plans[2]) = (cart(), duo_cart());
+                g.kit.plans[3] = joints;
+            }
+            // dica <nome>: põe no ar uma dica da primeira vez, ou a de `chamar`.
+            ["dica", name] => {
+                use super::game::Hint::*;
+                let mut g = self.game();
+                g.teach_summon = *name == "chamar";
+                let all = [Walk, Melee, Ask, Cast, Bench, Book, Guard, Drive, Flee];
+                let hint = all
+                    .iter()
+                    .find(|h| format!("{h:?}").to_lowercase() == *name);
+                if let Some(h) = hint {
+                    g.hint(*h);
+                }
+            }
+            ["perto", who, tall] => {
+                self.zoomed = tall.parse().ok().map(|h| (h, *who == "caldeira"));
+            }
+            ["longe"] => self.zoomed = None,
             ["passeio", pace] => self.glide = pace.parse().ok().map(|p| (p, 0.)),
             ["dupla", x, z] => {
                 let (Ok(x), Ok(z)) = (x.parse::<f32>(), z.parse::<f32>()) else {
@@ -260,6 +385,65 @@ impl Stage {
                     let at = Vec2::new(x + i as f32 * 1.1, z);
                     let y = g.world.ground(at, 0.).y;
                     g.world.heroes[i].place(at, y);
+                }
+            }
+            // pista <z>: na fuga, o carro salta para esta fileira da pista.
+            ["pista", z] => {
+                let Ok(z) = z.parse::<f32>() else { return };
+                let mut g = self.game();
+                if let Some(id) = g.world.heroes[0].ride {
+                    g.world
+                        .ready_car(id, super::rooms::spot(super::rooms::CHASE, 10., z), 0.);
+                }
+            }
+            // ir <área 1..8> <x> <z>: a dupla aparece ali, em blocos da área.
+            ["ir", n, x, z] => {
+                let n: Vec<f32> = [n, x, z].iter().filter_map(|w| w.parse().ok()).collect();
+                let &[n, x, z] = n.as_slice() else { return };
+                let mut g = self.game();
+                g.world.immortal = true;
+                for i in 0..2 {
+                    let at = super::rooms::spot(n as usize - 1, x + i as f32 * 1.6, z);
+                    let y = g.world.land.floor(at, 99.);
+                    g.world.heroes[i].place(at, y);
+                }
+            }
+            // luta <n>: n autômatos duros de quebrar em volta da frente do Rudeus.
+            ["luta", n] => {
+                let n: usize = n.parse().unwrap_or(1);
+                let mut g = self.game();
+                g.world.immortal = true;
+                g.world.foes.clear();
+                let me = g.world.heroes[0].at;
+                let front = Vec2::from_angle(PI / 2. - crate::game::camera::ANGLE + 1.4);
+                g.world.heroes[0].dir = front;
+                for k in 0..n {
+                    let side = (k as f32 - (n - 1) as f32 / 2.) * 0.75;
+                    let at = me + Vec2::from_angle(side).rotate(front) * 1.2;
+                    let id = g.world.spawn(crate::game::rules::Kind::Automaton, at);
+                    let f = g.world.foe_mut(id).unwrap();
+                    (f.born, f.hp, f.max) = (0., 900., 900.);
+                }
+            }
+            // martela: o Rudeus bate sem parar, até outro `martela`.
+            ["martela"] => self.pound = !self.pound,
+            // contra: todos armam o golpe, e ele esquiva na hora.
+            ["contra"] => {
+                let mut g = self.game();
+                for f in &mut g.world.foes {
+                    (f.windup, f.stunned) = (0.12, 0.);
+                }
+                g.world.dodge(0);
+            }
+            // ergue <área> <x> <z>: a terra fofa dali sobe, ou a pedra em pé dali tomba.
+            ["ergue", n, x, z] => {
+                let n: Vec<f32> = [n, x, z].iter().filter_map(|w| w.parse().ok()).collect();
+                let &[n, x, z] = n.as_slice() else { return };
+                let mut g = self.game();
+                let at = super::rooms::spot(n as usize - 1, x, z);
+                if let Some(i) = g.world.land.find(at) {
+                    g.world.heave(i);
+                    g.world.topple(i);
                 }
             }
             // A dupla vai para o lado da câmera, e ela vira a barriga para a tela.
@@ -298,6 +482,11 @@ impl Stage {
         on
     }
 
+    /// Alguém pediu para ver os números?
+    pub fn sees(&self) -> bool {
+        self.see.contains(&true)
+    }
+
     /// Onde o corpo aparece neste quadro, em blocos, entre o passo passado e este.
     pub fn seen(&self, who: Body, now: Pose) -> (Vec3, f32) {
         let old = self.past.get(&who).copied().unwrap_or(now);
@@ -311,6 +500,45 @@ impl Stage {
         let angle = old.angle + gap(now.angle, old.angle) * self.alpha;
         (at * SCALE, angle)
     }
+}
+
+/// Uma linha com o estado da partida, para o `diz` do laboratório.
+#[cfg(feature = "lab")]
+pub fn report(world: &bevy::ecs::world::World) -> String {
+    let hands = world.resource::<Hands>();
+    let Some(stage) = world.get_resource::<Stage>() else {
+        return format!("fora do prólogo; {hands:?}");
+    };
+    let g = stage.game();
+    let w = &g.world;
+    let heroes: Vec<String> = [0, 1]
+        .map(|i| {
+            let h = &w.heroes[i];
+            format!(
+                "[em {:.1} olha {:.2} hp {:.0} carro {:?} mira {:.1?} em {:?} marca {:.1?}]",
+                h.at, h.dir, h.hp, h.ride, g.orders.aim[i], g.orders.on[i], g.orders.spot[i],
+            )
+        })
+        .into();
+    format!(
+        "who {} dupla {} cena {} fala {} ve {:?} escolha {:?} fantasma {:.1?} pedido {:?} máquinas {} magias {} parado {} dicas {:?} aviso {:?}\n  rudeus {}\n  mine {}\n  {hands:?}\n  {}",
+        g.who,
+        g.coop,
+        g.scene,
+        !g.quiet(),
+        stage.see,
+        g.pick,
+        g.ghost.map(|x| (x.slot, x.at, x.angle)),
+        g.mind.request.map(|r| (r.slot, r.on)),
+        w.machines.len(),
+        w.spells,
+        stage.halted,
+        [g.hint_of(0), g.hint_of(1)],
+        g.notice,
+        heroes[0],
+        heroes[1],
+        world.resource::<desk::Desk>().report(&g),
+    )
 }
 
 fn poses(w: &World) -> HashMap<Body, Pose> {
@@ -347,7 +575,14 @@ fn begin(
     mut materials: ResMut<Assets<Gloss>>,
     mut art: ResMut<Art>,
     mut physics: ResMut<Time<Physics>>,
+    mut hands: ResMut<Hands>,
+    pads: Query<(Entity, &Gamepad)>,
 ) {
+    // Sem a tela de quem é quem, a dois o teclado é do Rudeus.
+    let pair = opening
+        .coop
+        .then(|| hands.pair.unwrap_or_else(|| hands.guess(&pads)));
+    hands.seat(pair, &pads);
     // As regras daqui têm o próprio chão. Os colisores do jogo antigo descansam.
     physics.pause();
     // Fotos e bancada têm luz de dia, seja qual for a sala.
@@ -388,17 +623,46 @@ fn begin(
         room: None,
         terra: None,
         halted: false,
-        see: false,
+        see: [false; 2],
+        lead: None,
         turn: crate::game::camera::ANGLE,
+        close: false,
+        near: false,
+        swing: 0.,
+        eye: Vec3::ZERO,
+        mood: art::DAY,
         #[cfg(feature = "lab")]
         robot: opening.robot.then(default),
         #[cfg(feature = "lab")]
-        close: None,
+        zoomed: None,
         #[cfg(feature = "lab")]
         glide: None,
         #[cfg(feature = "lab")]
+        pound: false,
+        #[cfg(feature = "lab")]
         meter,
     });
+}
+
+/// A voz da fala no ar. Com o jogo parado ela espera.
+fn speak(time: Res<Time<Real>>, stage: Res<Stage>, mut booth: Booth) {
+    let mut g = stage.game();
+    g.voiced = booth.on();
+    let line = g
+        .recording()
+        .and(g.line.as_ref())
+        .map(|l| (l.serial, l.name()));
+    let Some((id, name)) = line else {
+        booth.hush();
+        return;
+    };
+    booth.say(id, &name);
+    booth.hold(stage.halted);
+    let next = g.upcoming();
+    booth.prepare(next.iter().map(String::as_str));
+    if !stage.halted && booth.started() {
+        g.hear(time.delta_secs());
+    }
 }
 
 fn music(stage: Res<Stage>, mut score: ResMut<Score>) {
@@ -408,6 +672,7 @@ fn music(stage: Res<Stage>, mut score: ResMut<Score>) {
 /// Devolve a tela como o resto do jogo espera.
 fn end(
     mut commands: Commands,
+    mut booth: Booth,
     stage: Option<Res<Stage>>,
     mut art: ResMut<Art>,
     mut materials: ResMut<Assets<Gloss>>,
@@ -416,7 +681,11 @@ fn end(
     mut lamps: ResMut<art::Lamps>,
     mut physics: ResMut<Time<Physics>>,
     mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
+    mut hands: ResMut<Hands>,
 ) {
+    booth.hush();
+    // Fora daqui ninguém tem aparelho marcado.
+    hands.pair = None;
     physics.unpause();
     if let Some(stage) = stage {
         if !stage.game().ended {
@@ -474,7 +743,7 @@ fn advance(time: Res<Time>, mut stage: ResMut<Stage>) {
         if let Some((pace, gone)) = &mut stage.glide {
             *gone += *pace * TICK / SCALE;
             let mut g = stage.shared.lock().unwrap();
-            let stops = g.world.land.all('W').to_vec();
+            let stops = g.spots(g.room, 'W').to_vec();
             let mut left = *gone;
             let mut at = *stops.last().unwrap();
             for leg in stops.windows(2) {
@@ -504,16 +773,8 @@ fn advance(time: Res<Time>, mut stage: ResMut<Stage>) {
     stage.alpha = stage.clock / TICK;
 }
 
-/// Troca de sala: luz, sol e o que o cenário novo precisa saber.
-fn scenery_room(
-    mut p: Painter,
-    mut stage: ResMut<Stage>,
-    mut materials: ResMut<Assets<Gloss>>,
-    mut skins: ResMut<Assets<mine::Skin>>,
-    mut clear: ResMut<ClearColor>,
-    mut swarm: ResMut<Swarm>,
-    mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
-) {
+/// Mapa refeito: larga o cenário velho e anota o que o novo precisa saber.
+fn scenery_room(mut p: Painter, mut stage: ResMut<Stage>, mut swarm: ResMut<Swarm>) {
     let stage = &mut *stage;
     let g = stage.shared.lock().unwrap();
     if stage.room.is_some_and(|r| r.0 == g.serial) {
@@ -521,27 +782,6 @@ fn scenery_room(
     }
     if let Some((_, old)) = stage.room {
         p.commands.entity(old).despawn();
-    }
-    let chase = g.world.fleeing;
-    stage.turn = camera::turn(chase);
-    p.art.eye = stage.turn;
-    let mood = ground::mood(g.theme, chase);
-    let settings = p.settings.clone();
-    p.art.tune(&mut materials, Some(mood), &settings);
-    let a = mood.abyss;
-    clear.0 = Color::linear_rgb(a.x * 0.5, a.y * 0.5, a.z * 0.5);
-    *sun.0 = Transform::from_translation(yaw(mood.sun.w) * Vec3::new(-6., 10., -4.))
-        .looking_at(Vec3::ZERO, Vec3::Y);
-    *sun.1 = CascadeShadowConfigBuilder {
-        num_cascades: 1,
-        minimum_distance: 12.,
-        maximum_distance: camera::shadows(chase),
-        ..default()
-    }
-    .build();
-    // Os personagens com ossos têm material próprio, com a mesma luz.
-    for (_, skin) in skins.iter_mut() {
-        skin.mood = mood;
     }
     p.lamps.clear();
     swarm.clear();
@@ -562,7 +802,58 @@ fn scenery_room(
         .paints
         .push(("sala", began.elapsed().as_secs_f32() * 1000.));
     stage.room = Some((g.serial, room));
+    // Obriga a luz a se acertar neste quadro.
+    stage.mood.level = f32::INFINITY;
 }
+
+/// A luz segue a câmera: no caminho entre duas áreas ela muda aos poucos, e na fuga o
+/// sol gira junto com o olhar.
+fn climate(
+    p: Painter,
+    mut stage: ResMut<Stage>,
+    mut materials: ResMut<Assets<Gloss>>,
+    mut skins: ResMut<Assets<mine::Skin>>,
+    mut clear: ResMut<ClearColor>,
+    mut sun: Single<(&mut Transform, &mut CascadeShadowConfig), With<DirectionalLight>>,
+) {
+    let z = stage.eye.z - super::sculpt::MARGIN as f32;
+    let (mood, haze) = {
+        let g = stage.game();
+        (ground::climate(&g, z, stage.swing), ground::haze(&g, z))
+    };
+    let mut art = p.art;
+    art.eye = stage.turn;
+    let close = stage.close;
+    if !mood.differs(stage.mood) && close == stage.near {
+        return;
+    }
+    (stage.mood, stage.near) = (mood, close);
+    art.tune(&mut materials, Some(mood), &p.settings);
+    let a = mood.abyss.truncate() * haze;
+    clear.0 = Color::linear_rgb(a.x, a.y, a.z);
+    *sun.0 = Transform::from_translation(yaw(mood.sun.w) * Vec3::new(-6., 10., -4.))
+        .looking_at(Vec3::ZERO, Vec3::Y);
+    *sun.1 = CascadeShadowConfigBuilder {
+        num_cascades: 1,
+        // De perto a sombra só precisa cobrir o que a cena mostra, e fica mais nítida.
+        minimum_distance: if close { 0.2 } else { 12. },
+        maximum_distance: if close {
+            40.
+        } else {
+            camera::shadows(stage.swing)
+        },
+        ..default()
+    }
+    .build();
+    // Os personagens com ossos têm material próprio, com a mesma luz.
+    for (_, skin) in skins.iter_mut() {
+        skin.mood = mood;
+    }
+}
+
+/// De que ponto do giro em diante o mirante esconde o resto do mapa. No meio da volta a
+/// câmera anda mais depressa, e a troca passa sem se notar.
+const ALOFT: f32 = 0.5;
 
 /// Pinta o cenário onde a câmera está, e o que mudou nele durante a luta.
 fn scenery_plots(
@@ -577,9 +868,15 @@ fn scenery_plots(
     };
     let (place, lens) = *camera;
     let view = lens.compute_frustum(&GlobalTransform::from(*place));
+    let sight = g.vista.map(|v| ground::Sight {
+        at: (v.posts[0] + v.posts[1]) / 2. * SCALE,
+        // Só o próprio mirante: o resto do mapa fica embaixo dele e tiraria a vista.
+        reach: 15.,
+        tight: stage.swing > ALOFT,
+    });
     #[cfg(feature = "lab")]
     let began = std::time::Instant::now();
-    terra.follow(&mut p, &g.world.land, &view, place.translation);
+    terra.follow(&mut p, &g.world.land, &view, place.translation, sight);
     #[cfg(feature = "lab")]
     stage
         .meter

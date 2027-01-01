@@ -11,6 +11,7 @@ use crate::game::{
     constructs::{CargaPool, ConstructBlock, Workshop, grid::BlockKind},
     enemies::{BossKind, Enemy, Kind, Pattern},
     heroes::{Hero, companion_ai::TOTEM_SIGHT, survival::Vitality},
+    intent::{pad_for, pads},
     settings::Settings,
 };
 
@@ -20,6 +21,8 @@ pub(super) enum Label {
     Health(HeroId),
     Stats(HeroId),
     Loadout(HeroId),
+    /// As teclas das runas, enquanto a fila de Mine está vazia.
+    Runes,
     Stage,
     Title,
     Boss,
@@ -80,6 +83,23 @@ impl Ui<'_, '_> {
         let label = self.center(parent, y, "", size, c);
         self.cmd.entity(label).insert((tag, TextShadow::default()));
     }
+
+    /// Uma frase com botões. O texto e o aparelho chegam depois, em [`refresh`].
+    fn phrase(&mut self, parent: Entity, node: Node, size: f32, c: u32, tag: Label) {
+        let line = rich(self, parent, node, Rich::new("", Gear::Keys, size, c));
+        self.cmd.entity(line).insert(tag);
+    }
+}
+
+/// O pai inteiro, com o conteúdo no meio.
+fn middle() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        justify_content: JustifyContent::Center,
+        ..default()
+    }
 }
 
 pub(super) fn spawn(mut ui: Ui) {
@@ -111,6 +131,7 @@ pub(super) fn spawn(mut ui: Ui) {
                 let e = ui.icon(row, 66. + i as f32 * 27., 3., 24., Icon::Fire);
                 ui.cmd.entity(e).insert((RuneSlot(i), Visibility::Hidden));
             }
+            ui.phrase(row, middle(), 15., c, Label::Runes);
         }
         ui.caption(row, 5., 15., c, Label::Loadout(id));
     }
@@ -124,26 +145,27 @@ pub(super) fn spawn(mut ui: Ui) {
     ui.panel(boss, rect(239., 24., 2., 13.), CREAM, 0.7);
     let notice = ui.shade(root, rect(290., 545., 700., 34.), 0.94);
     ui.cmd.entity(notice).insert(Backing::Notice);
-    ui.caption(notice, 5., 18., MINT, Label::Notice);
+    ui.phrase(notice, middle(), 18., MINT, Label::Notice);
     let objective = ui.shade(root, rect(60., 585., 1160., 39.), 0.94);
     ui.cmd.entity(objective).insert(Backing::Task);
-    ui.caption(objective, 7., 18., CREAM, Label::Task);
+    ui.phrase(objective, middle(), 18., CREAM, Label::Task);
     for i in 0..6 {
         let x = 201. + i as f32 * 147.;
         let cell = ui.plate(root, rect(x, 637., 140., 63.), INK, LINE);
         let icon = ui.icon(cell, 9., 12., 36., Icon::Hammer);
         ui.cmd.entity(icon).insert(ActionIcon(i));
-        let label = ui.label(cell, 51., 5., "", 16., GOLD);
-        ui.cmd.entity(label).insert(Label::Key(i));
-        let action = ui.label(cell, 51., 26., "", 16., CREAM);
+        ui.phrase(cell, rect(51., 3., 86., 25.), 15., GOLD, Label::Key(i));
+        let action = ui.label(cell, 51., 29., "", 16., CREAM);
         ui.cmd.entity(action).insert(Label::Action(i));
         ui.meter(cell, rect(12., 54., 114., 3.), MINT, Bar::Ready(i));
     }
     for (i, x, icon) in [(0, 20., Icon::Aim), (1, 1095., Icon::Pause)] {
         let cell = ui.plate(root, rect(x, 637., 165., 63.), INK, LINE);
         ui.icon(cell, 10., 16., 28., icon);
-        let label = ui.label(cell, 47., 10., "", 15., MUTED);
-        ui.cmd.entity(label).insert(Label::Guide(i));
+        for row in 0..2 {
+            let node = rect(47., 6. + row as f32 * 25., 116., 24.);
+            ui.phrase(cell, node, 14., MUTED, Label::Guide(i * 2 + row));
+        }
     }
     let fps = ui.label(root, 1180., 142., "", 15., MINT);
     ui.cmd.entity(fps).insert(Label::Fps);
@@ -170,55 +192,50 @@ pub(super) fn spawn(mut ui: Ui) {
     let bar = ui.panel(plate, rect(12., 64., 122., 6.), INK, 0.);
     ui.cmd.entity(bar).insert(AnswerIcon(TIMER));
     ui.meter(bar, rect(0., 0., 122., 6.), GOLD, Bar::Window);
-    let assist = ui.panel(answer, rect(-21., 80., 190., 26.), INK, 0.9);
+    let assist = ui.panel(answer, rect(-29., 80., 206., 26.), INK, 0.9);
     ui.cmd.entity(assist).insert(AnswerIcon(ASSIST));
-    ui.caption(assist, 3., 15., PINK, Label::Assist);
+    ui.phrase(assist, middle(), 14., PINK, Label::Assist);
 }
 
+/// As teclas, o nome, o desenho e a recarga.
 struct Action(&'static str, &'static str, Icon, f32);
 
-fn actions(h: &Hero, v: &Vitality, run: &Run, coop: bool, pad: bool, talk: bool) -> [Action; 6] {
+fn actions(h: &Hero, v: &Vitality, run: &Run, coop: bool, talk: bool) -> [Action; 6] {
     let mine = h.id == HeroId::Mine;
-    let key = |kb, controller| if pad { controller } else { kb };
     let first = if mine {
-        Action(key("J / Esq.", "RT"), "Projétil", Icon::Bolt, h.attack)
+        Action("{J,esq|RT}", "Projétil", Icon::Bolt, h.attack)
     } else {
-        Action(key("J / Esq.", "RT"), "Martelo", Icon::Hammer, h.attack)
+        Action("{J,esq|RT}", "Martelo", Icon::Hammer, h.attack)
     };
     let second = if mine {
-        Action(key("K / Dir.", "LT"), "Área", Icon::Area, h.attack)
+        Action("{K,dir|LT}", "Área", Icon::Area, h.attack)
     } else {
-        Action(key("K / Dir.", "LT"), "Escudo", Icon::Shield, 0.)
+        Action("{K,dir|LT}", "Escudo", Icon::Shield, 0.)
     };
     let third = if talk {
-        Action(key("E", "RB"), "Conversar", Icon::Talk, 0.)
+        Action("{E|RB}", "Conversar", Icon::Talk, 0.)
     } else if mine {
-        Action(key("E", "RB"), "Infusão", Icon::Infuse, h.attack)
+        Action("{E|RB}", "Infusão", Icon::Infuse, h.attack)
     } else if run.room == 1 {
-        Action(key("C", "R3"), "Reanimar", Icon::Potion, 0.)
+        Action("{C|R3}", "Reanimar", Icon::Potion, 0.)
     } else {
-        Action(key("E", "RB"), "Implantar", Icon::Gear, 0.)
+        Action("{E|RB}", "Implantar", Icon::Gear, 0.)
+    };
+    let [dash, heal] = if mine {
+        ["{Espaço|LB}", "{Q|cima}"]
+    } else {
+        ["{Espaço|A}", "{Q|LB}"]
     };
     [
         first,
         second,
         third,
-        Action(
-            key("Espaço", if mine { "LB" } else { "A" }),
-            "Esquiva",
-            Icon::Dash,
-            h.dash_cd,
-        ),
-        Action(
-            key("Q", if mine { "Cima" } else { "LB" }),
-            "Cura",
-            Icon::Potion,
-            v.heal_cd,
-        ),
+        Action(dash, "Esquiva", Icon::Dash, h.dash_cd),
+        Action(heal, "Cura", Icon::Potion, v.heal_cd),
         if coop {
-            Action("P2 · RB", "Infusão", Icon::Infuse, 0.)
+            Action("P2 {|RB}", "Infusão", Icon::Infuse, 0.)
         } else {
-            Action(key("F", "L3"), "Trocar", Icon::Swap, 0.)
+            Action("{F|L3}", "Trocar", Icon::Swap, 0.)
         },
     ]
 }
@@ -252,7 +269,8 @@ pub(super) struct World3d<'w, 's> {
     blocks: Query<'w, 's, &'static ConstructBlock>,
     totems: Query<'w, 's, (&'static Totem, &'static Phase, &'static GlobalTransform)>,
     leaders: Query<'w, 's, (&'static Hero, &'static GlobalTransform)>,
-    pads: Query<'w, 's, (), With<Gamepad>>,
+    pads: Query<'w, 's, Entity, With<Gamepad>>,
+    brands: Query<'w, 's, &'static Gamepad>,
     state: Res<'w, State<PlayState>>,
     run: Res<'w, Run>,
     mode: Res<'w, ControlMode>,
@@ -261,10 +279,24 @@ pub(super) struct World3d<'w, 's> {
     gear: Res<'w, Loadout>,
     progress: Res<'w, Progress>,
     nearby: Res<'w, Nearby>,
-    device: Res<'w, Device>,
+    hands: Res<'w, Hands>,
     settings: Res<'w, Settings>,
     scale: Res<'w, UiScale>,
     time: Res<'w, Time<Real>>,
+}
+
+/// Os botões de quem joga com este herói. A dois, cada um vê os do próprio aparelho.
+fn gear(w: &World3d, id: HeroId) -> Gear {
+    if *w.mode != ControlMode::LocalCoop {
+        return w.hands.menu();
+    }
+    // Com um controle só, ele é da Mine, e Rudeus fica no teclado.
+    let pad = pad_for(*w.mode, id, &pads(&w.pads));
+    match pad.and_then(|e| w.brands.get(e).ok()) {
+        Some(pad) => w.hands.brand(pad),
+        None if id == HeroId::Mine => w.hands.pad(),
+        None => Gear::Keys,
+    }
 }
 
 /// Memória entre quadros: média de tempo e duração da janela do chefe.
@@ -316,7 +348,7 @@ pub(super) fn refresh(
     assets: Res<AssetServer>,
     mut meter: Local<Meter>,
     mut hud: Single<&mut Node, (With<Hud>, Without<Bar>, Without<Answer>)>,
-    mut labels: Query<(&Label, &mut Text)>,
+    mut labels: Query<(&Label, Option<&mut Text>, Option<&mut Rich>)>,
     mut bars: Query<(&Bar, &mut Node, &mut BackgroundColor), (Without<Hud>, Without<Answer>)>,
     mut portraits: Query<(&Portrait, &mut BorderColor)>,
     mut icons: Icons,
@@ -348,13 +380,8 @@ pub(super) fn refresh(
         ControlMode::LocalCoop => rudeus,
     };
     let coop = mode == ControlMode::LocalCoop;
-    // Em dupla, Rudeus só usa controle quando há dois.
-    let pad = if coop {
-        w.pads.iter().count() >= 2
-    } else {
-        w.device.0
-    };
-    let skills = actions(active.0, active.1, run, coop, pad, w.nearby.0.is_some());
+    let gears = [HeroId::Rudeus, HeroId::Mine].map(|id| gear(&w, id));
+    let skills = actions(active.0, active.1, run, coop, w.nearby.0.is_some());
     let boss = w.enemies.iter().find(|(e, _)| e.boss);
     let real = w.time.delta_secs();
     meter.frame += (real - meter.frame) * 0.06;
@@ -525,8 +552,8 @@ pub(super) fn refresh(
         }
     }
     let (mut noted, mut tasked) = (false, false);
-    for (tag, mut text) in &mut labels {
-        let mut value = line(tag, &w, get, boss.map(|b| b.0), &skills, meter.shown, pad);
+    for (tag, text, rich) in &mut labels {
+        let mut value = line(tag, &w, get, boss.map(|b| b.0), &skills, meter.shown);
         match tag {
             Label::Notice => {
                 let guide = run.note_time <= 0. && w.nearby.0.is_none();
@@ -544,7 +571,18 @@ pub(super) fn refresh(
             }
             _ => {}
         }
-        write(&mut text, value);
+        if let Some(mut text) = text {
+            write(&mut text, value);
+        } else if let Some(mut rich) = rich {
+            // A dois, o que é da Mine mostra os botões dela.
+            let hers = match tag {
+                Label::Runes | Label::Key(5) => true,
+                // Com o Rudeus caído, quem reanima é ela.
+                Label::Task => rudeus.1.downed.is_some() || value.contains("Mine"),
+                _ => false,
+            };
+            Rich::say(&mut rich, &value, gears[usize::from(hers)]);
+        }
     }
     for (back, mut vis) in &mut icons.p5() {
         show(
@@ -565,7 +603,6 @@ fn line<'a>(
     boss: Option<&Enemy>,
     skills: &[Action; 6],
     fps: u32,
-    pad: bool,
 ) -> String {
     let (run, mode, shop) = (&*w.run, *w.mode, &*w.shop);
     let coop = mode == ControlMode::LocalCoop;
@@ -629,10 +666,17 @@ fn line<'a>(
                     format!("            {}: {}", e.name(), e.verb())
                 }
                 [Some(a), _] => format!("      {}   +   outra runa?", a.name()),
-                _ if coop || pad => "A Fogo   B Água   X Terra   Y Ar".into(),
-                _ => "1 Fogo   2 Água   3 Terra   4 Ar".into(),
+                _ => String::new(),
             }
         }
+        // Só quando `Loadout` não diz nada: os ícones da fila ficam no mesmo lugar.
+        Label::Runes
+            if mine.0.runes.0[0].is_some()
+                || (mine.1.heal_cd > 0. && !mode.human(HeroId::Mine)) =>
+        {
+            String::new()
+        }
+        Label::Runes => "{1|A} Fogo  ·  {2|B} Água  ·  {3|X} Terra  ·  {4|Y} Ar".into(),
         Label::Stage => {
             let mood = if run.engaged {
                 "COMBATE"
@@ -652,59 +696,41 @@ fn line<'a>(
         }
         Label::Title => run.title().into(),
         Label::Boss => boss.map_or(String::new(), |b| b.label().into()),
-        Label::Task if down => "Aproxime-se do aliado e segure C / R3 para reanimar.".into(),
-        // As dicas citam teclas. No controle elas viram botões, mas em dupla só
-        // para quem está com ele: as runas são sempre de Mine.
-        Label::Task => {
-            let text = task(w);
-            let runes = [
-                ("(1)", "(A)"),
-                ("(2)", "(B)"),
-                ("(3)", "(X)"),
-                ("(4)", "(Y)"),
-            ];
-            let others = [
-                ("(J)", "(RT)"),
-                ("(K)", "(LT)"),
-                ("(E)", "(RB)"),
-                ("(Tab)", "(Select)"),
-            ];
-            let mine = coop && text.contains("Mine");
-            runes
-                .into_iter()
-                .filter(|_| coop || pad)
-                .chain(others.into_iter().filter(|_| pad || mine))
-                .fold(text.clone(), |s, (key, button)| s.replace(key, button))
-        }
+        Label::Task if down => "Aproxime-se do aliado e segure {C|R3} para reanimar.".into(),
+        // As dicas das fases citam as teclas entre parênteses. As runas são de Mine.
+        Label::Task => [
+            ("(1)", "{1|A}"),
+            ("(2)", "{2|B}"),
+            ("(3)", "{3|X}"),
+            ("(4)", "{4|Y}"),
+            ("(J)", "{J|RT}"),
+            ("(K)", "{K|LT}"),
+            ("(E)", "{E|RB}"),
+        ]
+        .into_iter()
+        .fold(task(w), |s, (key, buttons)| s.replace(key, buttons)),
         Label::Notice if run.note_time > 0. => run.note.clone(),
-        Label::Notice if w.nearby.0.is_some() => {
-            let key = if pad { "RB" } else { "E" };
-            match w.nearby.0 {
-                Some(Contact::Npc(n)) => format!("{key}   Conversar com {}", n.name()),
-                Some(Contact::Door(Doorway::Sector(s))) => format!("{key}   Entrar: {}", s.name()),
-                _ => format!("{key}   Portão do Reator"),
-            }
-        }
+        Label::Notice if w.nearby.0.is_some() => match w.nearby.0 {
+            Some(Contact::Npc(n)) => format!("{{E|RB}} Conversar com {}", n.name()),
+            Some(Contact::Door(Doorway::Sector(s))) => format!("{{E|RB}} Entrar: {}", s.name()),
+            _ => "{E|RB} Portão do Reator".into(),
+        },
         Label::Notice if shop.preview && mode.human(HeroId::Rudeus) => {
-            if pad {
-                "Direcional   Projeto      RB   Implantar      B   Desmontar".into()
-            } else {
-                "1–3   Projeto      R   Girar      E   Implantar      H   Desmontar".into()
-            }
+            "{1,2,3|lados,cima} Projeto  ·  {R|baixo} Girar  ·  {E|RB} Implantar  ·  {H|B} Desmontar"
+                .into()
         }
         Label::Notice => String::new(),
-        Label::Assist if pad => "L3 Mine  ·  R3 + RT pedir".into(),
-        Label::Assist => "F Mine   ·   Z pedir".into(),
+        Label::Assist => "{F|L3} Mine  ·  {Z|R3,RT} pedir".into(),
         Label::Key(i) => skills[i].0.into(),
         Label::Action(i) if skills[i].3 > 0. && i >= 3 => {
             format!("{}  {:.0}s", skills[i].1, skills[i].3.ceil())
         }
         Label::Action(i) => skills[i].1.into(),
-        Label::Guide(0) if pad => "L   Mover\nR   Mirar".into(),
-        Label::Guide(0) => "WASD   Mover\nSetas   Mirar".into(),
-        Label::Guide(_) if pad => "Start   Pausa\nSelect   Oficina".into(),
-        Label::Guide(_) if run.engaged => "Esc   Pausa\nEm combate".into(),
-        Label::Guide(_) => "Esc   Pausa\nTab   Oficina".into(),
+        Label::Guide(0) => "{WASD|L} Mover".into(),
+        Label::Guide(1) => "{Setas|R} Mirar".into(),
+        Label::Guide(2) => "{Esc|start} Pausa".into(),
+        Label::Guide(_) if run.engaged => "Em combate".into(),
+        Label::Guide(_) => "{Tab|select} Oficina".into(),
         Label::Fps if w.settings.show_fps => format!("{fps} fps"),
         Label::Fps => String::new(),
     }
@@ -738,7 +764,7 @@ fn task(w: &World3d) -> String {
     match stage.steps[run.step].goal {
         Goal::Boss(_) => hint,
         Goal::Waves(_) if run.wave == 0 => {
-            "Avancem quando estiverem prontos   ·   Oficina (Tab)".into()
+            "Avancem quando estiverem prontos   ·   {Tab|select} Oficina".into()
         }
         Goal::Waves(waves) if waves.len() > 1 => format!(
             "{hint}   ·   onda {} de {}, {foes} inimigos",

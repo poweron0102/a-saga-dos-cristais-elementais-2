@@ -1,6 +1,6 @@
 use super::{
     PlayState, Tick,
-    camera::{MainCamera, relative},
+    camera::{MainCamera, cursor_ray, relative},
     campaign::{
         script::Cue,
         terrain::{Phase, Relic, Rock, Totem},
@@ -8,7 +8,6 @@ use super::{
     constructs::{ConstructBlock, Workshop, grid::BlockKind},
     enemies::Enemy,
     heroes::{Hero, HeroId, survival::Vitality},
-    settings::Settings,
     simulating,
     tutorial::{Run, Salvage},
 };
@@ -519,7 +518,6 @@ fn translate(
     window: Single<&Window>,
     keys: Res<ButtonInput<KeyCode>>,
     clicks: Res<ButtonInput<MouseButton>>,
-    settings: Res<Settings>,
     targets: Targets,
     mut heroes: Query<Controlled>,
     mut run: ResMut<Run>,
@@ -527,9 +525,7 @@ fn translate(
     use Action::*;
     let (cam, ct) = *camera;
     let mouse = window.cursor_position();
-    // Com escala reduzida, a câmera 3D desenha numa tela menor que a janela.
-    let zoom = settings.resolution() as f32 / 100.;
-    let ray = mouse.and_then(|p| cam.viewport_to_world(ct, p * zoom).ok());
+    let ray = cursor_ray(&window, cam, ct);
     for (h, t, actions, mut binding, mut input) in &mut heroes {
         if !mode.human(h.id) {
             continue;

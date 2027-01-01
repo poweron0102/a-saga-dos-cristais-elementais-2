@@ -19,7 +19,7 @@ O que estiver nesta imagem aparece em todas as etapas seguintes: a Tripo copia.
 |---|---|---|
 | Pose | A-pose simétrica, braços retos a 45°, pernas afastadas | Vão livre evita que a Tripo grude braço e corpo |
 | Mãos | **Palma para baixo, virada para a coxa**, dedos retos e um pouco separados, polegar solto | É a pose neutra do pulso. A Mine está assim. O Rudeus saiu com a palma para a frente, e a luva teve de ser girada 73° no Blender |
-| Boca | A que combina com o personagem: sorriso ou fechada | **A boca é sempre refeita no Blender** (etapa 7), então ela não decide nada aqui. Testado: a Mine, de boca fechada, e o Rudeus, de sorriso, chegaram à mesma qualidade. Nunca gaste crédito refazendo um modelo por causa da boca |
+| Boca | A que combina com o personagem: sorriso ou fechada | **A boca é sempre refeita no Blender** (etapa 7), então ela não decide nada aqui. Testado: a Mine, de boca fechada, e o Rudeus, de sorriso, chegaram à mesma qualidade. Só deixe espaço: o nariz e a ponta do queixo longe da boca, sem barba, máscara ou gola por cima dela. Nunca gaste crédito refazendo um modelo por causa da boca |
 | Olhos | Abertos, olhando para a frente | Piscar e olhar são feitos depois |
 | Sobrancelhas | Visíveis e com cor que contraste, se o desenho permitir | A expressão depende delas. As da Mine sumiram na pintura |
 | Acessórios | Mãos vazias. Cajado, livro e arma são modelos à parte | Senão grudam na mão |

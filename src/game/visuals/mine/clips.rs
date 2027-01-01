@@ -1,5 +1,6 @@
 // Gerado por prototipos/tripo/mine/gerar.sh a partir dos clipes do modelo.
-const CLIPS: [Clip; 42] = [
+// Os 4 últimos são só de outro personagem.
+const CLIPS: [Clip; 46] = [
     Clip {
         name: "andar",
         label: "Andar",
@@ -335,5 +336,37 @@ const CLIPS: [Clip; 42] = [
         looped: true,
         pace: 0.0,
         hit: 0.0,
+    },
+    Clip {
+        name: "golpe_1",
+        label: "Golpe 1: batida",
+        length: 0.433,
+        looped: false,
+        pace: 0.0,
+        hit: 0.14,
+    },
+    Clip {
+        name: "golpe_2",
+        label: "Golpe 2: varrida",
+        length: 0.533,
+        looped: false,
+        pace: 0.0,
+        hit: 0.19,
+    },
+    Clip {
+        name: "golpe_3",
+        label: "Golpe 3: marretada",
+        length: 0.833,
+        looped: false,
+        pace: 0.0,
+        hit: 0.35,
+    },
+    Clip {
+        name: "contra",
+        label: "Contra-ataque com o escudo",
+        length: 0.567,
+        looped: false,
+        pace: 0.0,
+        hit: 0.13,
     },
 ];

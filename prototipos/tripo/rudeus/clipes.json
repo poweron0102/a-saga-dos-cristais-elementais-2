@@ -334,5 +334,37 @@
   "laco": true,
   "velocidade": 0.0,
   "impacto": null
+ },
+ {
+  "nome": "golpe_1",
+  "legenda": "Golpe 1: batida",
+  "dura": 0.4333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.14
+ },
+ {
+  "nome": "golpe_2",
+  "legenda": "Golpe 2: varrida",
+  "dura": 0.5333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.19
+ },
+ {
+  "nome": "golpe_3",
+  "legenda": "Golpe 3: marretada",
+  "dura": 0.8333,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.35
+ },
+ {
+  "nome": "contra",
+  "legenda": "Contra-ataque com o escudo",
+  "dura": 0.5667,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": 0.13
  }
 ]

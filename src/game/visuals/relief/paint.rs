@@ -6,7 +6,7 @@ use crate::game::{
     visuals::{
         art::{Shape::*, *},
         dungeon::{brazier, crystals, portal, theme},
-        liquids::spray,
+        liquids::Cascade,
         scenery::*,
         surfaces::*,
     },
@@ -186,28 +186,16 @@ fn water(p: &mut Painter, root: At, flat: bool) {
         (8.12, mouth, POOL, 31., 34.),
         (40.1, POOL, VALLEY, 30., 35.),
     ] {
-        let tall = top - foot;
-        p.piece(
-            root,
-            Box,
-            0x8fdcff | WATER | GLOW,
-            v(x, foot + tall * 0.5, (z0 + z1) * 0.5),
-            v(0.24, tall, z1 - z0),
-        );
-        for k in 0..7 {
-            let z = z0 + 0.3 + (z1 - z0 - 0.6) * k as f32 / 6.;
-            let d = 0.5 + (noise(k, 3) % 5) as f32 * 0.09;
-            p.piece(
-                root,
-                Ball,
-                0xe9fbff,
-                v(x + 0.35, foot + 0.02, z),
-                v(d * 1.2, d * 0.5, d),
-            );
-        }
-    }
-    for z in [31.5, 32.5, 33.5] {
-        spray(p, root, v(8.7, POOL, z), 1.2);
+        // A queda corre para +Z. Aqui ela se vira para o leste.
+        let lip = p.group(root, v(x, foot, (z0 + z1) * 0.5), yaw(FRAC_PI_2));
+        let fall = Cascade {
+            foot: Vec3::ZERO,
+            wide: z1 - z0,
+            high: top - foot,
+            run: 0.,
+        };
+        fall.sheets(p, lip);
+        fall.churn(p, lip);
     }
 }
 

@@ -137,6 +137,15 @@ fn curtain<const LAYER: usize>(mut commands: Commands, camera: Single<Entity, Wi
         .insert(bevy::camera::visibility::RenderLayers::layer(LAYER));
 }
 
+/// O raio que sai do cursor. O mouse conta em pontos da janela, e abaixo de 100% o 3D é
+/// desenhado numa imagem menor que ela: sem passar de uma medida para a outra, a mira
+/// cai longe do cursor.
+pub fn cursor_ray(window: &Window, camera: &Camera, eye: &GlobalTransform) -> Option<Ray3d> {
+    let image = camera.logical_viewport_size()?;
+    let at = window.cursor_position()? / window.size().max(Vec2::ONE) * image;
+    camera.viewport_to_world(eye, at).ok()
+}
+
 #[derive(Component)]
 pub(super) struct Compositor;
 
@@ -254,10 +263,7 @@ pub(super) fn quality(
 }
 
 fn title(mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>) {
-    let target = Vec3::new(-1.56, 1.44, 0.);
-    *camera.0 =
-        Transform::from_translation(target + Vec3::new(0., 3.2, 10.)).looking_at(target, Vec3::Y);
-    *camera.1 = ortho(5.25);
+    (*camera.0, *camera.1) = super::visuals::title::camera();
 }
 
 pub fn position(at: Vec2) -> Transform {

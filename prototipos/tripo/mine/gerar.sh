@@ -20,4 +20,5 @@ DE=${1:-1}
 [ "$DE" -le 2 ] && blender etapa2b_boca.py "$MEIO/2-rosto.blend" "$MEIO/2b-boca.blend"
 [ "$DE" -le 3 ] && blender etapa3_ossos.py "$MEIO/2b-boca.blend" "$MEIO/3-ossos.blend"
 blender etapa4_animar.py "$MEIO/3-ossos.blend" "$MEIO/mine.blend" "$RAIZ/assets/modelos/mine.glb"
-python3 "$AQUI/ferramentas/tabela_rust.py" "$MEIO/mine.json" "$RAIZ/src/game/visuals/mine/clips.rs"
+# Os golpes do Rudeus moram na mesma tabela; sem o segundo arquivo eles sumiam do jogo.
+python3 "$AQUI/ferramentas/tabela_rust.py" "$MEIO/mine.json" "$RAIZ/src/game/visuals/mine/clips.rs" "$AQUI/../rudeus/clipes.json"

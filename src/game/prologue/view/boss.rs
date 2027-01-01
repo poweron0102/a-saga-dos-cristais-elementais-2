@@ -9,7 +9,11 @@ use super::{
     ground,
 };
 use crate::game::{
-    rules::{boiler::Act, land::SCALE, spell::Effect},
+    rules::{
+        boiler::{AIR, Act, STEAM, STEAM_WIDE, TORCH},
+        land::SCALE,
+        spell::Effect,
+    },
     visuals::{
         Look,
         art::{Painter, v, yaw},
@@ -68,6 +72,13 @@ pub struct Giant {
     /// Osso de onde saem fogo e vapor.
     jet: Option<Entity>,
     straws: [Option<(Entity, Entity)>; 2],
+    /// Tronco, e os ossos de cada braço: ombro, antebraço, pulso e mão.
+    trunk: Option<Entity>,
+    bones: [[Option<Entity>; 4]; 2],
+    /// Quanto cada braço está esticado para o vapor.
+    point: [f32; 2],
+    /// Quanto o corpo sem braços desce para assentar no chão.
+    sit: f32,
     /// Malhas que somem quando a parte cai: braços e placa.
     arms: [Vec<Entity>; 2],
     plate: Vec<Entity>,
@@ -105,10 +116,7 @@ fn dress(
     let (Ok(mut giant), Some(gltf)) = (giants.get_mut(outer), gltfs.get(&models.boiler)) else {
         return;
     };
-    let mood = {
-        let g = stage.game();
-        ground::mood(g.theme, g.world.fleeing)
-    };
+    let mood = stage.mood;
     let (player, _) = wardrobe.dress(scene.entity, Some(outer), mood, Vec4::new(0., 0., 0., 0.05));
     let mut graph = AnimationGraph::new();
     let mut tips = [None; 2];
@@ -142,6 +150,11 @@ fn dress(
             "Jato" => giant.jet = Some(e),
             // O azul entre os dentes, que nos clipes só aparece ao beber.
             "Vaporizador" => giant.gauge = Some(e),
+            "Vaso" => giant.trunk = Some(e),
+            _ if name.starts_with("Braço") => giant.bones[side][0] = Some(e),
+            _ if name.starts_with("Antebraço") => giant.bones[side][1] = Some(e),
+            _ if name.starts_with("Pulso") => giant.bones[side][2] = Some(e),
+            _ if name.starts_with("Mão") => giant.bones[side][3] = Some(e),
             _ if name.starts_with("Canudo") => tubes[side] = Some(e),
             _ if name.starts_with("Bocal") => tips[side] = Some(e),
             _ if name.starts_with("Ondas") || name.starts_with("Canal") => {
@@ -158,6 +171,25 @@ fn dress(
             .commands
             .entity(player)
             .insert(AnimationGraphHandle(graphs.add(graph)));
+    }
+}
+
+/// Momento do clipe em que a pancada acontece, no soco e na barriga.
+const SLAM: f32 = 1.08;
+const OPEN: f32 = 1.36;
+
+/// Tempo do clipe durante o aviso: arma depressa, segura a pose, e solta de uma vez.
+fn windup(t: f32, hit: f32, strike: f32) -> f32 {
+    const SNAP: f32 = 0.2;
+    let held = strike - 0.26;
+    let calm = (hit - SNAP).max(0.1);
+    if t < calm {
+        let k = (t / calm * 1.6).min(1.);
+        held * (1. - (1. - k) * (1. - k))
+    } else if t < hit {
+        held + (strike - held) * (t - calm) / SNAP
+    } else {
+        strike + t - hit
     }
 }
 
@@ -187,27 +219,35 @@ fn choose(b: &crate::game::rules::Boiler, t: f32, speed: f32, chase: bool) -> [T
         _ => Take::new(clip("Repouso"), true),
     };
     if chase {
-        let belly = if b.open || b.jet {
-            // Na pista a boca abre 1,5 s antes do jato, e não 1,36 s.
-            let at = if b.jet { 1.36 + t } else { t * 1.36 / 1.5 };
-            timed(clip("Vapor"), at)
+        let spit = b.chase.map_or(0., |c| c.spit);
+        let belly = if b.open {
+            timed(clip("Fogo"), windup(t, b.hit, OPEN))
+        } else if spit > 0. {
+            timed(clip("Fogo"), OPEN + 0.7 - spit)
         } else {
             gait
         };
         return [gait, belly];
     }
     let whole = match b.act {
-        Act::Punch => timed(named("Soco", b.arm), t),
-        Act::Stuck => timed(named("Soco", b.arm), 1.08 + t),
-        Act::Fire => timed(clip("Fogo"), t),
-        Act::Steam => timed(clip("Vapor"), t),
+        Act::Punch => timed(named("Soco", b.arm), windup(t, b.hit, SLAM)),
+        Act::Stuck => timed(named("Soco", b.arm), SLAM + t),
+        Act::Fire => timed(clip("Fogo"), windup(t, b.hit, OPEN)),
+        // O braço estica por conta própria. Ver `reach`.
+        Act::Steam => Take::new(clip("Repouso"), true),
+        Act::Leap if b.arms() == 1 => {
+            timed(named("Pulinhos", left), if b.lift > 0. { 0.6 } else { 0. })
+        }
+        Act::Leap if b.lift > 0. => timed(clip("Investida"), 0.29),
+        Act::Leap => Take::new(clip("Repouso"), true),
+        Act::Spin => Take::new(clip("Exposta"), true),
         Act::Drink => timed(named("Beber", b.arm), t.min(6.3)),
         Act::Held => Take {
             speed: 1.25,
             ..Take::new(named("Presa", b.arm), true)
         },
         // Arma a corrida no lugar, cada vez mais depressa.
-        Act::Charge if t < 1.15 => Take {
+        Act::Charge if t < b.hit => Take {
             speed: 0.25 + t * 0.7,
             ..Take::new(clip("Investida"), true)
         },
@@ -262,6 +302,10 @@ pub fn stand(
                     reels: default(),
                     jet: None,
                     straws: default(),
+                    trunk: None,
+                    bones: default(),
+                    point: [0.; 2],
+                    sit: 0.,
                     arms: default(),
                     plate: vec![],
                     gauge: None,
@@ -303,7 +347,24 @@ pub fn stand(
     *place = Transform::from_translation(at)
         .with_rotation(yaw(angle + PI))
         .with_scale(Vec3::splat(b.size));
-    if b.act == Act::Panic || b.act == Act::Charge && b.t < 1.15 {
+    if b.act == Act::Leap {
+        // Agacha antes de pular e estica no ar.
+        let k = ((b.hit - AIR - b.t) / (b.hit - AIR)).clamp(0., 1.);
+        let squash = if b.lift > 0. {
+            0.06
+        } else {
+            -0.2 * (1. - k * k)
+        };
+        place.scale *= Vec3::new(1. - squash * 0.5, 1. + squash, 1. - squash * 0.5);
+    }
+    let low = b.arms() == 0 && matches!(b.act, Act::Fire | Act::Dizzy | Act::Panic);
+    giant.sit += (f32::from(low) - giant.sit) * (1. - (-9. * dt).exp());
+    place.translation.y -= giant.sit * 0.4 * SCALE;
+    for k in 0..2 {
+        let on = f32::from(b.spout == Some(k) && b.hands[k].alive);
+        giant.point[k] += (on - giant.point[k]) * (1. - (-9. * dt).exp());
+    }
+    if b.act == Act::Panic || matches!(b.act, Act::Charge | Act::Spin) && b.t < b.hit {
         let k = if b.act == Act::Panic {
             0.03 + b.t * 0.02
         } else {
@@ -355,7 +416,7 @@ pub fn stand(
         },
         kind: if hot { 2 } else { 0 },
         force: if hot { 0.55 } else { 0. },
-        fade: 0.,
+        ..default()
     });
 
     // ---------- efeitos ----------
@@ -364,23 +425,43 @@ pub fn stand(
         .jet
         .and_then(|j| places.get(j).ok())
         .map_or(b.muzzle() * SCALE, |t| t.translation());
-    let steam = b.act == Act::Steam || chase;
     if b.jet {
         // O jato desce de leve: sai da barriga e lambe o chão na ponta.
-        if steam {
-            let (reach, wide) = if chase { (30., 3.3) } else { (10.6, 2.6) };
-            let reach = reach * SCALE;
-            let drop = -0.9 / reach;
-            let dir = (front + Vec3::Y * drop).normalize();
-            swarm.steam_jet(mouth, dir, reach, wide * SCALE, dt);
-            wet_path(&mut swarm, &g, mouth, front, reach, wide * SCALE, dt);
-        } else {
-            let reach = 4.8 * SCALE;
-            let dir = (front - Vec3::Y * 1.1 / reach).normalize();
-            swarm.fire_jet(mouth, dir, reach, 0.5, dt);
-        }
+        let reach = 4.8 * SCALE;
+        let dir = (front - Vec3::Y * 1.1 / reach).normalize();
+        swarm.fire_jet(mouth, dir, reach, 0.5, dt);
     } else if b.open {
-        gather(&mut swarm, mouth, front, steam, b.t / 1.36, dt);
+        gather(&mut swarm, mouth, front, false, b.t / b.hit.max(0.1), dt);
+    }
+    if let Some(k) = b.spout {
+        let dir = yaw(b.aim) * Vec3::NEG_Z;
+        let bone = giant.bones[k][if b.hands[k].alive { 2 } else { 1 }];
+        let tip = bone
+            .and_then(|e| places.get(e).ok())
+            .map_or(at + dir * 2.5 + Vec3::Y * 2.6, |t| t.translation())
+            + dir * 0.5;
+        if b.steaming {
+            let reach = STEAM * SCALE;
+            let down = (dir - Vec3::Y * (tip.y - at.y - 0.9) / reach).normalize();
+            swarm.steam_jet(tip, down, reach, STEAM_WIDE * SCALE * 1.25, dt);
+            wet_path(&mut swarm, &g, tip, dir, reach, STEAM_WIDE * SCALE, dt);
+        } else {
+            gather(&mut swarm, tip, dir, true, 0.4 + b.t / b.hit.max(1.), dt);
+        }
+    }
+    if b.act == Act::Spin {
+        let k = (b.t / b.hit.max(0.1)).min(1.);
+        for side in [-1., 1.] {
+            let dir = yaw(angle) * Vec3::X * side;
+            let from = at + dir * 2.1 * SCALE * b.size + Vec3::Y * 1.5 * SCALE;
+            if b.torches {
+                let reach = (TORCH - 2.1) * SCALE;
+                let down = (dir - Vec3::Y * 1.5 / reach).normalize();
+                swarm.fire_jet(from, down, reach, 0.26, dt);
+            } else {
+                gather(&mut swarm, from, dir, false, k, dt);
+            }
+        }
     }
     if b.act == Act::Drink || b.act == Act::Held {
         drink(&mut swarm, &g, &giant, b, &places, dt);
@@ -399,6 +480,13 @@ pub fn stand(
         if swarm.rng.next() < 0.3 {
             swarm.sparks(from, 5., 0xffc050);
         }
+    }
+    // Os tiros da fuga racham a placa, e a brasa de dentro aparece.
+    let worn = if b.plated(w) { b.dents(w) } else { 0. };
+    if worn > 0.2 && swarm.count(dt * 16. * worn) > 0 {
+        let off = Vec3::new(swarm.rng.swing(), swarm.rng.swing(), 0.) * 0.9;
+        swarm.sparks(mouth + yaw(angle) * off, 2., 0xffb04a);
+        swarm.smoke(mouth + yaw(angle) * off, 0.6 * worn, 0.6);
     }
     if b.full && swarm.count(dt * 9.) > 0 {
         let from = at + v(0., 3.9 * b.size, 0.);
@@ -561,6 +649,9 @@ pub fn reach(
         {
             t.scale = Vec3::ONE;
         }
+        for k in 0..2 {
+            aim_arm(giant, b, k, &mut parts);
+        }
         if !matches!(b.act, Act::Drink | Act::Held) {
             continue;
         }
@@ -590,5 +681,64 @@ pub fn reach(
         if let Ok(mut t) = all.get_mut(tip) {
             t.scale.y /= k;
         }
+    }
+}
+
+/// Estica o braço `k` para o lado do vapor. A mão some dentro do bico. O ombro sem
+/// braço fica apontado para fora, que é de onde saem o vapor e o fogo.
+fn aim_arm(
+    giant: &Giant,
+    b: &crate::game::rules::Boiler,
+    k: usize,
+    parts: &mut ParamSet<(TransformHelper, Query<&mut Transform>)>,
+) {
+    let alive = b.hands[k].alive;
+    let force = if alive { giant.point[k] } else { 1. };
+    let (Some(trunk), [Some(arm), Some(fore), Some(wrist), Some(hand)]) =
+        (giant.trunk, giant.bones[k])
+    else {
+        return;
+    };
+    if force < 0.01 {
+        return;
+    }
+    let way = if alive {
+        yaw(b.aim) * Vec3::NEG_Z - Vec3::Y * 0.1
+    } else {
+        yaw(b.angle) * Vec3::X * b.hands[k].side + Vec3::Y * 0.05
+    };
+    let helper = parts.p0();
+    let (Ok(base), Ok(now)) = (
+        helper.compute_global_transform(trunk),
+        helper.compute_global_transform(arm),
+    ) else {
+        return;
+    };
+    let mut all = parts.p1();
+    if !alive {
+        if let Ok(mut t) = all.get_mut(arm) {
+            t.rotation =
+                base.rotation().inverse() * Quat::from_rotation_arc(Vec3::Y, way.normalize());
+            t.scale = Vec3::new(1., 0.72, 1.);
+        }
+        return;
+    }
+    let turned = now.rotation();
+    let whole = Quat::from_rotation_arc((turned * Vec3::Y).normalize(), way.normalize()) * turned;
+    if let Ok(mut t) = all.get_mut(arm) {
+        t.rotation = t.rotation.slerp(base.rotation().inverse() * whole, force);
+    }
+    for e in [fore, wrist] {
+        if let Ok(mut t) = all.get_mut(e) {
+            t.rotation = t.rotation.slerp(Quat::IDENTITY, force);
+        }
+    }
+    if let Ok(mut t) = all.get_mut(hand) {
+        t.scale *= 1. - force;
+    }
+    if let Some((tube, _)) = giant.straws[k]
+        && let Ok(mut t) = all.get_mut(tube)
+    {
+        t.scale = Vec3::splat(force);
     }
 }

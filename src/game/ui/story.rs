@@ -28,7 +28,7 @@ struct TitleText(bool);
 #[derive(Component)]
 struct More;
 
-fn open(mut ui: Ui, device: Res<Device>) {
+fn open(mut ui: Ui, hands: Res<Hands>) {
     let root = ui.frame(DespawnOnExit(PlayState::Scene), 5);
     let picture = ui
         .cmd
@@ -85,12 +85,8 @@ fn open(mut ui: Ui, device: Res<Device>) {
     ui.cmd.entity(big).insert(TitleText(true));
     let small = ui.center(title, 98., "", 20., CREAM);
     ui.cmd.entity(small).insert(TitleText(false));
-    let hints: [(&str, &str); 2] = if device.0 {
-        [("A", "Avançar"), ("Start", "Pular cena")]
-    } else {
-        [("E", "Avançar"), ("Esc", "Pular cena")]
-    };
-    ui.hints(root, 960., 682., &hints);
+    let hints = ["{E|RB} Avançar", "{Esc|start} Pular cena"];
+    ui.hints(root, 960., 682., hands.menu(), &hints);
 }
 
 type Shows<'w, 's> = Query<

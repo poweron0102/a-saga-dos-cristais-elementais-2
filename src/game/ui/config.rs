@@ -590,6 +590,7 @@ fn edit(
     mut clicks: MessageReader<Edit>,
     mut sticks: Local<[Stick; 2]>,
     mut heroes: Query<&mut Transform, With<crate::game::heroes::Hero>>,
+    hands: Res<Hands>,
 ) {
     let runes = crate::game::magic::Rune::ALL;
     use Edit::*;
@@ -620,6 +621,9 @@ fn edit(
     // Oficina: teclado e controle de Rudeus.
     if coop || ed.side == 0 {
         let p = |b| pad(HeroId::Rudeus, b);
+        let own = |b: fn(Gear) -> B| {
+            device(HeroId::Rudeus).is_some_and(|p| p.just_pressed(b(hands.brand(p))))
+        };
         let stick = device(HeroId::Rudeus).map_or(Vec2::ZERO, |p| p.left_stick());
         let tap = sticks[0].tap(stick, time.delta_secs());
         let delta = IVec3::new(
@@ -645,7 +649,7 @@ fn edit(
             (key(K::KeyP) || p(B::DPadRight), Slot((ed.slot + 1) % 3)),
             (p(B::DPadLeft), Slot((ed.slot + 2) % 3)),
             (key(K::KeyR) || p(B::North), Turn(1.)),
-            (key(K::Space) || p(B::South), Place),
+            (key(K::Space) || own(Gear::ok), Place),
             (
                 key(K::Delete) || key(K::Backspace) || key(K::KeyX) || p(B::West),
                 Remove,
@@ -705,7 +709,9 @@ fn edit(
     if keys.any_just_pressed([K::Enter, K::Tab, K::Escape]) || pad(HeroId::Rudeus, B::Start) {
         input.push(Ready(0));
     }
-    if !modifier && pads_query.iter().any(|p| p.just_pressed(B::East)) {
+    // Como nos outros menus, confirmar e voltar ficam onde a marca manda.
+    let back = |p: &Gamepad| p.just_pressed(hands.brand(p).back());
+    if !modifier && pads_query.iter().any(back) {
         input.push(Test);
     }
     let test = key(K::KeyT) || input.iter().any(|i| matches!(i, Test)) && run.room == VILLAGE;
