@@ -1119,10 +1119,8 @@
         ],
         "luz": [
             "M espanto: Rudeus, look at the vault. That's the light of a Vein. I know that color.",
-            "R neutra: And you only noticed now?",
-            "M emburrada: I was busy running.",
-            "R pensativa/pensar: And it's small. They must have made one first, as a test.",
-            "M neutra: The magic in it is the same magic that brought the rats.",
+            "R espanto: It was dark back in the shrine!",
+            "M pensativa/pensar: It lit up in here. And it's the same magic that brought the rats.",
             "R espanto/apontar: What about this mark? A gear with a rune inside.",
             "M pensativa/pensar: Neither guild uses that.",
         ],

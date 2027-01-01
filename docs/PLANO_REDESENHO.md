@@ -360,6 +360,7 @@ Como o jogador escolhe a ordem, cada setor é testado como primeiro e como últi
 **Pronto quando:** você aprova cada setor antes de eu começar o próximo.
 
 ### Etapa 8: Reator, Aurélia e fim
+*(Desatualizado: o Reator e a plataforma de quatro andares deram lugar à perseguição e luta final na Forja Velha; ver [HISTORIA.md](HISTORIA.md#9-a-revelação-no-quarto-veio) e [REGRAS.md](REGRAS.md#a-arma-e-as-fases-de-cada-setor).)*
 - Plataforma com quatro andares, cada um misturando dois setores.
 - Aurélia pilotando, tecendo e com a cópia da sua máquina. Fim por conserto.
 

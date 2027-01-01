@@ -339,7 +339,7 @@ As ideias de fase são **[sugestão]**, ainda só em texto.
 - **Cada chefe pune um hábito.**
 - **Meta de dificuldade:** a luta aguenta os projetos Bombarda e Muralha juntos, com a Mine recarregando.
 
-O jeito de cada um é **[sugestão]**:
+O jeito de cada um é **[sugestão]** *(desatualizado em relação a [HISTORIA.md](HISTORIA.md#os-guardiões), onde só caem os ferros/grilhões; o formato final será definido durante a gameplay dos chefes)*:
 
 | Chefe | Pune | Partes | Quando a parte cede |
 |---|---|---|---|

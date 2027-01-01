@@ -1156,10 +1156,8 @@
         ],
         "luz": [
             "M espanto: Rudeus, olha o cofre. Essa luz é de Veio. Eu conheço essa cor.",
-            "R neutra: E você só viu agora?",
-            "M emburrada: Eu estava ocupada fugindo.",
-            "R pensativa/pensar: E ele é pequeno. Devem ter feito um antes, pra testar.",
-            "M neutra: A magia que está nele é a mesma que trouxe os ratos.",
+            "R espanto: No santuário ele estava apagado!",
+            "M pensativa/pensar: Acendeu aqui dentro. E é a mesma magia que trouxe os ratos.",
             "R espanto/apontar: E essa marca? Uma engrenagem com uma runa dentro.",
             "M pensativa/pensar: Nenhuma das guildas usa isso.",
         ],

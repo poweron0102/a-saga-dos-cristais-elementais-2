@@ -30,18 +30,19 @@ Muitos anos atrás, **Aurélia** tentou prender os cristais para si. Agora conse
 
 - **Eram dois na Forja, e um casal.** Aurélia era a **tecelã**, e **Tobias**, o construtor. **[decidido]**
 - **Foram eles que descobriram como juntar magia e máquina.** Na época isso não era proibido: a cidade conhecia e costumava usar. **[decidido]** A engrenagem com a runa era a marca da oficina dos dois. **[decidido]**
-- **Como ela o perdeu.** Os dois tentavam juntar magia e máquina num Veio, e deu errado. **[decidido]** Ele se pôs na frente para salvá-la, e a luz o levou. **[decidido]**
+- **Como ela o perdeu.** Os dois tentavam juntar magia e máquina num Veio, e deu errado. **[decidido]** Ele se pôs na frente para salvá-la, e a luz o levou. **[decidido]** Teve velório e luto normal na cidade. **[decidido]**
+- **Os primeiros três anos.** Aurélia ficou na oficina tentando terminar as máquinas dele, deprimida pela cidade. Ninguém sabia ensinar — só o Tobias dominava aquilo —, então ela estudou sozinha por uns três anos até aprender a construir. **[decidido]** Depois tentou convencer o Selênio de que, com o que aprendeu, conseguiria trazê-lo de volta. Ele disse que ela estava ficando maluca e parou de atendê-la, até fechar a porta na cara dela. **[decidido]**
 - **O motivo.** Ela quer os Veios para trazê-lo de volta. **[decidido]** "Prender os cristais para si" é a versão que a Ordem conta. **[decidido]**
-- **A magia errada.** Ela tentou ressuscitá-lo e não conseguiu. O efeito foi outro: ela passou a viver muito mais. **[decidido]**
-- **Os trezentos anos.** Uma parte foi se recuperar e aprender a lidar com os efeitos colaterais. No resto ela se preparou, andando pelo mundo disfarçada, sem chamar atenção. Não ficou presa na Forja nem dormiu. **[decidido]** Foi quando aprendeu a construir, e por isso hoje é artífice e tecelã ao mesmo tempo. **[decidido]**
+- **A primeira tentativa e a magia errada.** Ela tentou prender os Veios sozinha para ressuscitá-lo e não conseguiu. Na cidade, as pessoas chegaram a ver cristais rachando e máquinas parando como agora, mas voltou rápido porque ela não conseguiu segurar os Veios — e todos acharam que ela tinha morrido tentando. **[decidido]** Na verdade, a magia errada teve outro efeito: ela passou a viver muito mais, sem envelhecer. **[decidido]**
+- **Os trezentos anos.** Uma parte foi se recuperar e aprender a lidar com os efeitos colaterais. No resto ela se preparou, aperfeiçoando o ofício de artífice e tecelã e andando pelo mundo disfarçada, sem chamar atenção. Não ficou presa na Forja nem dormiu. **[decidido]**
 - **O fim.** Tobias não volta, mas os dois se reencontram quando ela morre, depois de soltar o último Veio. **[decidido]** Ele morreu e não ficou preso em lugar nenhum, nem no Relicário. **[decidido]** Veja a [seção 10](#10-a-luta-final-e-a-despedida).
-- **As páginas.** A letra é da Aurélia, e a engrenagem na margem é do Tobias. A dupla conclui que era uma pessoa só, e está errada. A Íris desfaz o engano. **[decidido]**
+- **A página.** A letra é da Aurélia, e a engrenagem na margem é do Tobias. A dupla conclui que era uma pessoa só, e está errada. A Íris desfaz o engano. **[decidido]**
 
-**As guildas.** Só proibiram juntar magia e máquina depois que Aurélia tentou prender os Veios pela primeira vez. Esconderam os livros e **acharam que ela tinha morrido**. **[decidido]** Foi também quando apagaram e fecharam a Forja Velha. **[sugestão]** Trezentos anos depois já não parece proibição: é um assunto que não se toca, com poucos relatos, e quase ninguém sabe o motivo. **[decidido]** **Selênio é elfo e já era vivo naquela época.** **Brasa não era**, mas conhece a história, passada de líder em líder da Ordem. **[decidido]** Os dois desconfiaram quando a Forja acendeu e ficaram quietos. **[sugestão]**
+**As guildas.** Só proibiram juntar magia e máquina depois que Aurélia tentou prender os Veios pela primeira vez. Esconderam os livros e **acharam que ela tinha morrido**. **[decidido]** Foi também quando apagaram e fecharam a Forja Velha. **[sugestão]** Trezentos anos depois já não parece proibição: é um assunto que não se toca, com poucos relatos, e quase ninguém sabe o motivo. **[decidido]** **Selênio é elfo e já era vivo naquela época.** **Brasa não era**, mas conhece a história, passada de líder em líder da Ordem. **[decidido]** Quando a Forja acendeu, Brasa guardou o segredo da Ordem e Selênio se recusou a acreditar que Aurélia estivesse viva. **[sugestão]**
 
 ### O que a Forja Velha fez
 
-Quatro cofres gigantes, um para prender cada Veio. **[decidido]** O Relicário da garagem é um relicário comum, um dos que Aurélia e Tobias fizeram na época. **[decidido]** Os quatro gigantes seguem a mesma ideia, só que do tamanho de um Veio. Quando o Rudeus diz que o pequeno foi feito "antes, pra testar", está adivinhando, e erra. **[sugestão]** Fazer os cofres pediu pedra, metal, vento para os foles e água para esfriar. **O caminho do prólogo é o caminho do material**, e por isso passa por onde passa. Cada área entrega uma pista.
+Quatro cofres gigantes, um para prender cada Veio. **[decidido]** Os cofres precisam ficar presos nos Veios enchendo antes de poderem ser levados de volta à Forja Velha; originalmente Aurélia queria os quatro cheios para o ritual não falhar de novo. **[decidido]** O Relicário da garagem é um relicário comum, um dos que Aurélia e Tobias fizeram na época. **[decidido]** Os quatro gigantes seguem a mesma ideia, só que do tamanho de um Veio. Fazer os cofres pediu pedra, metal, vento para os foles e água para esfriar. **O caminho do prólogo é o caminho do material**, e por isso passa por onde passa. Cada área entrega uma pista.
 
 | Área | Para que servia | A pista |
 |---|---|---|
@@ -58,7 +59,7 @@ Quatro cofres gigantes, um para prender cada Veio. **[decidido]** O Relicário d
 
 1. **Semanas antes.** A Forja Velha acende. Ela tira pedra e metal do caminho e funde os cofres. A cidade vê o brilho e ninguém sobe. **[decidido]**
 2. **Antes da noite.** Quem fez os cofres sai pelo outro lado da montanha **[decidido]** e os leva até os Veios. **[decidido]** Por isso as raízes do portão estavam inteiras. Também religa a proteção da Forja. **[decidido]**
-3. **A noite da catástrofe.** Os cofres se fecham, os quatro de uma vez. A luz é puxada de volta, e os cristais racham.
+3. **A noite da catástrofe.** Os cofres se fecham, os quatro de uma vez, e começam a encher nos Veios. A luz é puxada de volta, e os cristais racham.
 4. **Dias depois.** As guildas enfim mandam a dupla. São dois dias de subida tranquila.
 
 ### Os inimigos
@@ -92,7 +93,7 @@ Os dois são adultos, de vinte e poucos anos. **[sugestão]**
 
 ### O romance, em passos
 
-**Os nomes contam a história.** Ela o chama de "artífice" quando quer distância, e de "Rudeus" quando se assusta ou se comove. Ele a chama de "tecelã" até a fuga, quando grita "Mine!" pela primeira vez. **[sugestão]**
+**Os nomes contam a história.** Ela o chama de "artífice" quando quer distância, e de "Rudeus" quando se assusta ou se comove. Ele evita o nome dela até a fuga, quando grita "Mine!" pela primeira vez. **[sugestão]**
 
 | Onde | O passo |
 |---|---|
@@ -376,10 +377,8 @@ A última repete de propósito a piada do cristal de terra.
 
 **luz** (em seguida)
 - M: Rudeus, olha o cofre. Essa luz é de Veio. Eu conheço essa cor.
-- R: E você só viu agora?
-- M: Eu estava ocupada fugindo.
-- R: E ele é pequeno. Devem ter feito um antes, pra testar.
-- M: A magia que está nele é a mesma que trouxe os ratos.
+- R: No santuário ele estava apagado!
+- M: Acendeu aqui dentro. E é a mesma magia que trouxe os ratos.
 - R: E essa marca? Uma engrenagem com uma runa dentro.
 - M: Nenhuma das guildas usa isso.
 
@@ -473,11 +472,11 @@ A primeira cena depois do prólogo. Os passos e as falas desta seção foram apr
 - M: Isso é mais estranho que a marca.
 
 **separar**
-- Brasa: Agora sabemos o que procurar. A Ordem vai mandar uma equipe. Rudeus, você vai com ela.
+- Brasa: Se os cofres estão nos quatro Veios, agora sabemos onde procurar. A Ordem vai mandar uma equipe. Rudeus, você vai com ela.
 - Selênio: O Conclave manda a dele. Mine, você vem comigo.
 - R: Não. Sem ela eu não passava nem do primeiro portão.
 - M: Alguém tem que impedir esse aí de morrer. Não que eu queira. É que eu já comecei.
-- Brasa: A Ordem não divide serviço com o Conclave. Nunca dividiu.
+- Brasa: No último Festival vocês quase derrubaram a praça. A Ordem não divide serviço com o Conclave. Nunca dividiu.
 - Selênio: Nisso a Ordem tem razão.
 - R: E nunca ninguém tinha voltado de lá. A gente voltou.
 - Brasa: ...Um Veio. Se der errado, acabou.
@@ -504,7 +503,41 @@ Entre um Veio e outro, a dupla ajuda os moradores em missões pequenas, e é por
 | 3 | **Selênio** procura a dupla | Ela pediu ajuda para trazer o Tobias de volta, e ele fechou a porta |
 | 4 | | A viajante da estrada é a Aurélia |
 
-**Íris.** É uma elfa e vive muito. Era criança quando Aurélia tentou prender os Veios pela primeira vez; lembra, mas não muito bem. Não é a Aurélia. **[decidido]**
+**Íris.** É uma elfa e vive muito. Era criança quando Aurélia tentou prender os Veios pela primeira vez; lembra, mas não muito bem. Não é a Aurélia. **[decidido]** A entrada do porão da oficina também abre na missão dela, caso a dupla não tenha feito a do Tico antes.
+
+#### Missões de 0 Veios **[sugestão]**
+
+**faisca**
+- Tico: A Faísca sumiu! Ela estava com frio e correu pro lado das oficinas velhas!
+- R: Calma, garoto. A gente acha ela.
+- M: Se estiver no escuro, uma faísca não vai ser difícil de ver.
+
+**faisca_fim** (no porão da oficina fechada)
+- Tico: Faísca! Olha o que estava aqui embaixo: um desenho de carrinho!
+- R: Esse traço... e tem umas rodas sobrando no canto.
+- M: Oficina trancada faz anos. De quem era isso?
+
+**casaco**
+- Varga: Os guardas da muralha estão congelando, e eu não posso largar o portão. Levam esse casaco lá em cima?
+- R: Deixa com a gente, capitã.
+- M: Vai rápido. O vento lá em cima não perdoa.
+
+**casaco_fim**
+- Varga: Obrigada. Peguem isso do estoque da guarda. Vocês vão precisar mais do que eu.
+- R: Blindagem e espinhos! Agora sim.
+- M: É pra se proteger, não pra atropelar gente.
+
+**sopa**
+- Odete: Tem três casas no escuro e três panelas quentes. Me ajudam a entregar antes que esfrie?
+- R: Com o carrinho, chega fumegando!
+- M: Se você não derramar tudo na primeira curva.
+
+**sopa_fim**
+- Odete: Entregue e quente! Levem esses cristais que um freguês deixou no balcão. E uns barris vazios.
+- R: Barril nunca é vazio por muito tempo comigo.
+- M: É disso que eu tenho medo.
+
+#### Missões de 1 Veio
 
 **iris** (com o lampião aceso)
 - Íris: Eu conheço essa luz! Minha mãe comprou um igual, nesta oficina. Eu era criança.
@@ -520,7 +553,8 @@ Entre um Veio e outro, a dupla ajuda os moradores em missões pequenas, e é por
 - M: Na oficina deles. A Íris lembra do senhor, mestre. De trezentos anos atrás.
 - Selênio: Aurélia e Tobias. Ela era a melhor tecelã que eu conheci. Ele fazia as máquinas.
 - R: E o que aconteceu com eles?
-- Selênio: Ele morreu num acidente. Ela tentou prender os Veios, e achamos que tinha morrido também.
+- Selênio: Tentaram ligar uma máquina direto num Veio. A peça rachou, e ele se jogou na frente pra salvar ela.
+- Selênio: Anos depois, ela tentou prender os Veios. Naquela noite a cidade quase apagou igual agora — só voltou porque ela não conseguiu segurar. Achamos que tinha morrido tentando.
 - M: Achamos. E quem acendeu a Forja, mestre?
 - Selênio: ...Venham comigo. Tragam o lampião.
 
@@ -533,17 +567,17 @@ Entre um Veio e outro, a dupla ajuda os moradores em missões pequenas, e é por
 - Selênio: As que falavam de máquina foram queimadas. Eu vi queimarem.
 - M: O senhor viu, e nunca me contou.
 
-**O depósito da Ordem. [decidido]** Depois do Selênio, a dupla fala com a Brasa. Ela mostra a fornalha antiga que nunca conseguiu fazer funcionar. É do mesmo tipo da que o Rudeus usa no carrinho, e por isso ele sabe consertar. Com ela vem o segundo projeto de carrinho.
+**O depósito da Ordem. [decidido]** Depois do Selênio, a dupla fala com a Brasa. Ela mostra a fornalha antiga que nunca conseguiu fazer funcionar. A que o Rudeus achou na Forja Velha já estava meio mexida, e por isso ele conseguiu fazê-la pegar; depois de usar e aprender com ela esse tempo todo, agora sabe o jeito de acordar a da Ordem também. Com ela vem o segundo projeto de carrinho.
 
 **deposito**
 - Brasa: Está aqui desde antes da minha avó. Nenhum líder da Ordem fez isso funcionar.
 - R: É uma Fornalha das antigas! Igual à do carrinho!
 - Brasa: Já troquei tudo que dava pra trocar nela.
-- R: Não é peça que falta. É incentivo. Posso bater?
+- R: A da Forja já estava meio mexida, mas eu aprendi o jeito dela. Não é peça que falta, é o ponto certo da brasa. Posso bater?
 - M: Ele vai bater de qualquer jeito.
 
 **versao** (com a Fornalha acesa)
-- R: Funcionou! Viu? Era só incentivo.
+- R: Funcionou! Viu? Era só o jeito certo.
 - M: A marca está gravada embaixo dela. A que a senhora nunca viu.
 - Brasa: ...Eu menti. Vejo essa marca todo dia.
 - R: Por que não contou?
@@ -551,7 +585,7 @@ Entre um Veio e outro, a dupla ajuda os moradores em missões pequenas, e é por
 - M: Que história?
 - Brasa: Uma tecelã quis os Veios só pra ela, e o Tobias, nosso melhor artífice, morreu por isso.
 - R: O Selênio disse que foi um acidente, e que os Veios vieram depois.
-- Brasa: Então a Ordem culpou a pessoa errada por trezentos anos.
+- Brasa: Então a Ordem contou a história ao contrário por trezentos anos.
 - M: E ninguém perguntou nada.
 
 Tobias era da Ordem e Aurélia, do Conclave. Cada guilda culpou a outra, e foi assim que elas se separaram. **[decidido]** Aurélia foi aluna do Selênio, como a Mine. **[decidido]**
@@ -560,11 +594,11 @@ Tobias era da Ordem e Aurélia, do Conclave. Cada guilda culpou a outra, e foi a
 - Selênio: Mine. Rudeus. Eu não contei tudo.
 - M: Eu percebi, mestre.
 - Selênio: A Aurélia foi minha aluna. Como você.
-- Selênio: Quando o Tobias morreu, ela me pediu ajuda pra trazer ele de volta.
+- Selênio: Depois que o Tobias morreu, ela passou anos trancada na oficina aprendendo o ofício dele. Um dia veio me pedir ajuda pra trazer ele de volta.
 - R: E o senhor ajudou?
-- Selênio: Fechei a porta. Ela bateu a noite inteira. De manhã, tinha ido embora.
-- M: E foi tentar sozinha.
-- Selênio: Só ela sabia acender aquela Forja. Ela está viva, Mine.
+- Selênio: Disse que ela estava ficando maluca e fechei a porta. Ela bateu a noite inteira. De manhã, tinha ido embora.
+- M: E quando a Forja acendeu, o senhor sabia que era ela.
+- Selênio: Só ela sabia acender aquela Forja. Eu não quis acreditar.
 - R: O que a gente diz, se encontrar com ela?
 - Selênio: Que a porta está aberta.
 
@@ -578,6 +612,7 @@ Missões e falas aprovadas em 01/01/2027. **[decidido]** Nenhuma missão depende
 - Tico: O relógio parou na noite em que tudo apagou. Vocês consertam?
 - R: Claro! O que falta nele?
 - Tico: O coração. Rachou.
+- R: Olha por dentro desse caco... parece letra riscada, mas quebrou demais pra ler.
 - M: Rudeus... a gente tem um coração de máquina.
 - R: Mas é segredo!
 - M: Eu sei.
@@ -591,7 +626,7 @@ Missões e falas aprovadas em 01/01/2027. **[decidido]** Nenhuma missão depende
 - Selênio: Sempre funcionou. Nós é que proibimos.
 - M: Então para de proibir, mestre.
 
-**A sala do alto. [decidido]** O relógio é obra da Aurélia e do Tobias, e o coração que rachou era um relicário. Por isso o da dupla encaixa. No alto da torre há uma sala que ninguém nunca conseguiu abrir: a tranca só solta quando o sino toca com um relicário no lugar. Dentro está o que os dois guardavam ali, com mais dois relicários. Um fica no relógio, e a dupla recupera o dela.
+**A sala do alto. [decidido]** O relógio é obra da Aurélia e do Tobias, e o coração que rachou era um relicário. Por isso o da dupla encaixa. O do relógio rachou porque estava ligado ao Veio na noite da catástrofe; os dois guardados na sala de cima estavam desligados, por isso ficaram inteiros. No alto da torre há uma sala que ninguém nunca conseguiu abrir: a tranca só solta quando o sino toca com um relicário no lugar. Dentro está o que os dois guardavam ali, com mais dois relicários. Um fica no relógio, e a dupla recupera o dela.
 
 **O coração quebrado. [decidido]** Num caco dele dá para ver riscos que parecem letra, mas está quebrado demais para ler. É a primeira pista do recado que aparece no fim.
 
@@ -600,10 +635,10 @@ Missões e falas aprovadas em 01/01/2027. **[decidido]** Nenhuma missão depende
 - R: Olha a marca! Foram eles que fizeram o relógio!
 - M: E guardaram coisa aqui. Arma, magia e mais dois relicários.
 - R: Um fica no relógio. O outro vem com a gente.
-- M: E o nosso volta pra minha mão. Agora.
+- M: E o nosso volta com a gente. Agora.
 
 **barco**
-- Nilo: Meu barco ficou preso nas pedras. Sem barco, sem peixe.
+- Nilo: Meu barco encalhou nas pedras quando a água baixou. Sem barco, sem peixe.
 - R: Dois carrinhos puxando juntos resolvem!
 - M: Ou ficam três coisas presas nas pedras.
 
@@ -697,6 +732,12 @@ Os encontros contam pelo número de Veios soltos, em qualquer ordem de setores. 
 - R: Porque junto funciona.
 - Viajante: ...Já ouvi isso antes.
 
+**viajante3** (3º encontro) **[sugestão]**
+A dupla passa discutindo e rindo. A viajante observa de longe, perto de uma curva da estrada, e vai embora sem falar nada antes de chegarem perto.
+- M: Ei... era a moça da estrada ali atrás?
+- R: Cadê? Não tô vendo ninguém.
+- M: Ela foi embora. Nem acenou.
+
 ### Os guardiões
 
 Aprovado em 01/01/2027. **[decidido]** Os nomes e os modelos são os que o jogo já tem.
@@ -705,13 +746,13 @@ Aprovado em 01/01/2027. **[decidido]** Os nomes e os modelos são os que o jogo 
 - **Por que lutam.** Aurélia os acorrentou aos cofres. Os grilhões machucam, e eles atacam quem chega perto. Ninguém manda.
 - **Vencer é soltar.** As partes que caem na luta são os ferros presos no corpo deles, e não pedaços do corpo. Caiu o último, o guardião está livre.
 - **Não falam.** Quem fala é a dupla.
-- **No quarto Veio** o guardião também é solto, mas o cofre fica fechado, e a viajante aparece.
+- **No quarto Veio** o guardião também é solto, mas o cofre fica fechado e a cena corta direto para `revelacao`, sem as falas de "Depois de solto" da tabela abaixo (pois o quarto Veio ainda não foi liberado).
 - **No epílogo** os quatro são vistos livres, cada um no seu canto.
 
 **grilhao** (no primeiro guardião, seja qual for)
 - R: Ele está acorrentado ao cofre!
-- M: Os Veios tinham guardiões. O Conclave dizia que era lenda.
-- R: Então não é inimigo. É prisioneiro.
+- M: Os Veios tinham guardiões. O Conclave dizia que era lenda. E olha o cofre: está puxando a luz devagar, ainda está enchendo.
+- R: Então ainda dá tempo. E ele não é inimigo, é prisioneiro.
 - M: Com dor, e com medo de todo mundo. Bate no ferro, não nele.
 - R: Ferro é comigo mesmo.
 - M: E desvia do resto.
@@ -734,15 +775,22 @@ Cena, falas e lugar final aprovados em 01/01/2027. **[decidido]**
 - **O lugar final.** A Forja Velha, pelo outro lado da montanha, no lugar do antigo Reator.
 - **A cópia do carro na luta final.** Ela viu a dupla de perto nas estradas, e por isso sabe copiar a máquina e a magia deles.
 
-**revelacao**
+**revelacao** (se a dupla ainda não leu `diario4`)
 - R: Moça, sai de perto! Esse cofre é perigoso!
 - Viajante: Eu sei. Fui eu que fiz.
 - M: ...Aurélia.
 - Aurélia: Faz tempo que ninguém diz esse nome. O Selênio contou?
-- M: Contou. Ele fechou a porta pra você. Mandou dizer que agora ela está aberta.
-- Aurélia: Trezentos anos tarde. Vocês já soltaram três. Me deixem este.
+
+**revelacao_sabia** (no lugar das quatro linhas acima, se a dupla já leu `diario4`) **[decidido]**
+- M: Não precisa esconder o rosto, Aurélia. A gente já sabe.
+- Aurélia: ...Vocês acharam os abrigos.
+- R: E o Selênio contou o resto.
+
+(segue igual nos dois casos)
+- M: Ele fechou a porta pra você. Mandou dizer que agora ela está aberta.
+- Aurélia: Trezentos anos tarde. Eu queria os quatro cofres cheios, pra não errar de novo. Vocês já soltaram três.
 - R: A cidade precisa dos quatro.
-- Aurélia: E eu só preciso de um, pra trazer o Tobias de volta.
+- Aurélia: E agora só sobrou este. Um tem que bastar, pra trazer o Tobias de volta.
 - M: Foi um Veio que matou ele. Vai matar você também.
 - Aurélia: Eu já vivi trezentos anos sem ele. Não tenho medo disso.
 
@@ -771,19 +819,19 @@ Aprovada em 01/01/2027. **[decidido]**
 - R: Você roubaria um Veio?
 - M: Não por você, artífice.
 
-Dali a dupla ainda pode voltar à cidade antes do fim. **[sugestão]**
+O portão de trás tem a mesma marca dos abrigos: só abre com os dois juntos (Rudeus na engrenagem, Mine na runa). Dali a dupla ainda pode voltar à cidade antes de abrir e entrar para o fim. **[sugestão]**
 
 ## 10. A luta final e a despedida
 
 Aprovada em 01/01/2027. **[decidido]**
 
-- **O que ela montou.** Um coração de máquina do tamanho do cofre. Ela acha que, com um Veio inteiro dentro, o Tobias volta.
+- **O que ela montou.** Um coração de máquina do tamanho do cofre. Como a dupla soltou três Veios, ela tenta com um só em vez dos quatro, achando que ainda assim o Tobias volta.
 - **A luta.** Ela pilota uma máquina; cai dela e luta a pé, com magia; depois chama a cópia do carro da dupla.
-- **O acidente se repete.** O coração racha, como há trezentos anos, e a luz do Veio começa a escapar. Rudeus se põe na frente para fechar a rachadura com o martelo, exatamente como o Tobias fez.
+- **O acidente se repete.** Com um Veio só e sem equilíbrio, o coração racha, como há trezentos anos, e a luz do Veio começa a escapar. Rudeus se põe na frente para fechar a rachadura com o martelo, exatamente como o Tobias fez.
 - **O conserto.** Desta vez ninguém segura sozinho: ele bate, a Mine segura com Terra, e a Aurélia larga a luta e ajuda. Funciona porque são mais de um.
-- **O recado.** Tobias gravava um recado por dentro de cada relicário e fechava antes de ela ver. O da dupla racha no conserto, e a gravação aparece. É só letra no metal: não há nada dele preso ali.
+- **O recado.** Tobias gravava um recado por dentro de cada relicário e fechava antes de ela ver. Na hora de conter a luz, o Rudeus usa o Relicário que eles carregam desde a garagem para segurar o excesso (mesmo que não esteja montado no carro naquela luta); ele racha no conserto e a gravação aparece. É só letra no metal: não há nada dele preso ali.
 - **O último Veio.** É a própria Aurélia que solta.
-- **A morte dela. [decidido]** Solto o Veio, ela começa a se desfazer em luz e sobe. Tobias vem ao encontro dela no caminho. Ela morre em paz. Ele aparece só como uma figura feita de luz, sem boneco próprio.
+- **A morte dela. [decidido]** Solto o Veio, a magia que a manteve viva por trezentos anos se desfaz — ela gastou o resto para segurar a rachadura e finalmente abrir mão dele. Ela começa a se desfazer em luz e sobe. Tobias vem ao encontro dela no caminho. Ela morre em paz. Ele aparece só como uma figura feita de luz, sem boneco próprio.
 - **Sem outra fuga de carro no fim.** A perseguição já faz esse papel.
 
 **copia** (ela chama o carro)
@@ -794,8 +842,9 @@ Aprovada em 01/01/2027. **[decidido]**
 - Aurélia: Não... de novo não. Saiam daí!
 - R: Dá pra fechar! Só preciso chegar perto!
 - M: Rudeus! Foi assim que o Tobias morreu!
-- R: Ele estava sozinho. Eu não estou.
+- R: Ele segurou sozinho. Eu não vou.
 - M: ...Bate logo. Eu seguro.
+- Aurélia: ...Não vou ver isso de novo. Segurem firme!
 
 **recado**
 - R: O Relicário rachou. Tem letra aqui dentro.
@@ -808,7 +857,7 @@ Aprovada em 01/01/2027. **[decidido]**
 **luz2** (com a mão no cofre, e depois subindo)
 - Aurélia: Pronto, Tobias. A rua vai acender.
 - M: Aurélia... a sua mão está virando luz.
-- Aurélia: Está tudo bem. Já vivi tempo demais sem ele.
+- Aurélia: A magia que me segurava aqui acabou. Está tudo bem. Já vivi tempo demais sem ele.
 - Aurélia: Tobias! Desculpa a demora.
 - R: Era ele?
 - M: Era. Veio buscar ela.
@@ -834,11 +883,11 @@ Aprovada em 01/01/2027. **[decidido]**
 
 **odete_fim**
 - Odete: Pode deixar a porta aberta! Hoje calor não falta.
-- R: A Ordem e o Conclave na mesma mesa?
+- R: A Ordem e o Conclave conversando na mesma mesa?
 - M: E ainda tem lugar no meio.
 
 **nilo_fim**
-- Nilo: A água voltou! E o peixe veio junto.
+- Nilo: O rio encheu de verdade! E o peixe veio junto.
 - R: Então hoje tem peixe?
 - M: Hoje tem qualquer coisa que não seja sopa.
 
