@@ -165,8 +165,11 @@ pub fn roster(root: &Path) -> Vec<Entry> {
         })
         .collect();
     let mut add = |group, key: &str, name: &str, figure| {
+        // Quem já tem modelo novo fica com o nome, e o boneco de peças ganha outro.
+        let taken = all.iter().any(|e: &Entry| e.key == key);
+        let tail = if taken { "_pecas" } else { "" };
         all.push(Entry {
-            key: key.into(),
+            key: format!("{key}{tail}"),
             name: name.into(),
             group,
             body: Body::Pieces(figure),

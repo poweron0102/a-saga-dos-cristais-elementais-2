@@ -221,6 +221,12 @@ fn mark(p: &mut Painter, at: At, r: f32, wear: f32, make: Make) {
     }
 }
 
+/// A marca cortada numa tábua em pé, virada para `+z`.
+pub fn plaque(p: &mut Painter, g: At, at: Vec3, r: f32, wear: f32, c: u32) {
+    let face = p.group(g, at, pitch(FRAC_PI_2));
+    mark(p, face, r, wear, Make::Carved(c));
+}
+
 /// A marca no chão. `hot` é o chão da Forja.
 pub fn emblem(p: &mut Painter, root: At, at: Vec3, r: f32, wear: f32, hot: bool) {
     let g = p.group(root, at, yaw(ANGLE));

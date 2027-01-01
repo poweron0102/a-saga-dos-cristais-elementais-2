@@ -4,7 +4,7 @@
 //!
 //! As áreas vão do sul para o norte, sempre com `z` menor. Um caminho liga a saída de
 //! uma à entrada da outra, e no meio dele a luz e o chão mudam aos poucos.
-use super::sculpt::*;
+use super::{city, sculpt::*};
 use crate::game::{
     lang::t,
     rules::land::{self, CELL, Land, Tile},
@@ -32,6 +32,12 @@ pub enum Theme {
     Ember,
     /// O mirante do fim, do lado de fora da montanha: noite clara, com névoa embaixo.
     Night,
+    /// A cidade sem os Veios: céu fechado e cor gasta.
+    Ash,
+    /// Dentro de casa, com fogo aceso.
+    Hearth,
+    /// Porão, só com a luz que se leva.
+    Cellar,
 }
 
 /// Enfeite parado. A tela sabe desenhar cada um. Posição em blocos da área de jogo.
@@ -89,10 +95,91 @@ pub enum Prop {
     Vent(f32, f32, f32),
     /// Dois sulcos fundos de roda, de sul a norte, com o meio no ponto. Comprimento.
     Ruts(f32, f32, f32),
+    /// Construção ou coisa da cidade: o meio dela. Quem desenha é `view/town.rs`.
+    Town(f32, f32, Build),
     /// Molde gigante, vazio, com o formato do Relicário: 9 por 9 blocos e 3 de altura.
     /// Quartos de volta: com 0, a base dele fica para o sul. A planta põe um bloco mais
     /// baixo embaixo dele.
     Mold(f32, f32, u32),
+}
+
+/// O que há na cidade. A frente de tudo é o sul.
+#[derive(Clone, Copy, Debug)]
+pub enum Build {
+    /// Casa de morador: largura, fundura e altura da parede, e se o oitão dá para a rua.
+    Home((f32, f32, f32), bool),
+    Tavern,
+    Workshop,
+    Order,
+    Conclave,
+    Clock,
+    /// O cristal partido do bairro.
+    Shard,
+    Lamp,
+    Tree,
+    /// O alto de um torreão da muralha, com ou sem telhado.
+    Turret(bool),
+    Gate,
+    /// Boca de túnel na encosta, virada para o leste.
+    Tunnel,
+    Dummy,
+    Rack,
+    Boat,
+    /// Cerca: comprimento, e se corre de norte a sul.
+    Fence(f32, bool),
+    /// Leira da horta, com esta largura.
+    Crops(f32),
+    Well,
+    Logs,
+    /// Barraca de feira, com o toldo desta cor.
+    Stall(u32),
+    Bench,
+    /// O que há dentro da taverna, da oficina e do porão dela. O ponto é o meio da sala, e
+    /// a conta de dentro começa no canto noroeste.
+    Inn,
+    Atelier,
+    Vault,
+}
+
+impl Build {
+    /// Do ponto da construção até o zero dela. Só nas salas não é o meio.
+    pub fn corner(self) -> Vec2 {
+        match self {
+            Self::Inn => Vec2::new(-10., -7.),
+            Self::Atelier => Vec2::new(-8.5, -6.5),
+            Self::Vault => Vec2::new(-7., -5.),
+            _ => Vec2::ZERO,
+        }
+    }
+    /// Meia largura e meia fundura do que não deixa passar. O que já tem bloco na planta, e
+    /// o que é fino demais, fica com zero.
+    pub fn foot(self) -> Vec2 {
+        match self {
+            Self::Well => Vec2::splat(1.3),
+            Self::Stall(_) => Vec2::new(1.7, 1.),
+            Self::Rack => Vec2::new(1.5, 0.6),
+            Self::Tree | Self::Dummy => Vec2::splat(0.55),
+            Self::Logs => Vec2::new(1., 0.8),
+            Self::Bench => Vec2::new(1.3, 0.5),
+            Self::Boat => Vec2::new(1.6, 2.6),
+            Self::Fence(long, false) => Vec2::new(long / 2. + 0.2, 0.55),
+            Self::Fence(long, true) => Vec2::new(0.55, long / 2. + 0.2),
+            _ => Vec2::ZERO,
+        }
+    }
+    /// Quanto a frente fica do meio. Casa se apoia na rua, e não no bloco que a planta põe
+    /// por dentro dela.
+    pub fn front(self) -> f32 {
+        match self {
+            Self::Home((_, d, _), _) => d / 2. + 0.5,
+            Self::Tavern | Self::Workshop => 5.5,
+            Self::Order => 6.,
+            Self::Conclave => 6.2,
+            Self::Clock => 6.8,
+            Self::Shard => 2.6,
+            _ => 0.,
+        }
+    }
 }
 
 impl Prop {
@@ -106,7 +193,7 @@ impl Prop {
             Mill(x, z, _) | Flag(x, z, _) | Arrow(x, z, _) => (x, z),
             Crates(x, z, _) | Scrap(x, z, _) | Crystal(x, z, _) => (x, z),
             Gear(x, z, ..) | Rails(x, z, ..) | Vault(x, z, ..) => (x, z),
-            Milestone(x, z) | Vent(x, z, _) | Ruts(x, z, _) => (x, z),
+            Milestone(x, z) | Vent(x, z, _) | Ruts(x, z, _) | Town(x, z, _) => (x, z),
             Blocks(x, z, _) | Sprouts(x, z, _) | Heap(x, z, _) | Mold(x, z, _) => (x, z),
             Emblem(x, z, ..) | Duct(x, z, ..) => (x, z),
         }
@@ -125,6 +212,82 @@ pub const COUNT: usize = 8;
 /// Fora do jogo: o mapa gigante, para medir desempenho. Ver `bench.rs`.
 pub const BENCH_ROOM: usize = 99;
 
+/// Em qual dos mapas uma área fica. Cada um é esculpido inteiro de uma vez, e só se passa
+/// de um a outro atrás da cortina.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Map {
+    Prologue,
+    City,
+    Bench,
+}
+
+impl Map {
+    pub fn of(n: usize) -> Self {
+        match n {
+            BENCH_ROOM => Self::Bench,
+            n if n >= city::TOWN => Self::City,
+            _ => Self::Prologue,
+        }
+    }
+    pub fn carve(self) -> Room {
+        match self {
+            Self::Prologue => map(),
+            Self::City => city::map(),
+            Self::Bench => super::bench::map(),
+        }
+    }
+    /// De que tema se vem, para qual se vai, e quanto já se andou entre os dois. Como o
+    /// resto daqui, mede `z` em blocos da área de jogo.
+    pub fn climate(self, z: f32) -> (Theme, Theme, f32) {
+        match self {
+            Self::Prologue => climate(z),
+            Self::City => (city::theme(z), city::theme(z), 0.),
+            Self::Bench => (Theme::Canal, Theme::Canal, 0.),
+        }
+    }
+    /// De que altura a névoa começa a descer.
+    pub fn mist(self, z: f32) -> f32 {
+        match self {
+            Self::Prologue => mist(z),
+            _ => 0.,
+        }
+    }
+    /// Altura do chão da área em que a fileira está.
+    pub fn level(self, z: f32) -> f32 {
+        match self {
+            Self::Prologue => level(z),
+            _ => 0.,
+        }
+    }
+    /// No fundo deste pedaço pintado há um mar de lava?
+    pub fn sea(self, plot: IVec2) -> bool {
+        self == Self::Prologue && sea(plot)
+    }
+    /// A câmera chega a ver este lugar do norte?
+    pub fn seen_from_north(self, z: f32) -> bool {
+        self == Self::Prologue && seen_from_north(z)
+    }
+    /// Este lugar é da fuga, em que a câmera olha para trás?
+    pub fn on_track(self, z: f32) -> bool {
+        self == Self::Prologue && on_track(z)
+    }
+}
+
+/// A ficha da área, seja de que mapa for.
+pub fn sheet(n: usize) -> Option<&'static Area> {
+    AREAS
+        .get(n)
+        .or_else(|| city::AREAS.get(n.checked_sub(city::TOWN)?))
+}
+/// O número da área dentro do mapa dela, que é como as marcas da planta se guardam.
+pub fn slot(n: usize) -> usize {
+    match Map::of(n) {
+        Map::Prologue => n,
+        Map::City => n - city::TOWN,
+        Map::Bench => 0,
+    }
+}
+
 pub struct Area {
     /// O nome dela na tabela de textos.
     pub name: &'static str,
@@ -134,13 +297,13 @@ pub struct Area {
     /// Altura do enquadramento, em blocos.
     pub zoom: f32,
     /// Canto noroeste e tamanho, em blocos da área de jogo.
-    at: IVec2,
-    size: IVec2,
-    /// Altura do chão de entrada em relação ao começo do prólogo.
-    base: f32,
+    pub(super) at: IVec2,
+    pub(super) size: IVec2,
+    /// Altura do chão de entrada em relação ao começo do mapa.
+    pub(super) base: f32,
     /// Por onde se sai, na conta da área.
-    exit: Vec2,
-    plan: fn(&mut Sculptor),
+    pub(super) exit: Vec2,
+    pub(super) plan: fn(&mut Sculptor),
 }
 
 /// Quantos blocos de caminho há antes de cada área, a partir da pedreira.
@@ -268,12 +431,12 @@ pub static AREAS: [Area; COUNT] = [
 ];
 
 pub fn name(n: usize) -> &'static str {
-    AREAS.get(n).map_or("Mapa gigante", |a| t!(a.name))
+    sheet(n).map_or("Mapa gigante", |a| t!(a.name))
 }
 
 /// Ponto da área `n`, em blocos na conta dela, na medida das regras.
 pub fn spot(n: usize, x: f32, z: f32) -> Vec2 {
-    let corner = AREAS.get(n).map_or(IVec2::ZERO, |a| a.at);
+    let corner = sheet(n).map_or(IVec2::ZERO, |a| a.at);
     (Vec2::new(x, z) + (corner + MARGIN).as_vec2()) * CELL
 }
 
@@ -290,9 +453,7 @@ pub fn bounds(n: usize) -> land::Area {
 
 /// A saída da área, em passos.
 pub fn exit(n: usize) -> Vec2 {
-    AREAS
-        .get(n)
-        .map_or(Vec2::ZERO, |a| spot(n, a.exit.x, a.exit.y))
+    sheet(n).map_or(Vec2::ZERO, |a| spot(n, a.exit.x, a.exit.y))
 }
 /// Linha que se cruza para entrar na área, em passos.
 pub fn doorstep(n: usize) -> f32 {
@@ -306,7 +467,7 @@ fn border(n: usize) -> f32 {
 }
 
 /// De que tema se vem, para qual se vai, e quanto já se andou entre os dois.
-pub fn climate(z: f32) -> (Theme, Theme, f32) {
+fn climate(z: f32) -> (Theme, Theme, f32) {
     for n in 1..COUNT {
         let half = ROADS[n] as f32 / 2. + 4.;
         let k = (border(n) + half - z) / (half * 2.);
@@ -329,7 +490,7 @@ fn outside(p: IVec2) -> f32 {
 /// No fundo deste pedaço pintado há um mar de lava? É assim na Forja inteira, menos a
 /// leste e ao norte do coração: ali é o lado de fora da montanha, de onde se vê o vale.
 /// O mar acaba embaixo do lago da arena, que esconde a beirada dele.
-pub fn sea(plot: IVec2) -> bool {
+fn sea(plot: IVec2) -> bool {
     let p = (plot.as_vec2() + 0.5) * PLOT - MARGIN as f32;
     let (from, to, k) = climate(p.y);
     let theme = if k > 0.5 { to } else { from };
@@ -339,7 +500,7 @@ pub fn sea(plot: IVec2) -> bool {
 }
 
 /// Altura do chão da área em que a fileira está. Nos caminhos, vai de uma à outra.
-pub fn level(z: f32) -> f32 {
+fn level(z: f32) -> f32 {
     // A pista sobe por conta própria, e chega ao fim já na altura do coração.
     if z < AREAS[CHASE].at.y as f32 {
         return AREAS[HEART].base;
@@ -348,7 +509,7 @@ pub fn level(z: f32) -> f32 {
 }
 
 /// De que altura a névoa começa a descer. Nunca dá um salto, nem no fim da pista.
-pub fn mist(z: f32) -> f32 {
+fn mist(z: f32) -> f32 {
     for n in 1..COUNT {
         let south = AREAS[n - 1].at.y as f32;
         let north = (AREAS[n].at.y + AREAS[n].size.y) as f32;
@@ -365,14 +526,14 @@ pub fn mist(z: f32) -> f32 {
 
 /// A câmera chega a ver este lugar do norte? É assim do mirante do fim até o pátio da
 /// garagem, onde a fuga começa, e no passo, por causa do outro mirante.
-pub fn seen_from_north(z: f32) -> bool {
+fn seen_from_north(z: f32) -> bool {
     let pass = &AREAS[GALE];
     let pass = pass.at.y as f32..(pass.at.y + pass.size.y) as f32;
     z < (AREAS[GARAGE].at.y + 45) as f32 || pass.contains(&z)
 }
 
 /// Este lugar é da fuga, em que a câmera olha para trás?
-pub fn on_track(z: f32) -> bool {
+fn on_track(z: f32) -> bool {
     let a = &AREAS[CHASE];
     ((a.at.y - 2) as f32..(a.at.y + a.size.y + 4) as f32).contains(&z)
 }
@@ -401,6 +562,8 @@ fn lay(p: IVec2) -> Lay {
         level: level(z),
         airy: crest || out > 0.5,
         calm: on_track(z),
+        indoors: false,
+        plain: false,
         ridge,
         sea: theme == Theme::Ember && sea(plot_of((p + MARGIN).as_vec2())),
     }
@@ -432,6 +595,8 @@ pub fn solo(n: usize) -> Room {
         level: 0.,
         airy: n == GALE,
         calm: n == CHASE,
+        indoors: false,
+        plain: false,
         ridge: 0.,
         sea: a.theme == Theme::Ember,
     })

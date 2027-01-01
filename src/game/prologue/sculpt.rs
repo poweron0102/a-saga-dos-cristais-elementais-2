@@ -79,6 +79,11 @@ pub struct Lay {
     pub airy: bool,
     /// Paisagem de blocos largos, para passar depressa. A câmera olha ao contrário.
     pub calm: bool,
+    /// Dentro de casa: em volta do chão não há paisagem nenhuma, só escuro.
+    pub indoors: bool,
+    /// A leste e ao sul o chão continua em colinas, em vez de despencar no vale. Ninguém
+    /// cai: fora da planta tudo é parede, mesmo onde parece dar para passar.
+    pub plain: bool,
     /// Montanha que atravessa o mapa aqui, com esta altura acima do chão.
     pub ridge: f32,
     /// No fundo do vale e dos buracos há um mar de lava, que a tela pinta à parte.
@@ -534,6 +539,19 @@ impl Sculptor {
     pub fn props(&mut self, all: impl IntoIterator<Item = Prop>) -> &mut Self {
         let corner = self.pen.as_vec2();
         for mut prop in all {
+            if let Prop::Town(x, z, build) = prop {
+                // Poço, árvore e barraca têm corpo: ninguém passa por dentro.
+                let (at, half) = (Vec2::new(x, z), build.foot());
+                let (low, high) = ((at - half).floor(), (at + half).ceil());
+                for j in low.y as i32..high.y as i32 {
+                    for i in low.x as i32..high.x as i32 {
+                        let off = (Vec2::new(i as f32, j as f32) + 0.5 - at).abs();
+                        if off.cmple(half).all() {
+                            self.tile(i..i + 1, j..j + 1, Tile::Wall);
+                        }
+                    }
+                }
+            }
             let (x, z) = prop.place();
             (*x, *z) = (*x + corner.x, *z + corner.y);
             self.props.push(prop);
@@ -703,7 +721,7 @@ impl Sculptor {
 
     /// Morro atrás, vale na frente. A altura parte do chão mais perto, em `near`.
     fn wild(&self, p: IVec2, near: Option<usize>, cap: f32, lay: Lay) -> Option<Wild> {
-        let near = near?;
+        let near = near.filter(|_| !lay.indoors)?;
         let q = IVec2::new(near as i32 % self.w, near as i32 / self.w) - MARGIN;
         let here = self.cells[near].unwrap().top;
         let way = (q - p).as_vec2();
@@ -729,7 +747,7 @@ impl Sculptor {
                 h.min(cap.max(lay.level + VALLEY)),
                 if d < 3. { 0.5 } else { 1. },
             );
-            let tile = if h < here - 0.6 {
+            let tile = if h < here - 0.6 && !lay.plain {
                 Tile::Void
             } else {
                 Tile::Wall
@@ -748,6 +766,12 @@ impl Sculptor {
         if behind > 0. {
             let rise = (1.6 + d * 0.8 + rough * 3.6).min(8. + rough * 3.);
             return Some(hill(here + 1. + (rise - 1.).max(0.) * lean));
+        }
+        if lay.plain {
+            // Junto do caminho a colina nasce na altura dele, e cresce para longe.
+            let far = ((d - 1.) / 8.).clamp(0., 1.);
+            let swell = lay.level - 4. + drift(p, 11., 6) * 9.;
+            return Some(hill(here + (swell - here) * far + (rough - 0.4) * 2.));
         }
         let shelf = if d < 2. + rough * 2. { 0.5 } else { 1.9 };
         let shelf = if lay.airy { shelf + 0.9 } else { shelf };

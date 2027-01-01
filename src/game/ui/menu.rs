@@ -5,6 +5,7 @@ use crate::game::{
     enemies::Enemy,
     lang::{Spoken, t},
     prologue::{
+        city,
         kit::Kit,
         rooms,
         view::{
@@ -106,8 +107,15 @@ fn title(
     mut cue: ResMut<MenuCue>,
     progress: Res<Progress>,
 ) {
-    lobby.kit = Kit::load().filter(|_| !progress.tutorial);
-    lobby.saved = progress.tutorial || lobby.kit.is_some();
+    // Quem já tinha chegado à vila antiga continua da cidade nova.
+    let moved = || {
+        progress.tutorial.then(|| Kit {
+            seconds: progress.seconds as f32,
+            ..Kit::arriving(city::TOWN, default())
+        })
+    };
+    lobby.kit = Kit::load().or_else(moved);
+    lobby.saved = lobby.kit.is_some();
     lobby.sure = false;
     lobby.shown = None;
     let list = choices(lobby.saved);
@@ -124,14 +132,13 @@ fn title(
     ui.cmd
         .entity(dark)
         .insert((Curtain::default(), Pickable::IGNORE));
-    paint(&mut ui, &lobby, &progress);
+    paint(&mut ui, &lobby);
 }
 
 /// A língua mudou nas opções, que ficam por cima: escreve tudo de novo.
 fn retitle(
     mut ui: Ui,
     mut lobby: ResMut<Lobby>,
-    progress: Res<Progress>,
     spoken: Res<Spoken>,
     old: Query<Entity, With<Title>>,
 ) {
@@ -142,7 +149,7 @@ fn retitle(
         ui.cmd.entity(e).despawn();
     }
     lobby.shown = None;
-    paint(&mut ui, &lobby, &progress);
+    paint(&mut ui, &lobby);
 }
 
 /// O escuro que cobre o cenário enquanto ele carrega, e há quanto tempo.
@@ -189,7 +196,7 @@ fn step_aside(focus: Res<Focus>, mut all: Query<&mut Visibility, With<Title>>) {
 const TOP: f32 = 312.;
 const PITCH: f32 = 47.;
 
-fn paint(ui: &mut Ui, lobby: &Lobby, progress: &Progress) {
+fn paint(ui: &mut Ui, lobby: &Lobby) {
     let list = choices(lobby.saved);
     let root = ui.frame(DespawnOnExit(GameState::MainMenu), 1);
     let root = {
@@ -223,22 +230,16 @@ fn paint(ui: &mut Ui, lobby: &Lobby, progress: &Progress) {
             ui.cmd.entity(e).insert(Node::default());
         }
     }
-    let crystals = progress.count();
     for (i, choice) in list.iter().enumerate() {
         let y = TOP + i as f32 * PITCH;
         let row = ui.ribbon(root, rect(72., y, 500., 42.), 1, i);
         let (name, info) = match choice {
-            Choice::Continue => (
-                t!("menu.continuar"),
-                if progress.tutorial {
-                    let crystals = t!("menu.cristais", n = crystals);
-                    format!("{crystals}   ·   {}", clock(progress.seconds))
-                } else {
-                    let kit = lobby.kit.as_ref();
-                    let (room, secs) = kit.map_or((0, 0.), |k| (k.room, k.seconds));
-                    format!("{}   ·   {}", rooms::name(room), clock(secs as u32))
-                },
-            ),
+            Choice::Continue => {
+                let kit = lobby.kit.as_ref();
+                let (room, secs) = kit.map_or((0, 0.), |k| (k.room, k.seconds));
+                let info = format!("{}   ·   {}", rooms::name(room), clock(secs as u32));
+                (t!("menu.continuar"), info)
+            }
             Choice::New => (t!("menu.novo"), String::new()),
             Choice::Mode => (t!("menu.jogadores"), String::new()),
             Choice::Controls => (t!("menu.controles"), String::new()),
@@ -269,7 +270,6 @@ fn choose(
     pads: Query<Entity, With<Gamepad>>,
     hands: Res<Hands>,
     mut mode: ResMut<ControlMode>,
-    progress: Res<Progress>,
     mut help: Single<&mut Text, (With<Help>, Without<ModeName>)>,
     mut name: Single<&mut Text, (With<ModeName>, Without<Help>)>,
     mut next: ResMut<NextState<GameState>>,
@@ -282,9 +282,7 @@ fn choose(
     let list = choices(lobby.saved);
     // A dois, cada um precisa do próprio aparelho.
     let alone = hands.devices(pads.iter()).len() < 2;
-    // Da vila em diante o jogo ainda é o antigo, sem toque: ali o par pede um controle.
-    let village = progress.tutorial;
-    let bare = hands.bare(pads.iter()) || lobby.coop && pads.is_empty();
+    let town = lobby.kit.as_ref().is_some_and(|k| k.room >= city::TOWN);
     let mut pulsed = false;
     if focus.active(1) {
         let choice = list[focus.at(1).min(list.len() - 1)];
@@ -298,7 +296,7 @@ fn choose(
             pulsed = true;
         }
         let start = match choice {
-            Choice::Continue => press && !(village && bare),
+            Choice::Continue => press,
             Choice::New if press && lobby.saved && !lobby.sure => {
                 lobby.sure = true;
                 pulsed = true;
@@ -321,9 +319,6 @@ fn choose(
                 } else {
                     launch.0 = Some(false);
                 }
-            } else if progress.tutorial {
-                focus.close(1);
-                next.set(GameState::Playing);
             } else if lobby.coop {
                 // Uma cópia: quem voltar daqui ainda pode continuar.
                 table.ask = lobby.kit.clone().map(|k| Then::Enter(Box::new(k)));
@@ -359,12 +354,7 @@ fn choose(
     if *cue != next_cue {
         *cue = next_cue;
     }
-    let state = (
-        focus.at(1),
-        lobby.coop,
-        lobby.sure,
-        alone || village && bare,
-    );
+    let state = (focus.at(1), lobby.coop, lobby.sure, alone);
     if lobby.shown == Some(state) {
         return;
     }
@@ -377,8 +367,7 @@ fn choose(
     name.0 = format!("‹   {mode}   ›");
     help.0 = t!(match focused {
         _ if lobby.coop && alone => "menu.ajuda.sem_par",
-        Choice::Continue if village && bare => "menu.ajuda.vila_sem_controle",
-        Choice::Continue if progress.tutorial => "menu.ajuda.vila",
+        Choice::Continue if town => "menu.ajuda.vila",
         Choice::Continue => "menu.ajuda.continuar",
         Choice::New if lobby.sure => "menu.ajuda.apagar",
         Choice::New => "menu.ajuda.novo",

@@ -503,7 +503,7 @@ Entre um Veio e outro, a dupla ajuda os moradores em missões pequenas, e é por
 | 3 | **Selênio** procura a dupla | Ela pediu ajuda para trazer o Tobias de volta, e ele fechou a porta |
 | 4 | | A viajante da estrada é a Aurélia |
 
-**Íris.** É uma elfa e vive muito. Era criança quando Aurélia tentou prender os Veios pela primeira vez; lembra, mas não muito bem. Não é a Aurélia. **[decidido]** A entrada do porão da oficina também abre na missão dela, caso a dupla não tenha feito a do Tico antes.
+**Íris.** É uma elfa e vive muito. Era criança quando Aurélia tentou prender os Veios pela primeira vez; lembra, mas não muito bem. Não é a Aurélia. **[decidido]** A oficina também abre na missão dela, caso a dupla não tenha feito a do Tico antes. Ao porão se desce por um alçapão dentro da oficina, nunca direto da rua. **[decidido]**
 
 #### Missões de 0 Veios **[sugestão]**
 

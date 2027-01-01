@@ -12,6 +12,7 @@ pub mod glyphs;
 mod ground;
 pub mod hands;
 mod hud;
+mod indoors;
 mod input;
 pub mod menus;
 mod pics;
@@ -21,12 +22,13 @@ mod rings;
 pub mod seats;
 mod staging;
 pub mod touch;
+mod town;
 pub mod vista;
 mod wand;
 pub mod widgets;
 
 use super::{
-    bench,
+    bench, city,
     game::{Game, Session, Shared},
     kit::Kit,
 };
@@ -63,7 +65,7 @@ impl Plugin for PrologueView {
             .init_resource::<Opening>()
             .init_resource::<cues::Air>()
             .init_resource::<wand::Wand>()
-            .add_systems(Startup, straight_to_bench)
+            .add_systems(Startup, straight_in)
             .add_systems(
                 OnEnter(GameState::Prologue),
                 (begin, pics::build, desk::build, hud::build).chain(),
@@ -93,7 +95,7 @@ impl Plugin for PrologueView {
                     camera::follow,
                     actors::recede,
                     climate,
-                    vista::unroll,
+                    (vista::unroll, vista::horizon),
                     scenery_plots,
                     pics::shoot,
                     hud::refresh,
@@ -155,13 +157,20 @@ pub struct Opening {
 }
 
 /// `CRISTAIS_BENCH=5` abre o jogo no mapa gigante, com o prólogo repetido cinco vezes.
-fn straight_to_bench(mut opening: ResMut<Opening>, mut next: ResMut<NextState<GameState>>) {
+/// `CRISTAIS_CIDADE=1` o abre na cidade, sem mexer no save.
+fn straight_in(mut opening: ResMut<Opening>, mut next: ResMut<NextState<GameState>>) {
     if let Some(n) = std::env::var("CRISTAIS_BENCH")
         .ok()
         .and_then(|n| n.parse().ok())
     {
         bench::set_times(n);
         opening.kit = Some(bench::kit(default()));
+        next.set(GameState::Prologue);
+    } else if std::env::var_os("CRISTAIS_CIDADE").is_some() {
+        opening.kit = Some(Kit {
+            trial: true,
+            ..Kit::arriving(city::TOWN, default())
+        });
         next.set(GameState::Prologue);
     }
 }
@@ -210,6 +219,9 @@ pub struct Stage {
     pub close: bool,
     /// A sombra está ajustada para essa câmera.
     near: bool,
+    /// Quanto a câmera ergueu o olhar para a torre do relógio, e até onde a sombra vai.
+    pub gaze: f32,
+    far: f32,
     /// A luz de onde a câmera está.
     pub mood: Mood,
     #[cfg(feature = "lab")]
@@ -318,12 +330,21 @@ impl Stage {
                 g.who = usize::from(*who == "mine");
             }
             // fim: a tela do fim do prólogo.
-            ["fim"] => self.game().ended = true,
+            ["fim"] => self.game().draw(super::game::Turn::End, 0.3),
             // fala <nome>: corta a conversa que estiver no ar e começa esta.
             ["fala", id] => {
                 let mut g = self.game();
                 g.kit.said.remove(*id);
                 g.shout(id);
+            }
+            // veios <números>: solta estes Veios (1 Fogo, 2 Água, 3 Terra, 4 Ar) e refaz a
+            // cidade. Sem número, prende os quatro.
+            ["veios", which @ ..] => {
+                let mut g = self.game();
+                for k in 0..4 {
+                    g.kit.freed[k] = which.iter().any(|w| w.parse() == Ok(k + 1));
+                }
+                g.rebuild();
             }
             // mirante <1|2>: a dupla aparece no do passo ou no do fim, e a câmera vira.
             // Sem número, ela volta.
@@ -407,6 +428,15 @@ impl Stage {
                     let y = g.world.land.floor(at, 99.);
                     g.world.heroes[i].place(at, y);
                 }
+            }
+            // mine <área> <x> <z>: só a Mine aparece ali, longe do Rudeus.
+            ["mine", n, x, z] => {
+                let n: Vec<f32> = [n, x, z].iter().filter_map(|w| w.parse().ok()).collect();
+                let &[n, x, z] = n.as_slice() else { return };
+                let mut g = self.game();
+                let at = super::rooms::spot(n as usize - 1, x, z);
+                let y = g.world.land.floor(at, 99.);
+                g.world.heroes[1].place(at, y);
             }
             // luta <n>: n autômatos duros de quebrar em volta da frente do Rudeus.
             ["luta", n] => {
@@ -628,6 +658,8 @@ fn begin(
         turn: crate::game::camera::ANGLE,
         close: false,
         near: false,
+        gaze: 0.,
+        far: 0.,
         swing: 0.,
         eye: Vec3::ZERO,
         mood: art::DAY,
@@ -824,10 +856,12 @@ fn climate(
     let mut art = p.art;
     art.eye = stage.turn;
     let close = stage.close;
-    if !mood.differs(stage.mood) && close == stage.near {
+    let far = camera::shadows(stage.swing, stage.gaze);
+    let same = close == stage.near && far == stage.far;
+    if !mood.differs(stage.mood) && same {
         return;
     }
-    (stage.mood, stage.near) = (mood, close);
+    (stage.mood, stage.near, stage.far) = (mood, close, far);
     art.tune(&mut materials, Some(mood), &p.settings);
     let a = mood.abyss.truncate() * haze;
     clear.0 = Color::linear_rgb(a.x, a.y, a.z);
@@ -837,11 +871,7 @@ fn climate(
         num_cascades: 1,
         // De perto a sombra só precisa cobrir o que a cena mostra, e fica mais nítida.
         minimum_distance: if close { 0.2 } else { 12. },
-        maximum_distance: if close {
-            40.
-        } else {
-            camera::shadows(stage.swing)
-        },
+        maximum_distance: if close { 40. } else { far },
         ..default()
     }
     .build();

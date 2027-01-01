@@ -5,7 +5,7 @@ use super::{
     cutscene,
     game::{Cx, Game, Hint, Task, Turn, Vista},
     kit::Good,
-    rooms::{self, CANAL, CHASE, GALE, GARAGE, GATE, HEART, QUARRY, SCRAPYARD, spot},
+    rooms::{self, CANAL, CHASE, GALE, GARAGE, GATE, HEART, Map, QUARRY, SCRAPYARD, spot},
 };
 use crate::game::rules::{
     Cue, Kind, MINE, Mode, Phase, RUDEUS, TICK,
@@ -52,14 +52,15 @@ pub fn room(cx: Cx, n: usize) -> Task {
         GARAGE => Box::pin(garage(cx)),
         CHASE => Box::pin(chase(cx)),
         rooms::BENCH_ROOM => Box::pin(super::bench::script(cx)),
+        n if Map::of(n) == Map::City => Box::pin(super::city::story(cx)),
         _ => Box::pin(heart(cx)),
     }
 }
 
-/// O que vale para o mapa inteiro, seja qual for a área em que se começa: os segredos
+/// O que vale para o mapa do prólogo inteiro, seja qual for a área em que se começa: os segredos
 /// que faltam e os baús que ninguém alcança ainda. Dá para voltar e buscar.
 pub fn begin(cx: &impl Fn(usize) -> Cx) {
-    if cx(0).with(|g| g.room == rooms::BENCH_ROOM) {
+    if cx(0).with(|g| g.map() != Map::Prologue) {
         return;
     }
     for area in [CANAL, GARAGE] {

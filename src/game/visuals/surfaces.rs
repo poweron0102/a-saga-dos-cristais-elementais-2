@@ -33,10 +33,13 @@ pub const PLATE: u32 = 13 << LAYER_SHIFT;
 pub const ROCK: u32 = 14 << LAYER_SHIFT;
 pub const MARBLE: u32 = 15 << LAYER_SHIFT;
 pub const MOSAIC: u32 = 16 << LAYER_SHIFT;
+/// Os estandartes, dois por camada. Quem os costura é `tools/estandartes.py`, e quem os
+/// pendura é `Painter::cloth`.
+pub const CLOTH: u32 = 17 << LAYER_SHIFT;
 
 /// Quantas unidades do mundo cada repetição da textura cobre.
-pub const SPAN: [f32; 17] = [
-    1., 3.2, 2.6, 2., 2.8, 4., 1.9, 3., 2.2, 5., 6., 3.4, 3., 2., 3.6, 4., 2.6,
+pub const SPAN: [f32; 19] = [
+    1., 3.2, 2.6, 2., 2.8, 4., 1.9, 3., 2.2, 5., 6., 3.4, 3., 2., 3.6, 4., 2.6, 1., 1.,
 ];
 
 pub fn noise(x: i32, y: i32) -> u32 {
@@ -263,4 +266,16 @@ fn stack(images: &mut Assets<Image>, pixels: &[u8], full: usize) -> Handle<Image
         ..default()
     });
     images.add(image)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Camada que falta na tira sairia com a pintura da última.
+    #[test]
+    fn toda_camada_tem_pintura() {
+        let strip = decode(include_bytes!("../../../assets/textures/superficies.png"));
+        assert_eq!(strip.len(), SPAN.len() * SIDE * SIDE * 4);
+    }
 }

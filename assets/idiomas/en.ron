@@ -49,11 +49,9 @@
         "menu.controles": "Controls",
         "menu.opcoes": "Options",
         "menu.sair": "Quit",
-        "menu.cristais": "{n} / 4 Veins",
         "menu.solo": "Solo with an AI partner",
         "menu.dupla": "Two on the same couch",
         "menu.ajuda.sem_par": "Connect a controller to play as a duo.",
-        "menu.ajuda.vila_sem_controle": "The city still needs a controller. The prologue can be played by touch.",
         "menu.ajuda.vila": "Back to the city with everything you have earned.",
         "menu.ajuda.continuar": "Back to the start of the area where you stopped.",
         "menu.ajuda.novo": "The prologue, then the city and the four sectors.",
@@ -201,7 +199,6 @@
         "fim.nada_visto": "Two places you never saw",
         "fim.bau": "Chest on the other side",
         "fim.bobina": "Coil door",
-        "fim.sem_controle": "The city still needs a controller. Your progress is saved.",
         "fim.vila": "Head down to the city",
 
         // ---------- titles on screen ----------
@@ -213,6 +210,10 @@
         "area.garagem": "The garage",
         "area.fuga": "Run",
         "area.coracao": "Heart of the Forge",
+        "area.cidade": "The city",
+        "area.taverna": "Odete's tavern",
+        "area.oficina": "The closed workshop",
+        "area.porao": "The workshop cellar",
         "titulo.guardiao": "Guardian of the Old Forge",
         "titulo.caldeira": "The Boiler",
         "titulo.queda": "The duo has fallen",
@@ -277,6 +278,7 @@
         "aviso.sem_maquina": "No machine on the field",
         "aviso.vazio": "Empty design",
         "aviso.sem_espaco": "No room here",
+        "aviso.trancada": "Locked",
 
         // ---------- Workshop and Grimoire: what they share ----------
         "mesa.oficina": "Workshop",

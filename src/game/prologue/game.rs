@@ -2,10 +2,11 @@
 //! lutas marcadas pelo roteiro e a passagem de uma área para a outra. O mapa é um só,
 //! e só se refaz quando se continua uma partida salva. A tela só lê daqui.
 use super::{
+    city,
     companion::Mind,
     cutscene::{Grasp, Lens, Motion, Piece},
     kit::{Good, Kit},
-    rooms::{self, Prop},
+    rooms::{self, Map, Prop},
     sculpt::{Marks, Room, Scape},
 };
 use crate::game::{
@@ -185,6 +186,10 @@ pub enum Turn {
     Rewind,
     /// Recomeça a área com o que a dupla tinha ao entrar nela.
     Restart,
+    /// Passa por uma porta: outra área do mesmo mapa.
+    Door(usize),
+    /// Vai para uma área de outro mapa, que é refeito.
+    Travel(usize),
     End,
 }
 
@@ -355,6 +360,8 @@ pub struct Game {
     pub back: Option<Vec2>,
     start: Vec2,
     pub curtain: Option<Curtain>,
+    /// A porta em cuja soleira a dupla está.
+    sill: Option<char>,
     lost: f32,
     /// A tela deve ensinar a chamar máquina.
     pub teach_summon: bool,
@@ -432,6 +439,7 @@ impl Game {
             back: None,
             start: Vec2::ZERO,
             curtain: None,
+            sill: None,
             lost: 0.,
             teach_summon: false,
             fresh_part: false,
@@ -457,7 +465,9 @@ impl Game {
 
     fn announce(&mut self) {
         if self.room != rooms::CHASE
-            && let Some(a) = rooms::AREAS.get(self.room)
+            && let Some(a) = rooms::sheet(self.room)
+            // Na cidade se entra e sai muito. O nome do lugar só aparece na primeira vez.
+            && (self.map() != Map::City || self.kit.said.insert(a.name.into()))
         {
             self.show_title(a.over, a.name, false);
         }
@@ -485,7 +495,7 @@ impl Game {
     }
 
     /// Refaz o mapa e põe a dupla no começo da área em que ela estava.
-    fn rebuild(&mut self) {
+    pub(super) fn rebuild(&mut self) {
         let hp = [0, 1].map(|i| self.world.heroes[i].max);
         let (world, room) = found(&self.kit);
         self.world = world;
@@ -527,6 +537,81 @@ impl Game {
         self.arrived.push(n);
     }
 
+    /// O mapa em que a dupla está.
+    pub fn map(&self) -> Map {
+        Map::of(self.room)
+    }
+
+    /// Quem está na soleira de uma porta passa por ela, e o outro vai junto. De porta
+    /// trancada só vem o aviso.
+    fn knock(&mut self) {
+        /// A que distância da soleira já se está nela, em passos.
+        const REACH: f32 = 0.66;
+        let lead = self.lead();
+        let feet: Vec<Vec2> = [RUDEUS, MINE]
+            .into_iter()
+            .filter(|i| self.coop || *i == lead)
+            .map(|i| &self.world.heroes[i])
+            .filter(|h| h.able() && h.ride.is_none())
+            .map(|h| h.at)
+            .collect();
+        let on = |p: &Vec2| feet.iter().any(|at| at.distance(*p) < REACH);
+        let here = |c: char| self.spots(self.room, c).first().is_some_and(on);
+        let found = city::DOORS
+            .iter()
+            .find(|d| d.from == self.room && here(d.mark))
+            .map(|d| (d.mark, d.to))
+            .or_else(|| {
+                let back = city::way_in(self.room).filter(|_| here('S'))?;
+                Some(('S', back.from))
+            });
+        let now = found.map(|d| d.0);
+        if self.sill == now {
+            return;
+        }
+        self.sill = now;
+        match found {
+            Some((_, to)) if city::built(to) => self.draw(Turn::Door(to), 0.28),
+            Some(_) => self.tell(Notice::Says("aviso.trancada")),
+            None => {}
+        }
+    }
+
+    /// Do outro lado da porta. O mapa continua o mesmo, e a rua fica como estava.
+    fn pass(&mut self, to: usize) {
+        // Quem volta reaparece na frente da porta por onde tinha entrado.
+        let back = city::way_in(self.room).filter(|d| d.from == to);
+        let posts = match back.and_then(|d| self.spots(to, d.mark).get(1)) {
+            Some(out) => [*out - Vec2::X * 0.4, *out + Vec2::X * 0.4],
+            None => ['r', 'm'].map(|c| self.spots(to, c)[0]),
+        };
+        for (i, at) in posts.into_iter().enumerate() {
+            self.world.dismount(i);
+            let ground = self.world.land.floor(at, 99.);
+            self.world.heroes[i].place(at, ground);
+        }
+        self.world.casts.clear();
+        self.mind = Mind::default();
+        self.ghost = None;
+        self.sill = None;
+        self.start = (posts[0] + posts[1]) / 2.;
+        (self.room, self.kit.room) = (to, to);
+        self.entry = self.kit.clone();
+        self.save();
+        self.announce();
+    }
+
+    /// Chega a uma área de outro mapa com tudo o que a dupla tem.
+    fn travel(&mut self, to: usize) {
+        self.kit.room = to;
+        self.kit.dents = 0.;
+        self.room = to;
+        self.ended = false;
+        self.entry = self.kit.clone();
+        self.rebuild();
+        self.save();
+    }
+
     /// Primeira marca com esta letra na área em que a dupla está.
     pub fn spot(&self, c: char) -> Vec2 {
         self.spots(self.room, c)
@@ -536,22 +621,25 @@ impl Game {
     }
     pub fn spots(&self, area: usize, c: char) -> &[Vec2] {
         // O mapa de benchmark é uma área só.
-        let area = if self.room == rooms::BENCH_ROOM {
-            0
-        } else {
-            area
+        let area = match self.map() {
+            Map::Bench => 0,
+            _ => rooms::slot(area),
         };
         let marks = self.marks.get(area).and_then(|m| m.get(&c));
         marks.map_or(&[], Vec::as_slice)
     }
     /// Altura do enquadramento, em blocos.
     pub fn zoom(&self) -> f32 {
-        rooms::AREAS.get(self.room).map_or(17., |a| a.zoom)
+        rooms::sheet(self.room).map_or(17., |a| a.zoom)
     }
 
     /// O que vale guardar no meio da área: ela recomeça do início, então o que se
     /// achou nela fica para trás. Projetos e magias ficam, se as peças de antes dão.
     pub fn memory(&self) -> Kit {
+        // Na cidade nada recomeça: o que se ganhou está ganho.
+        if self.map() == Map::City {
+            return self.kit.clone();
+        }
         let old = &self.entry;
         let mut now = Kit {
             plans: self.kit.plans.clone(),
@@ -901,16 +989,26 @@ impl Game {
         }
     }
 
-    /// Fecha a cortina e faz a troca atrás dela.
+    /// Fecha a cortina e faz a troca atrás dela. A que já está fechando fica com a troca
+    /// que tinha. A que está abrindo volta a fechar, de onde estiver.
     pub fn draw(&mut self, turn: Turn, secs: f32) {
-        if self.curtain.is_none() {
-            self.curtain = Some(Curtain {
-                turn,
-                secs,
-                t: 0.,
-                done: false,
-            });
-        }
+        let shut = match &self.curtain {
+            Some(c) if !c.done => return,
+            Some(c) => c.alpha(),
+            None => 0.,
+        };
+        self.curtain = Some(Curtain {
+            turn,
+            secs,
+            t: shut * secs,
+            done: false,
+        });
+    }
+
+    /// Acabou o prólogo e a dupla desce para a cidade.
+    pub fn descend(&mut self) {
+        self.ended = false;
+        self.draw(Turn::Travel(city::TOWN), 0.5);
     }
 
     fn respawn(&mut self) {
@@ -1515,6 +1613,8 @@ impl Game {
             Turn::Respawn => self.respawn(),
             Turn::Rewind => self.rewind = true,
             Turn::Restart => self.restart(),
+            Turn::Door(to) => self.pass(to),
+            Turn::Travel(to) => self.travel(to),
             Turn::End => self.ended = true,
         }
         true
@@ -1577,6 +1677,9 @@ impl Game {
         if next < rooms::CHASE && us.y < rooms::doorstep(next) {
             self.arrive(next);
         }
+        if self.map() == Map::City && !self.scene {
+            self.knock();
+        }
         if self.world.boiler.is_none() && !self.world.fleeing && !self.scene {
             self.music = Some(if self.world.fighting() {
                 "combate"
@@ -1610,20 +1713,20 @@ impl Game {
 
 /// O mundo com o mapa inteiro, e a dupla no começo da área em que parou.
 fn found(kit: &Kit) -> (World, Room) {
-    let mut room = if kit.room == rooms::BENCH_ROOM {
-        super::bench::map()
-    } else {
-        rooms::map()
-    };
-    let n = kit.room.min(rooms::COUNT - 1);
+    // Save de uma área que já não existe abre na última do mapa dela.
+    let map = Map::of(kit.room);
+    let mut room = map.carve();
+    let n = rooms::slot(kit.room).min(room.marks.len() - 1);
     let mut land = std::mem::take(&mut room.land);
-    if kit.room == rooms::BENCH_ROOM {
+    if map == Map::Bench {
         land.marks = room.marks[0].clone();
     } else {
-        rooms::settle(&mut land, n);
         for c in ['r', 'm'] {
             land.marks.insert(c, room.marks[n][&c].clone());
         }
+    }
+    if map == Map::Prologue {
+        rooms::settle(&mut land, n);
         // Barril de área já vencida não volta.
         let barrels = room.marks[n..].iter().filter_map(|m| m.get(&'E'));
         land.marks.insert('E', barrels.flatten().copied().collect());
@@ -1656,6 +1759,10 @@ impl Session {
                 (true, vec![g.room])
             } else {
                 g.tick();
+                // O mapa acabou de ser refeito: o roteiro de antes não vale neste.
+                if g.serial != self.serial {
+                    return;
+                }
                 (false, std::mem::take(&mut g.arrived))
             }
         };

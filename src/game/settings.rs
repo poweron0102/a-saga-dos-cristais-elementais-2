@@ -262,12 +262,13 @@ fn store(path: &str, text: &str) -> bool {
     result.is_ok()
 }
 
-/// O laboratório nunca lê nem grava os arquivos de quem joga.
+/// O laboratório e os testes nunca leem nem gravam os arquivos de quem joga.
 pub fn sandboxed() -> bool {
     #[cfg(feature = "lab")]
-    return super::lab::requested().is_some();
+    let scripted = super::lab::requested().is_some();
     #[cfg(not(feature = "lab"))]
-    false
+    let scripted = false;
+    cfg!(test) || scripted
 }
 
 /// Lê um arquivo de `save/`, se existir e for válido.
