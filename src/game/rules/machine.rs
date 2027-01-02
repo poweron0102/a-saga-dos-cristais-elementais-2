@@ -453,6 +453,14 @@ impl World {
 
     // ---------- andar ----------
     pub(super) fn step_machine(&mut self, id: u32, dt: f32) {
+        let manned = self.heroes.iter().any(|h| h.ride == Some(id));
+        let live = self.machine(id).is_some_and(|m| m.phase == Phase::Live);
+        self.unmanned = live && !manned;
+        self.run_machine(id, dt);
+        self.unmanned = false;
+    }
+
+    fn run_machine(&mut self, id: u32, dt: f32) {
         let Some(k) = self.machines.iter().position(|m| m.id == id) else {
             return;
         };
@@ -949,9 +957,11 @@ impl World {
                 return false;
             }
         }
+        let alone = self.unmanned;
         let f = &mut self.foes[k];
         if f.vel.dot(normal) < v && f.limb.is_none() {
             f.vel += normal * v * 1.1 * mass / total;
+            f.alone = alone;
         }
         let j = v * foe_mass / total * 0.7;
         self.machine_mut(id).unwrap().vel -= normal * j;
@@ -1346,7 +1356,7 @@ impl World {
             self.scrap(b.part, Vec3::new(b.at.x, b.h, b.at.y), b.vel, angle, 1.);
         }
         if lost.part == Part::Barrel {
-            self.explode(at, 2.9, 85., 11., true);
+            self.burst(at, 2.9, 85., 11.);
         } else {
             self.cue(Cue::Dropped(at));
         }
@@ -1383,7 +1393,12 @@ impl World {
         }
         self.cue(Cue::MachineLost { slot: m.slot });
         let at = m.pos() + Vec3::Y * 0.6;
-        self.explode(at, 2.2, 35., 9., false);
+        const REACH: f32 = 2.2;
+        let hit = |f: &&Foe| f.fights() && f.at.distance(at.xz()) < REACH + f.r;
+        if self.foes.iter().filter(hit).count() >= 3 {
+            self.feat(Feat::Blaze);
+        }
+        self.explode(at, REACH, 35., 9., false);
     }
 
     /// Martelo: cuida das três peças piores. Sem nenhuma ruim, ou a cada três
@@ -1418,6 +1433,7 @@ impl World {
             let b = m.block_mut(CORE).unwrap();
             b.hp = b.max * 0.4;
             m.rate(CORE);
+            self.feat(Feat::Rescue);
             return self.cue(Cue::Saved(id));
         }
         let mut bad: Vec<(f32, Key)> = m

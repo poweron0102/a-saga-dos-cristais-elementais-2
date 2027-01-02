@@ -16,9 +16,10 @@ use crate::game::{
     prologue::{
         city,
         game::{Game, Turn},
-        kit::{Kit, LATER, Level, SECRETS},
+        kit::{Kit, LATER, Level, SECRETS, Step},
+        rooms::Map,
     },
-    rules::{MINE, RUDEUS},
+    rules::{Feat, MINE, RUDEUS},
     ui::{
         CREAM, Cover, Focus, GOLD, INK, LINE, MINT, MUTED, NAVY, Nav, RED, Tap, Ui, guide, options,
         rect, stopwatch,
@@ -58,7 +59,7 @@ struct Intro {
 }
 
 #[derive(Resource, Default)]
-struct Pause {
+pub struct Pause {
     /// O mundo volta no quadro seguinte, para o botão que fechou não virar golpe.
     thaw: bool,
     root: Option<Entity>,
@@ -105,6 +106,8 @@ pub fn plugin(app: &mut App) {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
     Choose,
+    /// Andar numa grade, para os quatro lados.
+    Roam,
     Turn,
     Ok,
     Back,
@@ -126,11 +129,13 @@ impl Act {
             _ if gear.touch() => vec![],
             Self::See => keys(Deed::See, &Seat { gear, ..default() }),
             Self::Choose | Self::Along if gear.pad() => pad(Knob::Tall),
+            Self::Roam if gear.pad() => pad(Knob::LeftStick),
             Self::Turn | Self::Aside if gear.pad() => pad(Knob::Side),
             Self::Ok if gear.pad() => pad(Knob::Ok),
             Self::Back if gear.pad() => pad(Knob::Back),
             Self::Page if gear.pad() => [Knob::Lb, Knob::Rb].map(pad).concat(),
             Self::Choose => typed(&["W", "S"]),
+            Self::Roam => typed(&["W", "A", "S", "D"]),
             Self::Turn => typed(&["A", "D"]),
             Self::Aside => typed(&["←", "→"]),
             Self::Along => typed(&["↑", "↓"]),
@@ -493,7 +498,7 @@ fn watch(hands: Res<Hands>, pads: Query<(), With<Gamepad>>, mut state: ResMut<Pa
 }
 
 #[allow(clippy::too_many_arguments)]
-fn pause(
+pub fn pause(
     mut ui: Ui,
     nav: Res<Nav>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -529,7 +534,8 @@ fn pause(
         // que cai largam o fantasma e pausam.
         let held = g.ghost.is_some() && hands.grip(g.lead()) == Grip::Keys;
         let ghost = held && !state.owed && !start;
-        let busy = desk.open.is_some() || ghost || g.ended || g.curtain.is_some();
+        let open = desk.open.is_some() || g.yard.open.is_some();
+        let busy = open || ghost || g.ended || g.curtain.is_some();
         if !ask || busy {
             return;
         }
@@ -614,17 +620,20 @@ fn board(ui: &mut Ui, g: &Game, touch: bool, state: &mut Pause) {
         }
     }
     let plate = ui.slab(root, rect(80., 516., 470., 82.), "placa");
+    // Na cidade não há baú de segredo: o que conta são as missões.
+    let last = if g.map() == Map::City {
+        (t!("fim.missoes"), missions(&g.kit))
+    } else {
+        let (n, total) = (g.kit.secrets.len(), SECRETS.len());
+        (
+            t!("fim.segredos"),
+            t!("fim.segredos_de", n = n, total = total),
+        )
+    };
     let facts = [
         (t!("fim.tempo"), stopwatch(g.kit.seconds as u32)),
         (t!("fim.quedas"), g.kit.falls.to_string()),
-        (
-            t!("fim.segredos"),
-            t!(
-                "fim.segredos_de",
-                n = g.kit.secrets.len(),
-                total = SECRETS.len()
-            ),
-        ),
+        last,
     ];
     for (i, (name, value)) in facts.into_iter().enumerate() {
         let x = [30., 212., 324.][i];
@@ -719,11 +728,21 @@ fn end(
         ui.cmd.entity(top).despawn();
         state.end = None;
         if onward {
-            stage.game().descend();
+            let mut g = stage.game();
+            if g.chapter {
+                g.linger();
+            } else {
+                g.descend();
+            }
             state.thaw = true;
         } else {
             next.set(GameState::MainMenu);
         }
+        return;
+    }
+    if stage.game().chapter {
+        stage.halted = true;
+        state.end = Some(onward(&mut ui, &mut focus, &stage.game()));
         return;
     }
     if !stage.game().ended {
@@ -782,6 +801,56 @@ fn end(
     ];
     tips(&mut ui, root, middle(632.), &list);
     state.end = Some(top);
+}
+
+/// A tela de "continua": as missões de antes do primeiro Veio acabaram, e a história para
+/// aqui. Quem quiser fica na cidade.
+fn onward(ui: &mut Ui, focus: &mut Focus, g: &Game) -> Entity {
+    let (top, root) = sheet(ui, 40);
+    let veil = color(INK).with_alpha(0.96);
+    ui.cmd.entity(top).insert(BackgroundColor(veil));
+    ui.dusk(root, 0.9);
+    ui.banner(root, 92., t!("continua.selo"), t!("continua.titulo"), GOLD);
+    ui.center(root, 222., t!("continua.texto"), 21., CREAM);
+    ui.center(root, 254., t!("continua.patio"), 17., MUTED);
+    let panel = ui.slab(root, rect(430., 290., 420., 160.), "placa");
+    let facts = [
+        (t!("fim.tempo"), stopwatch(g.kit.seconds as u32)),
+        (t!("fim.missoes"), missions(&g.kit)),
+        (
+            t!("patio.desafios"),
+            t!(
+                "fim.segredos_de",
+                n = g.kit.feats.len(),
+                total = Feat::ALL.len()
+            ),
+        ),
+    ];
+    for (i, (name, value)) in facts.into_iter().enumerate() {
+        let y = 28. + i as f32 * 36.;
+        ui.label(panel, 40., y, name, 17., MUTED);
+        ui.label(panel, 236., y, value, 17., CREAM);
+    }
+    let ways = ["continua.ficar", "pausa.menu"];
+    focus.open(1, ways.len(), 0);
+    for (i, name) in ways.iter().enumerate() {
+        let node = rect(440., 474. + i as f32 * 72., 400., 62.);
+        let row = ui.card(root, node, 1, i);
+        ui.center(row, 19., t!(name), 20., CREAM);
+    }
+    let list = [
+        (Act::Choose, t!("rodape.selecionar")),
+        (Act::Ok, t!("rodape.confirmar")),
+    ];
+    tips(ui, root, middle(632.), &list);
+    top
+}
+/// Quantas das três missões de antes do primeiro Veio já foram feitas.
+fn missions(kit: &Kit) -> String {
+    let e = &kit.errands;
+    let all = [e.spark, e.coat, e.soup];
+    let n = all.iter().filter(|s| **s == Step::Done).count();
+    t!("fim.segredos_de", n = n, total = all.len())
 }
 
 fn shut(
@@ -858,6 +927,7 @@ mod tests {
         for gear in [Gear::Keys, Gear::Xbox, Gear::Sony, Gear::Nintendo] {
             for act in [
                 Act::Choose,
+                Act::Roam,
                 Act::Turn,
                 Act::Ok,
                 Act::Back,

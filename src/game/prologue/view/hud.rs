@@ -1,6 +1,7 @@
 //! A HUD: só fica na tela o que muda a próxima decisão. Um kit por herói nos cantos
 //! de baixo, que entra na luta e sai sozinho. O resto aparece onde acontece. A dois,
 //! cada um só vê as teclas do próprio aparelho.
+mod bout;
 mod kits;
 mod thumbs;
 mod tips;
@@ -22,6 +23,7 @@ use crate::game::{
     camera::MainCamera,
     lang::{Lang, Spoken, t},
     prologue::{
+        folk::{EXTRAS, Soul},
         game::{Game, Hint, Notice, Voice},
         kit::Good,
     },
@@ -37,6 +39,52 @@ const TITLE: f32 = 2.75;
 pub const NAMES: [&str; 2] = ["heroi.rudeus", "heroi.mine"];
 const FACES: [&str; 2] = ["r_rudeus", "r_mine"];
 const TONES: [u32; 2] = [GOLD, PINK];
+
+/// O retrato, o nome e a cor de quem fala.
+fn bust(who: Voice) -> (&'static str, &'static str, u32) {
+    use Soul::*;
+    match who {
+        Voice::Rudeus => (FACES[RUDEUS], NAMES[RUDEUS], TONES[RUDEUS]),
+        Voice::Mine => (FACES[MINE], NAMES[MINE], TONES[MINE]),
+        Voice::Passer => ("r_morador", "morador.alguem", CREAM),
+        Voice::Folk(soul) => match soul {
+            Varga => ("r_varga", "morador.varga", 0x8fc0e8),
+            Odete => ("r_odete", "morador.odete", 0xf0b878),
+            Brasa => ("r_brasa", "morador.brasa", 0xff8a4a),
+            Selenio => ("r_selenio", "morador.selenio", 0xb49af0),
+            Tico => ("r_tico", "morador.tico", 0x8ed8a0),
+            Nilo => ("r_nilo", "morador.nilo", 0x7ab8c8),
+            Iris => ("r_iris", "morador.iris", 0x7fe0c8),
+            Faisca => ("r_faisca", "morador.faisca", 0x6fe6dc),
+            Extra(n) => {
+                let name = EXTRAS[n as usize];
+                let known = PASSERS.iter().find(|p| p.0 == name);
+                known.map_or(("r_morador", "morador.alguem", CREAM), |p| {
+                    (p.1, p.2, CREAM)
+                })
+            }
+        },
+    }
+}
+/// Os figurantes que falam: o nome nas regras, o retrato e o nome na tabela de textos.
+const PASSERS: [(&str, &str, &str); 16] = [
+    ("guarda_da_muralha", "r_guarda", "morador.guarda"),
+    ("guarda_do_portao", "r_portao", "morador.portao"),
+    ("sargento", "r_sargento", "morador.sargento"),
+    ("avo_do_lenco", "r_avo_lenco", "morador.avo_lenco"),
+    ("viuva", "r_viuva", "morador.viuva"),
+    ("avo_do_gorro", "r_avo_gorro", "morador.avo_gorro"),
+    ("padeira", "r_padeira", "morador.padeira"),
+    ("feirante", "r_feirante", "morador.feirante"),
+    ("lavadeira", "r_lavadeira", "morador.lavadeira"),
+    ("lenhador", "r_lenhador", "morador.lenhador"),
+    ("relojoeiro", "r_relojoeiro", "morador.relojoeiro"),
+    ("copista", "r_copista", "morador.copista"),
+    ("caldeireira", "r_caldeireira", "morador.caldeireira"),
+    ("runista", "r_runista", "morador.runista"),
+    ("carregador", "r_morador", "morador.alguem"),
+    ("escriba", "r_morador", "morador.alguem"),
+];
 
 /// O que as partes da HUD consultam neste quadro.
 struct Now<'a> {
@@ -202,6 +250,11 @@ pub struct Hud {
     last_pick: [usize; 2],
     clock: f32,
     mark: Option<(Vec2, f32)>,
+    /// A sopa: o quadro, a barra do calor e as três panelas.
+    soup: Option<(Entity, Entity, [Entity; 3])>,
+    /// O treino do pátio e o desafio que acabou de ser cumprido.
+    bout: Option<bout::Board>,
+    boast: Option<bout::Boast>,
 }
 
 /// O que se escreve ao lado do fantasma: a máquina, a Carga em uso, as que voltam para
@@ -245,7 +298,7 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         ui.cmd.entity(e).insert((shadow(), Visibility::Hidden));
         numbers.push(e);
     }
-    let pointers = (0..8).map(|_| pointer(&mut ui, &studio, root)).collect();
+    let pointers = (0..12).map(|_| pointer(&mut ui, &studio, root)).collect();
     let prompts = [(); 2].map(|()| tips::prompt(&mut ui, root));
     let signal = loose(&mut ui, root, 0., 0.);
     let aim = loose(&mut ui, root, 0., 0.);
@@ -315,6 +368,9 @@ pub fn build(mut ui: Ui, studio: Res<Studio>) {
         last_pick: [0; 2],
         clock: 0.,
         mark: None,
+        soup: None,
+        bout: None,
+        boast: None,
     });
 }
 
@@ -444,6 +500,8 @@ pub fn refresh(
     limbs(hud, &mut ui, &mut b, &now);
     around(hud, &ui, &mut b, &stage, &now, &sight);
     tips::boarding(hud, &mut ui, &mut b, &now, &sight);
+    warmth(hud, &mut ui, &mut b, &now);
+    bout::draw(hud, &mut ui, &mut b, &now);
     signal(hud, &mut ui, &mut b, &stage, &now, &sight);
     aiming(hud, &mut ui, &mut b, &now, &sight);
     for (k, e) in hud.numbers.iter().enumerate() {
@@ -535,8 +593,7 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
             ui.cmd.entity(old.root).despawn();
         }
         let left = l.who == Voice::Rudeus;
-        let who = if left { RUDEUS } else { MINE };
-        let tone = TONES[who];
+        let (photo, name, tone) = bust(l.who);
         let mut node = Node {
             align_items: AlignItems::Center,
             column_gap: px(13),
@@ -577,8 +634,8 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
         };
         node.overflow = Overflow::clip();
         // O retrato cora junto com ela, mas só na conversa.
-        let red = who == MINE && face::shy(face::mood(l.mood)).0 >= 0.6;
-        let photo = if red { "r_mine_corada" } else { FACES[who] };
+        let red = l.who == Voice::Mine && face::shy(face::mood(l.mood)).0 >= 0.6;
+        let photo = if red { "r_mine_corada" } else { photo };
         let face = studio.pic(ui, root, node, Pic::File(photo));
         ui.cmd.entity(face).insert(BorderColor::all(color(tone)));
         let side = ui
@@ -601,7 +658,7 @@ fn talk(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, s: &Seat) {
             height: px(20),
             ..default()
         });
-        word(ui, head, t!(NAMES[who]), 14., tone, false);
+        word(ui, head, t!(name), 14., tone, false);
         let skip = row(ui, head, 3.);
         let text = ui.label(side, 0., 0., "", 17., CREAM);
         let font = ui.font(15.).with_font_size(17.);
@@ -771,6 +828,82 @@ fn found(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, studio: &Studio, g: &Game, l
     }
 }
 
+/// Quanto a sopa ainda está quente, e quantas panelas faltam entregar.
+fn warmth(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
+    let (g, studio) = (now.g, now.studio);
+    let pots = g.cargo().pots as usize;
+    let on = pots > 0 && !g.scene;
+    if !on {
+        if let Some((root, ..)) = hud.soup {
+            b.show(root, false);
+        }
+        return;
+    }
+    let (root, fill, all) = *hud.soup.get_or_insert_with(|| {
+        let node = Node {
+            top: px(14),
+            height: px(44),
+            padding: UiRect::axes(px(12), px(6)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            column_gap: px(8),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(12)),
+            ..centered(0., 268., 44.)
+        };
+        let root = ui.panel(hud.root, node, 0x0b1424, 0.86);
+        ui.cmd
+            .entity(root)
+            .insert((BorderColor::all(color(0x5a4636)), Pickable::IGNORE));
+        let all = [(); 3].map(|()| {
+            let node = Node {
+                width: px(30),
+                height: px(30),
+                flex_shrink: 0.,
+                ..default()
+            };
+            studio.pic(ui, root, node, Pic::File("i_panela"))
+        });
+        let node = Node {
+            width: px(128),
+            height: px(12),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(6)),
+            overflow: Overflow::clip(),
+            ..default()
+        };
+        let bar = ui.panel(root, node, INK, 1.);
+        ui.cmd.entity(bar).insert(BorderColor::all(color(0x6a4a44)));
+        let node = Node {
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        };
+        (root, ui.panel(bar, node, 0xff8a3a, 1.), all)
+    });
+    b.show(root, true);
+    for (k, e) in all.into_iter().enumerate() {
+        let c = if k < pots {
+            Color::WHITE
+        } else {
+            Color::srgba(0.4, 0.45, 0.55, 0.35)
+        };
+        b.tint(e, c);
+    }
+    b.wide(fill, g.heat);
+    // De laranja a azul, e pulsando quando falta pouco.
+    let cold = color(0x6aa8e0).to_linear();
+    let warm = color(0xff8a3a)
+        .to_linear()
+        .mix(&cold, 1. - (g.heat * 1.6).min(1.));
+    let beat = if g.heat < 0.25 {
+        0.7 + 0.3 * (hud.clock * 8.).sin()
+    } else {
+        1.
+    };
+    b.fill(fill, Color::from(warm).with_alpha(beat));
+}
+
 /// A vida da Caldeira: o retrato dela, que perde as peças junto com o corpo, e uma
 /// barra em quatro quartos. A placa, os dois braços e a Fornalha.
 fn limbs(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now) {
@@ -915,6 +1048,26 @@ fn around(hud: &mut Hud, ui: &Ui, b: &mut Brush, stage: &Stage, now: &Now, sight
                 all.push((sight.at(f.chest() * SCALE), None, 0xff6a4a, false));
             }
         }
+        // Quem já está com a tecla de conversar em cima não precisa da marca.
+        let near: Vec<_> = [RUDEUS, MINE]
+            .into_iter()
+            .filter(|i| g.coop || *i == g.who)
+            .filter_map(|i| Some(g.folk[g.listener(i)?].soul))
+            .collect();
+        for goal in g.goals() {
+            if goal.here && near.contains(&goal.soul) {
+                continue;
+            }
+            // Quem chama tem o balão em cima da cabeça. Uma porta, a marca de sempre.
+            let (photo, _, tone) = bust(Voice::Folk(goal.soul));
+            let up = if goal.here {
+                goal.soul.size() * 2.3 + 0.35
+            } else {
+                2.7
+            };
+            let at = sight.at(goal.at * SCALE + Vec3::Y * up);
+            all.push((at, Some(Pic::File(photo)), tone, true));
+        }
         if let Some((p, y)) = g.mark.filter(|_| w.living() == 0) {
             let at = Vec3::new(p.x, w.ground(p, 0.).y + y, p.y) * SCALE + Vec3::Y * 0.9;
             // Um respiro antes de apontar o caminho.
@@ -940,6 +1093,8 @@ fn around(hud: &mut Hud, ui: &Ui, b: &mut Brush, stage: &Stage, now: &Now, sight
             all.push((at, pic, 0xff4a2a, false));
         }
     }
+    // Onde já há um rosto na borda: dois na mesma direção ficam lado a lado.
+    let mut taken: Vec<Vec2> = vec![];
     for (k, q) in hud.pointers.iter().enumerate() {
         let Some((at, pic, tone, always)) = all.get(k).copied() else {
             b.show(q.root, false);
@@ -971,9 +1126,20 @@ fn around(hud: &mut Hud, ui: &Ui, b: &mut Brush, stage: &Stage, now: &Now, sight
             54.
         };
         let side = (wide / 2. - inset) / a.cos().abs().max(1e-3);
-        let high = tall / 2. - if to.y < 0. { 80. } else { 122. };
+        // No alto do meio fica a barra da sopa.
+        let roof = if g.cargo().pots > 0 { 112. } else { 80. };
+        let high = tall / 2. - if to.y < 0. { roof } else { 122. };
         let high = high / a.sin().abs().max(1e-3);
-        let edge = middle + Vec2::from_angle(a) * side.min(high);
+        let mut edge = middle + Vec2::from_angle(a) * side.min(high);
+        let along = if high < side { Vec2::X } else { Vec2::Y };
+        let inward = -along * (edge - middle).dot(along).signum();
+        for _ in 0..60 {
+            if taken.iter().all(|t| t.distance(edge) > 52.) {
+                break;
+            }
+            edge += inward * 4.;
+        }
+        taken.push(edge);
         b.place(q.root, edge, 1., 0.);
         b.place(q.arrow, Vec2::ZERO, 1., a);
         b.tint(q.head, color(tone));

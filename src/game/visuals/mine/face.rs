@@ -334,9 +334,12 @@ pub struct Face {
 
 impl Face {
     pub fn new(names: &[String]) -> Self {
+        // Figurante tem dez formas, e a Faísca não mostra os dentes: neles o que falta só não
+        // aparece. Nos outros é erro do arquivo.
+        let whole = names.len() > 28;
         for (mood, shapes) in MOODS {
             for (shape, _) in shapes {
-                if !names.iter().any(|n| n == shape) {
+                if whole && !names.iter().any(|n| n == shape) {
                     error!("o rosto {mood} pede a forma {shape}, que o modelo não tem");
                 }
             }
@@ -464,7 +467,9 @@ impl Face {
         if let Some((mouth, open)) = speech
             && let Some(shape) = mouth.shape()
         {
-            add(shape, open);
+            // Rosto de poucas formas abre a boca de um jeito só.
+            let own = self.names.iter().any(|n| n == shape);
+            add(if own { shape } else { "fala_A" }, open);
         }
         // O sangue sobe depressa e demora a descer. A cabeça vai e volta no mesmo passo.
         let (red, away) = shy(mood);

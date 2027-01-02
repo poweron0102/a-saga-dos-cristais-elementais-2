@@ -1,6 +1,10 @@
 //! As dicas: a fileira da primeira vez, a de chamar máquina e a tecla em cima da
 //! máquina. A dois, cada um tem as suas, com o próprio rosto.
-use super::*;
+use super::{
+    super::{folk::crown, yard::notice_board},
+    *,
+};
+use crate::game::rules::Machine;
 
 /// Um comando na fileira: o desenho do que se faz, as teclas e, quando elas sozinhas
 /// não dizem nada, uma palavra.
@@ -350,37 +354,47 @@ pub fn prompt(ui: &mut Ui, root: Entity) -> Prompt {
     }
 }
 
-/// A tecla de subir, em cima da máquina ao alcance, e a de descer, na que vai explodir.
+/// A tecla de subir, em cima da máquina ao alcance, e a de descer, na que vai explodir. A
+/// mesma tecla puxa conversa com quem está perto.
 pub fn boarding(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, sight: &Sight) {
     let (g, w) = (now.g, &now.g.world);
     let quiet = g.scene || w.fleeing;
+    // Em que está a tecla: a máquina ou a pessoa, o lugar na tela e o desenho.
     let find = |who: usize| {
         let me = &w.heroes[who];
         if quiet || !g.coop && who != g.who {
             return None;
         }
+        let over = |m: &Machine, up: f32| m.pos() * SCALE + Vec3::Y * up;
         if let Some(id) = me.ride {
             let m = w.machine(id).filter(|m| m.panic > 0.)?;
-            return Some((m, 4., "i_sair"));
+            return Some((m.id, over(m, 4.), "i_sair"));
         }
         // Com o fantasma na mão o mesmo botão gira a peça.
         if !me.able() || g.ghost.is_some() && who == g.lead() {
             return None;
         }
+        if let Some(k) = g.listener(who) {
+            let at = crown(&g.folk[k]) + Vec3::Y * 0.4;
+            return Some((u32::MAX - 1 - k as u32, at, "i_fala"));
+        }
+        if g.reads(who) {
+            return Some((u32::MAX, notice_board(g), "i_quadro"));
+        }
         let m = w.machine(g.car_beside(who)?)?;
         let fits = m.panic <= 0. && m.seat(who).is_some();
-        fits.then_some((m, 2.7, "i_volante"))
+        fits.then_some((m.id, over(m, 2.7), "i_volante"))
     };
     let all = [RUDEUS, MINE].map(find);
-    let same = matches!(all, [Some(a), Some(b)] if a.0.id == b.0.id);
+    let same = matches!(all, [Some(a), Some(b)] if a.0 == b.0);
     let clock = hud.clock;
     for (who, q) in hud.prompts.iter_mut().enumerate() {
-        let found = all[who].and_then(|(m, up, file)| {
+        let found = all[who].and_then(|(_, place, file)| {
             let keys = usable(g, Deed::Mount, &now.seats[who]);
-            Some((m, up, *keys.first()?, Pic::File(file)))
+            Some((place, *keys.first()?, Pic::File(file)))
         });
         b.show(q.root, found.is_some());
-        let Some((m, up, key, pic)) = found else {
+        let Some((place, key, pic)) = found else {
             continue;
         };
         let sign = (key, pic, g.coop);
@@ -401,7 +415,7 @@ pub fn boarding(hud: &mut Hud, ui: &mut Ui, b: &mut Brush, now: &Now, sight: &Si
         // Os dois na mesma máquina ficam lado a lado.
         let side = if same { [-64., 64.][who] } else { 0. };
         let bob = (clock * 3.5).sin() * 2.;
-        let at = sight.at(m.pos() * SCALE + Vec3::Y * up);
+        let at = sight.at(place);
         let touch = matches!(key, Key::Spot(_));
         // O aviso é o próprio botão, e tem de caber na ponta do dedo.
         let size = if touch { 1.7 * now.places.k } else { 1. };

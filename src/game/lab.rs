@@ -328,7 +328,8 @@ fn advance(world: &mut World) {
             // prologo <área 1..8> [leve|normal|dificil] [robo]: abre o prólogo ali,
             // com o que a dupla teria. O robô joga no lugar de quem joga.
             // prologo bench [vezes]: o mapa gigante, com o prólogo repetido.
-            // prologo cidade|taverna|oficina|porao: a cidade que vem depois dele.
+            // prologo cidade|taverna|oficina|porao [livre]: a cidade que vem depois dele. Com
+            // `livre`, a chegada já passou.
             "prologo" => {
                 use super::prologue::{
                     bench, city,
@@ -349,7 +350,10 @@ fn advance(world: &mut World) {
                     let all = ["cidade", "taverna", "oficina", "porao"];
                     all.iter().position(|a| a == w)
                 }) {
-                    Kit::arriving(city::TOWN + n, level)
+                    let mut kit = Kit::arriving(city::TOWN + n, level);
+                    // Depois da conversa na taverna, com as missões por pedir.
+                    kit.errands.settled = words.contains(&"livre");
+                    kit
                 } else {
                     Kit::arriving(number(0).unwrap_or(1).saturating_sub(1), level)
                 };

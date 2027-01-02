@@ -674,6 +674,23 @@ pub fn saw_cart() -> Plan {
     ])
 }
 
+/// O "Touro a jato", o primeiro desenho do Tobias: dois espinhos na frente, quatro rodas e
+/// dois rojões atrás.
+pub fn jet_bull() -> Plan {
+    Plan::build(&[
+        (CORE, FRONT, Part::Block, None),
+        ([0, 0, -1], RIGHT, Part::Block, None),
+        ([0, 0, -1], FRONT, Part::Spikes, None),
+        ([1, 0, -1], FRONT, Part::Spikes, None),
+        (CORE, RIGHT, Part::Wheel, None),
+        (CORE, BACK, Part::Block, None),
+        ([0, 0, 1], RIGHT, Part::Wheel, None),
+        ([0, 0, 1], BACK, Part::Rocket, None),
+        ([0, 0, 1], UP, Part::Block, None),
+        ([0, 1, 1], BACK, Part::Rocket, None),
+    ])
+}
+
 pub fn duo_cart() -> Plan {
     Plan::build(&[
         (CORE, FRONT, Part::Block, None),

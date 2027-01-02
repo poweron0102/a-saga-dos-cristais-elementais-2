@@ -4,7 +4,8 @@
 //!
 //! As plantas estão em `plans.rs`. A história, em `docs/HISTORIA.md`.
 use super::{
-    game::{Cx, Game},
+    game::Game,
+    kit::Kit,
     rooms::{Area, Theme},
     sculpt::*,
 };
@@ -12,6 +13,10 @@ use bevy::prelude::*;
 use std::sync::OnceLock;
 
 mod plans;
+mod story;
+pub mod yard;
+
+pub use story::story;
 
 pub const TOWN: usize = 20;
 pub const TAVERN: usize = 21;
@@ -118,6 +123,23 @@ pub fn built(n: usize) -> bool {
     n < TOWN + AREAS.len()
 }
 
+/// A porta está aberta para a dupla? A oficina do casal só abre com a missão do Tico.
+pub fn open(kit: &Kit, to: usize) -> bool {
+    built(to) && (to != WORKSHOP || kit.errands.workshop())
+}
+/// A marca por onde se sai desta sala para chegar àquela.
+pub fn toward(from: usize, to: usize) -> Option<char> {
+    // De dentro para fora: a porta que dá em `to`, ou na sala que leva a ela.
+    let mut step = to;
+    while let Some(d) = way_in(step) {
+        if d.from == from {
+            return Some(d.mark);
+        }
+        step = d.from;
+    }
+    way_in(from).map(|_| 'S')
+}
+
 /// A faixa do mapa em que esta fileira cai, e de quem ela é.
 fn band(z: f32) -> &'static Area {
     let n = (z - OPEN as f32) / APART as f32 + 0.5;
@@ -130,7 +152,7 @@ pub fn theme(z: f32) -> Theme {
 /// Quanto o olhar sobe neste ponto do mapa, de 0 a 1, em blocos. Na praça a câmera se
 /// inclina para trás, e a torre do relógio cabe no quadro.
 pub fn gaze(at: Vec2) -> f32 {
-    let p = at - (AREAS[0].at + MARGIN).as_vec2();
+    let p = at - corner();
     let up = ((33. - p.y) / 9.).clamp(0., 1.);
     let aside = ((20. - (p.x - 50.).abs()) / 5.).clamp(0., 1.);
     let k = up * aside;
@@ -151,11 +173,17 @@ pub fn quarter(x: f32, z: f32) -> usize {
 
 /// O meio da praça do relógio, em blocos do mapa.
 pub fn square() -> Vec3 {
-    let p = (AREAS[0].at + MARGIN).as_vec2() + Vec2::new(50., 21.5);
+    let p = corner() + Vec2::new(50., 21.5);
     Vec3::new(p.x, plans::UPPER, p.y)
 }
 
-pub fn map() -> Room {
+/// O zero da planta da cidade, na conta da tela.
+pub fn corner() -> Vec2 {
+    (AREAS[0].at + MARGIN).as_vec2()
+}
+
+/// O mapa como foi esculpido, antes de alguém mexer nele.
+pub fn room() -> &'static Room {
     static MAP: OnceLock<Room> = OnceLock::new();
     MAP.get_or_init(|| {
         let last = AREAS.last().unwrap();
@@ -178,19 +206,9 @@ pub fn map() -> Room {
             }
         })
     })
-    .clone()
 }
-
-/// O que acontece na cidade. Por enquanto ela só espera a dupla, com o carro parado na
-/// estrada.
-pub async fn story(cx: Cx) {
-    // Quem continua de dentro de uma casa só vê o carro ao sair dela.
-    cx.until(|g| g.room == TOWN).await;
-    cx.with(|g| {
-        if g.world.machines.is_empty() {
-            park(g, g.spot('X'));
-        }
-    });
+pub fn map() -> Room {
+    room().clone()
 }
 
 /// O carro de dois lugares, parado e virado para o norte.
@@ -208,7 +226,7 @@ mod tests {
     use crate::game::{
         prologue::{
             game::{Notice, Session, Turn},
-            kit::{Kit, Level},
+            kit::{Kit, Level, Step},
             rooms::{self, slot, spot},
         },
         rules::{
@@ -217,8 +235,12 @@ mod tests {
         },
     };
 
+    /// A cidade depois da chegada, com a oficina já aberta.
     fn play(room: usize, coop: bool) -> Session {
-        let mut s = Session::new(Kit::arriving(room, Level::Normal), coop);
+        let mut kit = Kit::arriving(room, Level::Normal);
+        kit.errands.settled = true;
+        kit.errands.spark = Step::Going;
+        let mut s = Session::new(kit, coop);
         run(&mut s, 0.2);
         s
     }
@@ -353,7 +375,8 @@ mod tests {
 
     #[test]
     fn do_fim_do_prologo_se_chega_a_cidade_com_tudo() {
-        let mut s = play(rooms::HEART, false);
+        let mut s = Session::new(Kit::arriving(rooms::HEART, Level::Normal), false);
+        run(&mut s, 0.2);
         let before = s.game.lock().unwrap().kit.clone();
         // Como na partida: a cortina do fim fecha, e o mundo para quando ela ia abrir.
         s.game.lock().unwrap().draw(Turn::End, 1.4);
@@ -368,15 +391,17 @@ mod tests {
             assert!(g.ended && g.curtain.is_some());
             g.descend();
         }
-        run(&mut s, 1.5);
+        run(&mut s, 4.5);
         let g = s.game.lock().unwrap();
+        assert!(g.scene, "a dupla sobe o morro conversando");
         assert_eq!((g.room, g.map()), (TOWN, rooms::Map::City));
         assert!(!g.ended && g.world.boiler.is_none());
         assert_eq!((&g.kit.stock, &g.kit.plans), (&before.stock, &before.plans));
-        assert_eq!(g.world.machines.len(), 1, "o carro espera na estrada");
+        assert_eq!(g.world.machines.len(), 1, "é de carro que se chega");
+        assert!(g.world.heroes.iter().all(|h| h.ride.is_some()));
         assert_eq!(g.memory().room, TOWN, "o save continua daqui");
-        let line = g.line.as_ref().map(|l| l.name());
-        assert!(g.quiet(), "conversa do prólogo na cidade: {line:?}");
+        let line = g.line.as_ref().map(|l| l.talk.clone());
+        assert_eq!(line.as_deref(), Some("combinado"));
     }
 
     /// As conversas que esperavam um baú do mapa velho achavam que alguém o tinha pegado.
@@ -507,7 +532,10 @@ mod tests {
         let w = r.land.w as usize;
         for i in (0..r.land.cells.len()).filter(|i| r.land.walkable(*i)) {
             let (x, z) = ((i % w) as i32 - MARGIN, (i / w) as i32 - MARGIN);
-            if theme(z as f32) == Theme::Ash {
+            // O abismo do pátio é de propósito: quem cai nele volta para a beirada.
+            let p = Vec2::new(x as f32, z as f32) + 0.5;
+            let yard = yard::within((p + MARGIN as f32) * CELL);
+            if theme(z as f32) == Theme::Ash && !yard {
                 let near = [i - 1, i + 1, i - w, i + w];
                 let pit = near.iter().any(|k| r.land.cells[*k].tile == Tile::Void);
                 assert!(!pit, "buraco ao lado de {x}, {z}");
@@ -581,6 +609,25 @@ mod tests {
             let at = mark(&r, TOWN, 'C', k);
             assert!(reaches(&r.land, start, at, STEP), "até {k}");
             assert!(reaches(&r.land, at, start, STEP), "de {k}");
+        }
+    }
+
+    /// Os portões dos Veios ainda não abrem, e quem chega neles fica sabendo.
+    #[test]
+    fn portao_de_veio_avisa_que_esta_fechado() {
+        for k in 0..4 {
+            let mut s = play(TOWN, false);
+            {
+                let mut g = s.game.lock().unwrap();
+                let at = g.spots(TOWN, 'q')[k];
+                let y = g.world.land.floor(at, 99.);
+                g.world.heroes[RUDEUS].place(at, y);
+            }
+            run(&mut s, 0.3);
+            let g = s.game.lock().unwrap();
+            let said = g.notice.map(|n| n.0);
+            assert_eq!(said, Some(Notice::Says("aviso.trancada")), "portão {k}");
+            assert_eq!(g.room, TOWN);
         }
     }
 

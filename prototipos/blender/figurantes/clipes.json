@@ -1,0 +1,230 @@
+[
+ {
+  "nome": "parada",
+  "legenda": "Parada",
+  "dura": 4.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   14.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "andar",
+  "legenda": "Anda",
+  "dura": 0.8333,
+  "laco": true,
+  "velocidade": 0.3764,
+  "impacto": null,
+  "abre": [
+   14.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "correr",
+  "legenda": "Corre",
+  "dura": 0.4667,
+  "laco": true,
+  "velocidade": 1.3438,
+  "impacto": null,
+  "abre": [
+   14.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "conversa",
+  "legenda": "Conversa",
+  "dura": 3.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "conversa_brava",
+  "legenda": "Reclama",
+  "dura": 1.5,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "rir",
+  "legenda": "Ri com a mão na barriga",
+  "dura": 1.5,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "susto",
+  "legenda": "Leva um susto",
+  "dura": 0.9,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   14.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "pensar",
+  "legenda": "Pensa, mão no queixo",
+  "dura": 3.4,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "nome": "comemorar",
+  "legenda": "Comemora",
+  "dura": 1.5,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "nome": "acenar",
+  "legenda": "Acena",
+  "dura": 1.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "triste",
+  "legenda": "Cabisbaixa",
+  "dura": 4.0,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "nome": "tedio",
+  "legenda": "Espera, sem paciência",
+  "dura": 3.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   14.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "apontar",
+  "legenda": "Aponta",
+  "dura": 1.3,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   14.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "dar_de_ombros",
+  "legenda": "Dá de ombros",
+  "dura": 1.2,
+  "laco": false,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   14.0,
+   14.0
+  ]
+ },
+ {
+  "nome": "sentada",
+  "legenda": "Sentada, mãos no colo",
+  "dura": 4.4,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "nome": "sentada_comer",
+  "legenda": "Toma sopa",
+  "dura": 3.2,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "nome": "sentada_conversa",
+  "legenda": "Conversa sentada",
+  "dura": 3.6,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "nome": "frio",
+  "legenda": "Com frio, se abraça e bate o pé",
+  "dura": 2.8,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "nome": "frio_maos",
+  "legenda": "Com frio, assopra e esfrega as mãos",
+  "dura": 3.2,
+  "laco": true,
+  "velocidade": 0.0,
+  "impacto": null,
+  "abre": [
+   0.0,
+   0.0
+  ]
+ }
+]

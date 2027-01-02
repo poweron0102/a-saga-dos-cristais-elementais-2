@@ -6,6 +6,7 @@
 //! do chão: `x` para o leste e `y` para o sul. Frente é o norte, `-y`.
 pub mod boiler;
 mod cast;
+mod feats;
 mod foe;
 pub mod hammer;
 mod hero;
@@ -19,6 +20,7 @@ mod tests;
 pub use boiler::Boiler;
 #[allow(unused_imports)]
 pub use cast::{Cast, DIVE, Shape};
+pub use feats::Feat;
 pub use foe::{Foe, Kind, Limb};
 pub use hero::{HEAL_WAIT, Hero};
 pub use land::Land;
@@ -305,6 +307,8 @@ pub enum Cue {
     },
     /// A Mine quebrou a pedra no ar.
     Swatted(Vec3),
+    /// Aconteceu uma façanha.
+    Feat(Feat),
 }
 
 /// Marca vermelha no chão, que enche até a pancada.
@@ -374,6 +378,21 @@ pub struct Arrival {
     pub t: f32,
     pub kind: Kind,
     pub at: Vec2,
+    /// A que distância desse ponto ele pode aparecer, em passos.
+    pub spread: f32,
+}
+
+/// O que a dupla ganhou para sempre. Cada número é um nível.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Boons {
+    /// 10% a mais de vida para os dois.
+    pub life: u32,
+    /// 15 a mais de mana, e 1,5 a mais por segundo.
+    pub mana: u32,
+    /// 10% a mais de dano em tudo. Por dentro, o inimigo nasce com menos vida.
+    pub force: u32,
+    /// 2 a mais de Carga por máquina e 4 a mais em campo.
+    pub load: u32,
 }
 
 pub(super) type Later = Box<dyn FnOnce(&mut World) + Send + Sync>;
@@ -394,6 +413,7 @@ pub struct World {
     pub mana: f32,
     pub rigor: Rigor,
     pub limits: Limits,
+    boons: Boons,
     pub heroes: [Hero; 2],
     pub foes: Vec<Foe>,
     pub machines: Vec<Machine>,
@@ -418,6 +438,12 @@ pub struct World {
     pub burned: bool,
     /// Quantos caíram de cada jeito.
     pub falls: std::collections::HashMap<Mode, u32>,
+    /// Quando cada um dos últimos foi cortado.
+    cuts: Vec<f32>,
+    /// Um barril está estourando agora.
+    bursting: bool,
+    /// Quem age agora é uma máquina sem ninguém nela.
+    unmanned: bool,
     pub rng: Rng,
     pub(super) echoes: Vec<(f32, Arc<Node>, cast::Origin)>,
     later: Vec<(f32, Later)>,
@@ -442,6 +468,7 @@ impl World {
             mana: 100.,
             rigor,
             limits: Limits::PROLOGUE,
+            boons: default(),
             heroes,
             foes: vec![],
             machines: vec![],
@@ -459,6 +486,9 @@ impl World {
             asked: -9.,
             burned: false,
             falls: default(),
+            cuts: vec![],
+            bursting: false,
+            unmanned: false,
             rng: Rng::new(0x5eed_1234),
             echoes: vec![],
             later: vec![],
@@ -475,6 +505,36 @@ impl World {
             world.foe_mut(id).unwrap().born = 0.;
         }
         world
+    }
+
+    /// Passa a valer o que a dupla ganhou. Quem ganha vida já fica com ela cheia na parte
+    /// nova.
+    pub fn empower(&mut self, b: Boons) {
+        let mana = self.mana_max();
+        self.boons = b;
+        self.mana += (self.mana_max() - mana).max(0.);
+        let Limits { project, field } = Limits::PROLOGUE;
+        self.limits = Limits {
+            project: project + 2 * b.load,
+            field: field + 4 * b.load,
+        };
+        let max = 100. * (1. + 0.1 * b.life as f32);
+        for h in &mut self.heroes {
+            h.hp = if h.down > 0. {
+                h.hp
+            } else {
+                h.hp + (max - h.max).max(0.)
+            }
+            .min(max);
+            h.max = max;
+        }
+    }
+    pub fn mana_max(&self) -> f32 {
+        100. + 15. * self.boons.mana as f32
+    }
+    /// Vida de quem nasce agora, em partes da que está na ficha dele.
+    pub(super) fn toughness(&self) -> f32 {
+        self.rigor.hp / (1. + 0.1 * self.boons.force as f32)
     }
 
     pub fn id(&mut self) -> u32 {
@@ -945,7 +1005,8 @@ impl World {
     pub fn step(&mut self, dt: f32) {
         self.time += dt;
         self.zone = self.surround();
-        self.mana = (self.mana + dt * 15.).min(100.);
+        let gain = 15. + 1.5 * self.boons.mana as f32;
+        self.mana = (self.mana + dt * gain).min(self.mana_max());
         self.replan(dt);
         self.foes.retain(|f| !f.dead);
         self.step_casts(dt);

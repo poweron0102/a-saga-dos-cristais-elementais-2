@@ -147,6 +147,8 @@ pub struct Tap {
 #[derive(Resource, Default)]
 pub struct Focus {
     levels: Vec<(usize, usize)>,
+    /// Quantos itens por fileira na tela de cima. Com zero ou um é uma lista.
+    across: usize,
     pub click: bool,
     /// A tela de cima lê cada aparelho por conta própria, e o [`Nav`] fica quieto.
     pub raw: bool,
@@ -160,11 +162,16 @@ impl Focus {
             self.levels.push((0, 1));
         }
         self.levels.push((at.min(count.max(1) - 1), count.max(1)));
-        (self.click, self.raw) = (false, false);
+        (self.click, self.raw, self.across) = (false, false, 1);
+    }
+    /// O mesmo, com os itens em fileiras de `across`: os lados também andam.
+    pub fn grid(&mut self, depth: usize, count: usize, at: usize, across: usize) {
+        self.open(depth, count, at);
+        self.across = across;
     }
     pub fn close(&mut self, depth: usize) {
         self.levels.truncate(depth - 1);
-        (self.click, self.raw) = (false, false);
+        (self.click, self.raw, self.across) = (false, false, 1);
     }
     pub fn at(&self, depth: usize) -> usize {
         self.levels.get(depth - 1).map_or(0, |l| l.0)
@@ -309,11 +316,41 @@ fn navigate(
     };
     let next = if focus.raw { Nav::default() } else { next };
     nav.set_if_neq(next);
-    if next.up != next.down
+    let across = focus.across;
+    if across > 1 {
+        let by = IVec2::new(
+            i32::from(next.right) - i32::from(next.left),
+            i32::from(next.down) - i32::from(next.up),
+        );
+        if by != IVec2::ZERO
+            && let Some((at, count)) = focus.levels.last_mut()
+        {
+            *at = wander(*at, *count, across, by);
+        }
+    } else if next.up != next.down
         && let Some((at, count)) = focus.levels.last_mut()
     {
         *at = (*at + if next.down { 1 } else { *count - 1 }) % *count;
     }
+}
+
+/// Anda num quadro de fileiras. Quem passa da ponta volta pelo outro lado, e na última
+/// fileira, se ela for curta, para no fim dela.
+fn wander(at: usize, count: usize, across: usize, by: IVec2) -> usize {
+    let rows = count.div_ceil(across) as i32;
+    let (x, y) = ((at % across) as i32, (at / across) as i32);
+    let y = (y + by.y).rem_euclid(rows);
+    let wide = if y + 1 == rows {
+        count - (rows as usize - 1) * across
+    } else {
+        across
+    } as i32;
+    let x = if by.x == 0 {
+        x.min(wide - 1)
+    } else {
+        (x + by.x).rem_euclid(wide)
+    };
+    (y * across as i32 + x) as usize
 }
 
 type Row<'a> = (&'a Item, &'a mut BackgroundColor, &'a mut BorderColor);

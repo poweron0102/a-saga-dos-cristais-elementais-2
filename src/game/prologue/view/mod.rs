@@ -7,6 +7,7 @@ mod camera;
 mod canvas;
 mod cues;
 mod desk;
+mod folk;
 mod fx;
 pub mod glyphs;
 mod ground;
@@ -26,6 +27,7 @@ mod town;
 pub mod vista;
 mod wand;
 pub mod widgets;
+mod yard;
 
 use super::{
     bench, city,
@@ -35,7 +37,7 @@ use super::{
 use crate::game::{
     GameState,
     camera::MainCamera,
-    rules::{TICK, World, gap, land::SCALE},
+    rules::{TICK, gap, land::SCALE},
     sound::Score,
     visuals::{
         art::{self, Art, Painter, yaw},
@@ -86,6 +88,11 @@ impl Plugin for PrologueView {
                         actors::foes,
                         actors::machines,
                         actors::things,
+                        folk::prepare,
+                        folk::gather,
+                        folk::act,
+                        folk::errands,
+                        yard::lids,
                         staging::dress,
                         actors::veil,
                         actors::trace,
@@ -141,6 +148,8 @@ impl Plugin for PrologueView {
         desk::plugin(app);
         menus::plugin(app);
         actors::plugin(app);
+        folk::plugin(app);
+        yard::plugin(app);
         boss::plugin(app);
         vista::plugin(app);
     }
@@ -182,6 +191,8 @@ pub enum Body {
     Foe(u32),
     Machine(u32),
     Cast(u32),
+    /// Alguém da cidade, pelo lugar na lista.
+    Folk(usize),
     Boss,
 }
 
@@ -312,6 +323,12 @@ impl Stage {
     #[cfg(feature = "lab")]
     pub fn film(&mut self, order: &str) {
         let words: Vec<&str> = order.split_whitespace().collect();
+        let feat = |n: &str| {
+            let n: usize = n.parse().ok()?;
+            crate::game::rules::Feat::ALL
+                .get(n.wrapping_sub(1))
+                .copied()
+        };
         match words.as_slice() {
             // Os dois param e ninguém se machuca.
             ["solo"] => {
@@ -341,10 +358,49 @@ impl Stage {
             // cidade. Sem número, prende os quatro.
             ["veios", which @ ..] => {
                 let mut g = self.game();
-                for k in 0..4 {
-                    g.kit.freed[k] = which.iter().any(|w| w.parse() == Ok(k + 1));
+                for (k, freed) in g.kit.freed.iter_mut().enumerate() {
+                    *freed = which.iter().any(|w| w.parse() == Ok(k + 1));
                 }
                 g.rebuild();
+            }
+            // missoes <tico> <varga> <odete>: refaz a cidade com cada missão neste ponto, de 0,
+            // que ninguém pediu ainda, a 3, feita.
+            ["missoes", steps @ ..] => {
+                use super::kit::Step::*;
+                let at = |k: usize| match steps.get(k) {
+                    Some(&"1") => Going,
+                    Some(&"2") => Back,
+                    Some(&"3") => Done,
+                    _ => New,
+                };
+                let mut g = self.game();
+                let e = &mut g.kit.errands;
+                (e.settled, e.closed) = (true, false);
+                (e.spark, e.coat, e.soup) = (at(0), at(1), at(2));
+                e.served = [e.soup > Going; 3];
+                if e.spark == Done {
+                    let sketch = super::kit::Good::Sketch(super::kit::Sketch::JetBull);
+                    g.kit.gain(sketch, 1);
+                }
+                g.rebuild();
+            }
+            // desafios <n...>: cumpre estes, de 1 a 17, sem festa. cumpre <n>: cumpre um com
+            // a faixa na tela. treino <1..5>: o sargento abre os alçapões.
+            ["desafios", which @ ..] => {
+                let mut g = self.game();
+                for f in which.iter().filter_map(|n| feat(n)) {
+                    g.boast(f);
+                }
+                g.yard.boasts.clear();
+            }
+            ["cumpre", n] => {
+                if let Some(f) = feat(n) {
+                    self.game().boast(f);
+                }
+            }
+            ["treino", n] => {
+                let n = n.parse().unwrap_or(1usize).clamp(1, 5) - 1;
+                self.game().yard.order = Some(super::city::yard::Order::Start(n));
             }
             // mirante <1|2>: a dupla aparece no do passo ou no do fim, e a câmera vira.
             // Sem número, ela volta.
@@ -571,7 +627,8 @@ pub fn report(world: &bevy::ecs::world::World) -> String {
     )
 }
 
-fn poses(w: &World) -> HashMap<Body, Pose> {
+fn poses(g: &Game) -> HashMap<Body, Pose> {
+    let w = &g.world;
     let mut all = HashMap::default();
     let mut add = |who, at, angle| {
         all.insert(who, Pose { at, angle });
@@ -591,6 +648,9 @@ fn poses(w: &World) -> HashMap<Body, Pose> {
     }
     for c in &w.casts {
         add(Body::Cast(c.id), c.pos(), 0.);
+    }
+    for (k, p) in g.folk.iter().enumerate().filter(|f| f.1.room == g.room) {
+        add(Body::Folk(k), p.pos(), crate::game::rules::angle_of(p.dir));
     }
     if let Some(b) = &w.boiler {
         add(Body::Boss, b.pos(), b.angle);
@@ -794,7 +854,7 @@ fn advance(time: Res<Time>, mut stage: ResMut<Stage>) {
         }
         #[cfg(feature = "lab")]
         let began = std::time::Instant::now();
-        stage.past = poses(&stage.shared.lock().unwrap().world);
+        stage.past = poses(&stage.shared.lock().unwrap());
         stage.session.get_mut().unwrap().tick();
         #[cfg(feature = "lab")]
         stage

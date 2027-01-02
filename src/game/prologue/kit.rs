@@ -4,8 +4,8 @@ use super::rooms::Map;
 use crate::game::{
     lang::t,
     rules::{
-        Rigor,
-        parts::{Family, Part, Plan},
+        Boons, Feat, Rigor,
+        parts::{self, Family, Part, Plan},
         spell::{Circle, Form, Gem, Rune, Spell, circle, ring},
     },
     settings::{read, write},
@@ -35,11 +35,91 @@ pub const LATER: [(&str, &str); 2] = [
     ("Porta de bobina", "fim.bobina"),
 ];
 
-/// Uma coisa que se acha: peça de máquina ou peça de magia.
+/// Um desenho do Tobias: um projeto pronto, que a Oficina monta se houver as peças.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Sketch {
+    /// O do porão da oficina fechada: chifres na frente e dois rojões atrás.
+    JetBull,
+}
+
+impl Sketch {
+    pub const ALL: [Self; 1] = [Self::JetBull];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::JetBull => t!("desenho.touro"),
+        }
+    }
+    pub fn plan(self) -> Plan {
+        match self {
+            Self::JetBull => parts::jet_bull(),
+        }
+    }
+}
+
+/// O que se ganha para sempre, em níveis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Perk {
+    Life,
+    Mana,
+    Force,
+    Load,
+}
+
+impl Perk {
+    pub fn name(self) -> &'static str {
+        t!(match self {
+            Self::Life => "melhoria.vida",
+            Self::Mana => "melhoria.mana",
+            Self::Force => "melhoria.dano",
+            Self::Load => "melhoria.carga",
+        })
+    }
+}
+
+/// Uma coisa que se acha: peça de máquina, peça de magia, desenho ou melhoria.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Good {
     Part(Part),
     Rune(Rune),
+    Sketch(Sketch),
+    Perk(Perk),
+}
+
+/// Em que ponto uma missão da cidade está.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Step {
+    #[default]
+    New,
+    Going,
+    /// O pedido está feito. Falta contar a quem pediu.
+    Back,
+    Done,
+}
+
+/// O que a dupla já fez pela cidade.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Errands {
+    /// A conversa na taverna já aconteceu, e a dupla anda por conta própria.
+    pub settled: bool,
+    /// A Faísca do Tico, o casaco da Varga e a sopa da Odete.
+    pub spark: Step,
+    pub coat: Step,
+    pub soup: Step,
+    /// Em quais das três casas a sopa já chegou.
+    pub served: [bool; 3],
+    /// A tela de "continua" já apareceu.
+    pub closed: bool,
+}
+
+impl Errands {
+    pub fn all(&self) -> bool {
+        [self.spark, self.coat, self.soup] == [Step::Done; 3]
+    }
+    /// A oficina fechada abre com a missão do Tico.
+    pub fn workshop(&self) -> bool {
+        self.spark != Step::New
+    }
 }
 
 impl Good {
@@ -47,11 +127,17 @@ impl Good {
         match self {
             Self::Part(p) => p.name(),
             Self::Rune(r) => r.name(),
+            Self::Sketch(s) => s.name(),
+            Self::Perk(p) => p.name(),
         }
     }
-    /// Formas são aprendidas e não acabam. Toda máquina nasce com uma Fornalha.
+    /// Formas, desenhos e melhorias são aprendidos e não acabam. Toda máquina nasce com uma
+    /// Fornalha.
     pub fn endless(self) -> bool {
-        matches!(self, Self::Rune(Rune::Form(_)) | Self::Part(Part::Furnace))
+        matches!(
+            self,
+            Self::Rune(Rune::Form(_)) | Self::Part(Part::Furnace) | Self::Sketch(_) | Self::Perk(_)
+        )
     }
 }
 
@@ -78,6 +164,14 @@ impl Level {
             Self::Normal => "nivel.normal.sobre",
             Self::Hard => "nivel.dificil.sobre",
         })
+    }
+    /// Quanto tempo a mais se tem quando o relógio corre.
+    pub fn calm(self) -> f32 {
+        match self {
+            Self::Easy => 1.6,
+            Self::Normal => 1.,
+            Self::Hard => 0.8,
+        }
     }
     pub fn rigor(self) -> Rigor {
         match self {
@@ -108,6 +202,12 @@ pub struct Kit {
     pub said: BTreeSet<String>,
     /// Os Veios que a dupla já soltou: Fogo, Água, Terra e Ar.
     pub freed: [bool; 4],
+    /// O que a dupla já fez pela cidade.
+    pub errands: Errands,
+    /// Os desafios do quadro que ela já cumpriu.
+    pub feats: BTreeSet<Feat>,
+    /// O melhor tempo em cada treino do pátio, em segundos.
+    pub records: BTreeMap<String, f32>,
     pub seconds: f32,
     pub falls: u32,
     /// Quanto da placa da Caldeira se foi na fuga, de 0 a 1.
@@ -180,8 +280,18 @@ impl Kit {
     }
     pub fn gain(&mut self, g: Good, n: u32) {
         let have = self.stock.entry(g).or_default();
-        let form = matches!(g, Good::Rune(Rune::Form(_)));
-        *have = if form { 1 } else { *have + n };
+        let known = matches!(g, Good::Rune(Rune::Form(_)) | Good::Sketch(_));
+        *have = if known { 1 } else { *have + n };
+    }
+    /// O que as melhorias ganhas valem nas regras.
+    pub fn boons(&self) -> Boons {
+        let level = |p| self.has(Good::Perk(p));
+        Boons {
+            life: level(Perk::Life),
+            mana: level(Perk::Mana),
+            force: level(Perk::Force),
+            load: level(Perk::Load),
+        }
     }
     /// Quantos projetos a Oficina tem: um por Fornalha. O prólogo só dá uma.
     pub fn bays(&self) -> usize {
@@ -197,6 +307,7 @@ impl Kit {
                 .flat_map(|c| c.iter())
                 .filter(|(k, x)| **x == r && ring(**k) <= RINGS)
                 .count() as u32,
+            Good::Sketch(_) | Good::Perk(_) => 0,
         }
     }
     /// Projetos e magias só usam o que existe?
@@ -235,6 +346,24 @@ impl Kit {
             })
             .filter(|(_, own)| !own.is_empty())
             .collect()
+    }
+    pub fn sketches(&self) -> Vec<Sketch> {
+        let all = Sketch::ALL.into_iter();
+        all.filter(|s| self.has(Good::Sketch(*s)) > 0).collect()
+    }
+    /// O que falta para montar este desenho na vaga `slot`, desmontando o que há nela.
+    pub fn missing(&self, sketch: Sketch, slot: usize) -> Vec<(Part, u32)> {
+        let plan = sketch.plan();
+        let now = &self.plans[slot];
+        let mut out = vec![];
+        for p in Part::ALL.into_iter().filter(|p| *p != Part::Furnace) {
+            let have = self.left(Good::Part(p)) + now.count(p);
+            let need = plan.count(p);
+            if need > have {
+                out.push((p, need - have));
+            }
+        }
+        out
     }
     pub fn runes(&self) -> Vec<Rune> {
         Rune::ALL
@@ -349,6 +478,36 @@ mod tests {
         assert!(kit.sound());
         kit.stock.insert(Good::Part(Part::Wheel), 3);
         assert!(!kit.sound());
+    }
+
+    /// O desenho diz o que falta, conta o que a vaga já usa e cabe no limite do fim do jogo.
+    #[test]
+    fn desenho_monta_so_com_o_que_ha() {
+        use crate::game::rules::parts::Limits;
+        for s in Sketch::ALL {
+            assert!(s.plan().ready() && s.plan().charge() <= Limits::FULL.project);
+        }
+        let mut kit = Kit::arriving(super::super::rooms::CHASE, Level::Normal);
+        assert!(kit.sketches().is_empty());
+        kit.gain(Good::Sketch(Sketch::JetBull), 1);
+        kit.gain(Good::Sketch(Sketch::JetBull), 1);
+        assert_eq!(
+            kit.sketches(),
+            [Sketch::JetBull],
+            "o mesmo papel não se repete"
+        );
+        let lack = kit.missing(Sketch::JetBull, 0);
+        assert!(lack.iter().any(|m| m.0 == Part::Rocket));
+        // As rodas do carro que está na vaga servem para ele.
+        assert!(lack.iter().all(|m| m.0 != Part::Wheel));
+        for (part, n) in lack {
+            kit.gain(Good::Part(part), n);
+        }
+        assert!(kit.missing(Sketch::JetBull, 0).is_empty());
+        kit.plans[0] = Sketch::JetBull.plan();
+        assert!(kit.sound());
+        let text = ron::to_string(&kit).unwrap();
+        assert_eq!(ron::from_str::<Kit>(&text).unwrap(), kit);
     }
 
     #[test]

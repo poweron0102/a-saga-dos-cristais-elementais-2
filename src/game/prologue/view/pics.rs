@@ -5,7 +5,7 @@ use super::{
     actors::{fit, seat_of},
 };
 use crate::game::{
-    prologue::kit::Good,
+    prologue::kit::{Good, Perk},
     rules::{
         parts::{Part, Plan},
         spell::{Effect, Form, Gem, Glyph, Rune, Trigger},
@@ -111,8 +111,19 @@ pub fn effect(e: Effect) -> Pic {
 
 pub fn good(g: Good) -> Pic {
     match g {
+        // As peças dos setores ainda não têm modelo no jogo: estas fotos são do protótipo.
+        Good::Part(Part::Fist) => Pic::File("p_punho"),
+        Good::Part(Part::Coil) => Pic::File("p_bobina"),
+        Good::Part(Part::Emitter) => Pic::File("p_lanca"),
         Good::Part(p) => Pic::Shot(Shot::Part(p)),
         Good::Rune(r) => rune(r),
+        Good::Sketch(_) => Pic::File("i_desenho"),
+        Good::Perk(p) => Pic::File(match p {
+            Perk::Life => "s_vida",
+            Perk::Mana => "s_mana",
+            Perk::Force => "s_dano",
+            Perk::Load => "s_carga",
+        }),
     }
 }
 

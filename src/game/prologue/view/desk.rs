@@ -20,7 +20,7 @@ use crate::game::{
     lang::t,
     prologue::{
         game::{Game, Hint},
-        kit::{self, Good, Kit, RINGS},
+        kit::{self, Good, Kit, RINGS, Sketch},
     },
     rules::{
         MINE, RUDEUS,
@@ -353,6 +353,7 @@ impl Desk {
             let more = match good {
                 Good::Part(_) => t!("oficina.tire_de_outro"),
                 Good::Rune(_) => t!("grimorio.tire_de_outra"),
+                Good::Sketch(_) | Good::Perk(_) => "",
             };
             let text = t!("mesa.acabou", peca = good.name());
             (text, more.into(), Tone::Idle)
@@ -364,6 +365,9 @@ impl Desk {
         let about = |good: Good| match good {
             Good::Part(p) => p.about().to_owned(),
             Good::Rune(r) => r.about().to_owned(),
+            Good::Sketch(s) => lacks(g, s, self.slots[0]).1,
+            // Melhoria não fica na mesa.
+            Good::Perk(_) => String::new(),
         };
         if let Some((text, _)) = &self.note {
             return (text.clone(), String::new(), Tone::Bad);
@@ -657,6 +661,12 @@ pub fn work(
                     desk.lift();
                     speaker.play("foco", 0.22);
                 }
+                Do::Take(Good::Sketch(s)) => desk.follow(&mut g, s, &mut speaker),
+                // No controle o desenho destacado se monta com o botão de encaixar.
+                Do::Place if desk.gear.pad() && desk.sketch().is_some() => {
+                    let s = desk.sketch().unwrap();
+                    desk.follow(&mut g, s, &mut speaker);
+                }
                 Do::Take(good) => {
                     let same = desk.in_hand() == Some(good);
                     desk.hold(good);
@@ -819,9 +829,32 @@ impl Desk {
         match good {
             Good::Part(p) => self.part = Some(p),
             Good::Rune(r) => self.rune = Some(r),
+            // Desenho não vai para a mão: só mostra o cartão dele.
+            Good::Sketch(_) => (self.part, self.info) = (None, Some(good)),
+            Good::Perk(_) => {}
         }
         self.dir = None;
         self.lift();
+    }
+    /// O desenho destacado na estante.
+    fn sketch(&self) -> Option<Sketch> {
+        match self.info.filter(|i| self.tile == Some(*i))? {
+            Good::Sketch(s) => Some(s),
+            _ => None,
+        }
+    }
+    /// Monta o desenho na vaga aberta, se houver com quê.
+    fn follow(&mut self, g: &mut Game, s: Sketch, speaker: &mut Speaker) {
+        let slot = self.slots[0];
+        let (fits, why) = lacks(g, s, slot);
+        if !fits {
+            self.say(why);
+            speaker.play("aviso", 0.25);
+            return;
+        }
+        self.plan(g, s.plan());
+        (self.part, self.face, self.info) = (None, None, None);
+        speaker.play("metal", 0.5);
     }
     /// No toque nada fica embaixo do cursor quando o dedo sai: o que estava escolhido
     /// deixa de estar.
@@ -1171,12 +1204,30 @@ fn homes(kit: &Kit, tab: Tab) -> usize {
     }
 }
 
-/// As famílias de peças que se tem, para a estante desta aba.
+/// Dá para montar este desenho na vaga? E o que falta, ou o que se diz quando dá.
+fn lacks(g: &Game, s: Sketch, slot: usize) -> (bool, String) {
+    let all = g.kit.missing(s, slot).into_iter();
+    let all: Vec<String> = all.map(|(p, n)| format!("{n}× {}", p.name())).collect();
+    let (charge, limit) = (s.plan().charge(), g.world.limits.project);
+    if !all.is_empty() {
+        (false, t!("desenho.falta", pecas = all.join(", ")))
+    } else if charge > limit {
+        (false, t!("desenho.pesado", n = charge, limite = limit))
+    } else {
+        (true, t!("desenho.da").into())
+    }
+}
+
+/// As famílias de peças que se tem, para a estante desta aba. Os desenhos vêm por último.
 fn stock(kit: &Kit, tab: Tab) -> Vec<(&'static str, Vec<Good>)> {
     match tab {
-        Tab::Shop => (kit.families().into_iter())
-            .map(|(f, own)| (f.name(), own.into_iter().map(Good::Part).collect()))
-            .collect(),
+        Tab::Shop => {
+            let parts = kit.families().into_iter();
+            let parts = parts.map(|(f, own)| (f.name(), own.into_iter().map(Good::Part).collect()));
+            let drawn: Vec<Good> = kit.sketches().into_iter().map(Good::Sketch).collect();
+            let drawn = (!drawn.is_empty()).then(|| (t!("desenho.estante"), drawn));
+            parts.chain(drawn).collect()
+        }
         Tab::Book => {
             let mut all: Vec<(&str, Vec<Good>)> = vec![];
             let mut runes = kit.runes();
@@ -1211,7 +1262,7 @@ fn shelf(ui: &mut Ui, studio: &Studio, parent: Entity, g: &Game, sign: &Sign) ->
                 f.edge + (i % f.cols) as f32 * step.x,
                 y + (i / f.cols) as f32 * step.y,
             );
-            out.push(tile(ui, studio, parent, at, *good, g, f.tile));
+            out.push(tile(ui, studio, parent, at, *good, (g, sign.slot), f.tile));
         }
         y += own.len().div_ceil(f.cols) as f32 * step.y;
         if !f.big {
@@ -1228,7 +1279,7 @@ fn tile(
     parent: Entity,
     at: Vec2,
     good: Good,
-    g: &Game,
+    (g, slot): (&Game, usize),
     z: f32,
 ) -> Tile {
     let (left, has) = (g.kit.left(good), g.kit.has(good));
@@ -1261,7 +1312,10 @@ fn tile(
     let side = 46. * z;
     let node = rect(9. * z, 6. * z, side, side);
     let pic = studio.pic(ui, e, node, super::pics::good(good));
-    let gone = left == 0;
+    let gone = match good {
+        Good::Sketch(s) => !lacks(g, s, slot).0,
+        _ => left == 0,
+    };
     if gone {
         let image = ImageNode {
             color: Color::srgba(0.7, 0.72, 0.8, 0.38),

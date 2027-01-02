@@ -7,6 +7,8 @@ pub mod bot;
 pub mod city;
 mod companion;
 pub mod cutscene;
+pub mod feats;
+pub mod folk;
 pub mod game;
 pub mod kit;
 pub mod rooms;

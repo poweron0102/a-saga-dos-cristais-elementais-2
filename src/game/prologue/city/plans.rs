@@ -6,8 +6,10 @@
 //! lado sul só o que é baixo.
 //!
 //! Marcas: `r` `m` a dupla, `X` o carro, `1` a `5` as portas (soleira e saída), `A` as
-//! casas da sopa, `V` a Varga, `G` os guardas da muralha, `N` o Nilo, `T` o pátio, `C` o
-//! povoado de fora do muro, `Q` o lado de fora das quatro saídas: Fogo, Água, Terra e Ar.
+//! casas da sopa, `V` a Varga, `G` os guardas da muralha, `N` o Nilo, `T` o quadro do pátio
+//! e o portão dele, `h` os alçapões, `E` os barris de treino, `C` o
+//! povoado de fora do muro, `Q` o lado de fora das quatro saídas: Fogo, Água, Terra e Ar,
+//! e `q` o lado de dentro delas.
 //! Nos interiores, `S` é a saída.
 use super::super::{
     rooms::{Build, Prop},
@@ -98,7 +100,7 @@ pub fn town(s: &mut Sculptor) {
     home(s, 71..77, 55..62, 0., 4.3, true);
     home(s, 79..84, 51..56, 0., 4., false);
     // ---- Ao sul da rua só o que é baixo: o pátio de treino, a horta e uma casinha.
-    s.yard(17..42, 70..80, 0., Dirt).mark('T', &[(29., 75.)]);
+    training(s);
     for z in [71, 74, 77] {
         s.floor(60..72, z..z + 2, 0.5, Slabs);
     }
@@ -160,7 +162,7 @@ pub fn town(s: &mut Sculptor) {
 
     // ---- Quem mora onde.
     s.mark('A', &[(27., 63.), (41., 37.), (79., 80.)])
-        .mark('V', &[(45.6, 80.)])
+        .mark('V', &[(45.8, 77.)])
         .mark('G', &[(22., 83.), (26., 83.), (70., 83.)])
         .mark('X', &[(48., 98.4)])
         .mark('r', &[(49., 101.)])
@@ -175,13 +177,6 @@ pub fn town(s: &mut Sculptor) {
         Prop::Town(46.2, 61.2, Build::Logs),
         Prop::Town(57.4, 70.6, Build::Stall(0x8a4a3c)),
         Prop::Town(74.4, 70.8, Build::Stall(0x4f6a72)),
-        // O pátio de treino.
-        Prop::Town(22., 72.4, Build::Dummy),
-        Prop::Town(25.4, 72.1, Build::Dummy),
-        Prop::Town(28.8, 72.5, Build::Dummy),
-        Prop::Town(34., 72., Build::Rack),
-        Prop::Town(17.2, 75., Build::Fence(8., true)),
-        Prop::Crates(39.6, 72., 3),
         // O barco do Nilo.
         Prop::Town(7., 73., Build::Boat),
         Prop::Crates(11.6, 79., 3),
@@ -192,9 +187,9 @@ pub fn town(s: &mut Sculptor) {
     }
     // Os postes, nas beiradas das ruas e nos cantos da praça.
     for (x, z) in [
-        (23., 69.6),
-        (34., 69.6),
-        (45.8, 70.4),
+        (18., 68.6),
+        (33., 68.6),
+        (46.4, 69.6),
         (54.2, 70.4),
         (69.8, 69.6),
         (81., 69.6),
@@ -228,6 +223,51 @@ pub fn town(s: &mut Sculptor) {
     for x in [25., 36.8, 63.6, 75.] {
         s.props([Prop::Town(x, 45.6, Build::Bench)]);
     }
+}
+
+/// O pátio de treino, encostado na muralha: 24 por 12 blocos. O abismo se abriu no dia em que
+/// os cristais racharam, e os guardas acharam serventia para ele. A escada da muralha sobe
+/// daqui de dentro: lá de cima se joga alguém de uma boa altura.
+fn training(s: &mut Sculptor) {
+    s.yard(15..41, 69..82, 0., Ground::Dirt)
+        .hole(21..27, 75..79)
+        .stakes(15..16, 69..82)
+        .stakes(30..40, 69..70)
+        .floor(38..40, 80..82, 3., Ground::Stone);
+    for k in 0..6 {
+        s.floor(32 + k..33 + k, 80..82, 0.5 * (k + 1) as f32, Ground::Stair);
+    }
+    s.mark('T', &[(43.2, 72.9), (43., 76.)])
+        .mark('h', &[(28.6, 73.), (18.8, 73.), (36.6, 74.6), (31., 77.4)])
+        .mark(
+            'E',
+            &[
+                (38.6, 71.3),
+                (33.2, 71.3),
+                (17.4, 74.6),
+                (17.6, 79.8),
+                (34., 78.6),
+                (28.6, 78.6),
+            ],
+        );
+    s.props([
+        // Dois portões: o da rua das casas e o do lado da rua principal, perto do quadro.
+        Prop::Town(17.8, 69.5, Build::Stockade(3.6, false)),
+        Prop::Town(27.2, 69.5, Build::Stockade(5.6, false)),
+        Prop::Town(40.5, 71.5, Build::Stockade(4.6, true)),
+        Prop::Town(40.5, 80.1, Build::Stockade(3.8, true)),
+        Prop::Town(43.2, 71.2, Build::Notices),
+        Prop::Town(18.8, 71.1, Build::Rack),
+        Prop::Town(25., 70.9, Build::Dummy),
+        Prop::Town(26.9, 70.7, Build::Dummy),
+        Prop::Town(28.8, 70.9, Build::Dummy),
+        Prop::Torch(20.2, 70.6),
+        Prop::Torch(39.4, 78.6),
+        Prop::Town(28.6, 73., Build::Hatch),
+        Prop::Town(18.8, 73., Build::Hatch),
+        Prop::Town(36.6, 74.6, Build::Hatch),
+        Prop::Town(31., 77.4, Build::Hatch),
+    ]);
 }
 
 /// O chão dos três andares.
@@ -370,7 +410,7 @@ fn hut(s: &mut Sculptor, x: Span, z: Span, gable: bool) {
     home(s, x, z, floor, 2.5, gable);
 }
 
-/// A muralha. A do sul se sobe por uma escada, e em cima dela os guardas passam frio. Nas
+/// A muralha. A do sul se sobe pela escada do pátio, e em cima dela os guardas passam frio. Nas
 /// quatro saídas dos Veios, portões fechados.
 fn walls(s: &mut Sculptor) {
     use Ground::*;
@@ -386,10 +426,6 @@ fn walls(s: &mut Sculptor) {
             Prop::Town(54.5, 83.5, Build::Turret(false)),
             Prop::Town(50., 83.5, Build::Gate),
         ]);
-    for k in 0..6 {
-        s.floor(31 + k..32 + k, 80..82, 0.5 * (k + 1) as f32, Stair);
-    }
-    s.floor(37..39, 80..82, 3., Stone);
     // Oeste e leste, por andar. A do leste é baixa, e a da beira do rio também: a câmera
     // olha por cima delas.
     s.block(13..15, 69..82, 1., Brick)
@@ -458,7 +494,8 @@ fn walls(s: &mut Sculptor) {
         .floor(85..87, 63..69, 0., Cobble)
         .tile(86..87, 63..69, Tile::Gate)
         .floor(13..15, 63..69, 0., Cobble)
-        .mark('Q', &[(10.5, 40.), (-10.5, 66.), (90.5, 66.), (90.5, 40.)]);
+        .mark('Q', &[(10.5, 40.), (-10.5, 66.), (90.5, 66.), (90.5, 40.)])
+        .mark('q', &[(15., 40.), (-8.2, 66.), (85.2, 66.), (85.2, 40.)]);
 }
 
 /// O rio a oeste, baixo, com o cais, o barco encalhado e as duas pontes. Do lado de cá
@@ -568,10 +605,10 @@ pub fn tavern(s: &mut Sculptor) {
     ] {
         s.block(x, z, 0.04, Plank);
     }
-    s.mark('O', &[(12.4, 4.6)])
-        .mark('B', &[(7.2, 5.4)])
-        .mark('L', &[(12.8, 7.)])
-        .mark('P', &[(9.2, 9.), (10.8, 9.)])
+    s.mark('O', &[(10.9, 4.6)])
+        .mark('B', &[(7.5, 6.8)])
+        .mark('L', &[(12.5, 6.9)])
+        .mark('P', &[(9.3, 5.4), (10.7, 5.4)])
         .mark('r', &[(9.3, 11.4)])
         .mark('m', &[(10.7, 11.6)]);
     s.props([

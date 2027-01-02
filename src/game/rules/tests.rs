@@ -167,6 +167,18 @@ fn run(w: &mut World, secs: f32) {
         w.cues.clear();
     }
 }
+/// As façanhas que aconteceram nesse tempo.
+fn feats(w: &mut World, secs: f32) -> Vec<Feat> {
+    let mut all = vec![];
+    for _ in 0..(secs / TICK) as usize {
+        w.step(TICK);
+        all.extend(w.cues.drain(..).filter_map(|c| match c {
+            Cue::Feat(f) => Some(f),
+            _ => None,
+        }));
+    }
+    all
+}
 fn spell(pieces: &[((i8, i8), &str)]) -> Arc<Spell> {
     let s = Spell::read(&circle(pieces));
     assert!(s.valid());
@@ -408,7 +420,7 @@ fn espeto_buraco_e_queda() {
     let id = w.spawn(Kind::Automaton, Vec2::new(7.5, 1.5) * CELL);
     w.foe_mut(id).unwrap().born = 0.;
     w.fling(id, Vec2::X, 11., 2.);
-    run(&mut w, 1.);
+    assert_eq!(feats(&mut w, 1.), [Feat::Spike]);
     assert_eq!(w.falls.get(&Mode::Spike), Some(&1));
 
     let mut w = world(
@@ -418,7 +430,7 @@ fn espeto_buraco_e_queda() {
     let id = w.spawn(Kind::Automaton, Vec2::new(5.5, 1.5) * CELL);
     w.foe_mut(id).unwrap().born = 0.;
     w.fling(id, Vec2::X, 7., 2.);
-    run(&mut w, 1.5);
+    assert_eq!(feats(&mut w, 1.5), [Feat::Pit]);
     assert_eq!(w.falls.get(&Mode::Pit), Some(&1));
 
     let mut w = world(
@@ -605,9 +617,133 @@ fn contra_ataque_devolve_a_pedra() {
     }
     w.dodge(RUDEUS);
     assert!(w.heroes[RUDEUS].parry > 0. && w.stones[0].back);
-    run(&mut w, 1.);
+    assert_eq!(feats(&mut w, 1.), [Feat::Return]);
     assert!(w.foe(id).is_none_or(|f| f.dead || f.hp < hp));
     assert_eq!(w.heroes[RUDEUS].hp, w.heroes[RUDEUS].max);
+}
+
+/// Alguém de pé, pronto para apanhar, a `to` do meio da arena.
+fn stand(w: &mut World, kind: Kind, to: Vec2) -> u32 {
+    let id = w.spawn(kind, Vec2::new(12., 8.) + to);
+    let f = w.foe_mut(id).unwrap();
+    (f.born, f.wait) = (0., 9.);
+    id
+}
+
+/// As façanhas que não têm teste no lugar delas. Todas saem com o que a dupla leva do
+/// prólogo, menos a da magia da máquina, que espera a biblioteca.
+#[test]
+fn cada_facanha_avisa_quando_acontece() {
+    let fresh = || {
+        let mut w = arena(24, 18);
+        w.cues.clear();
+        w
+    };
+    // Um inimigo contra o outro.
+    let mut w = fresh();
+    let id = stand(&mut w, Kind::Automaton, Vec2::ZERO);
+    stand(&mut w, Kind::Automaton, Vec2::X * 1.5);
+    w.fling(id, Vec2::X, 9., 1.);
+    assert!(feats(&mut w, 1.).contains(&Feat::Bowl));
+
+    // Um barril sozinho não conta. Com outro ao alcance, sim.
+    for (far, want) in [(6., false), (2.4, true)] {
+        let mut w = fresh();
+        let id = stand(&mut w, Kind::Barrel, Vec2::ZERO);
+        stand(&mut w, Kind::Barrel, Vec2::X * far);
+        w.hurt(id, Hit::new(9., Mode::Impact));
+        assert_eq!(feats(&mut w, 1.).contains(&Feat::Chain), want, "a {far}");
+    }
+
+    // Congelado quebra na pancada. Com magia, não.
+    for (mode, want) in [(Mode::Magic, false), (Mode::Impact, true)] {
+        let mut w = fresh();
+        let id = stand(&mut w, Kind::Automaton, Vec2::ZERO);
+        w.touch_foe(id, Effect::Ice, 1., Vec2::X);
+        w.hurt(id, Hit::new(10., mode));
+        assert_eq!(feats(&mut w, 0.1).contains(&Feat::Shatter), want);
+    }
+
+    // O vento leva o fogo para o vizinho.
+    let mut w = fresh();
+    let id = stand(&mut w, Kind::Automaton, Vec2::ZERO);
+    let other = stand(&mut w, Kind::Automaton, Vec2::X * 1.4);
+    w.touch_foe(id, Effect::Fire, 1., Vec2::X);
+    w.touch_foe(id, Effect::Air, 1., Vec2::X);
+    assert!(w.foe(other).unwrap().burn > 0.);
+    assert!(feats(&mut w, 0.1).contains(&Feat::Flames));
+}
+
+/// Três no corte valem com alguém dirigindo. O carro sozinho só limpa.
+#[test]
+fn a_linha_de_corte_e_de_quem_dirige() {
+    for driven in [false, true] {
+        let mut w = arena(40, 18);
+        let id = w.leave(&parts::duo_cart(), Vec2::new(13., 8.), 0., 0);
+        let m = w.machine_mut(id).unwrap();
+        (m.phase, m.vel) = (Phase::Live, Vec2::NEG_Y * 6.);
+        (m.command, m.turbo) = (Some(default()), 3.);
+        if driven {
+            w.heroes[RUDEUS].ride = Some(id);
+        }
+        for k in 0..4 {
+            let at = Vec2::new(1., -2.2 - 0.5 * k as f32);
+            let rat = stand(&mut w, Kind::Rat, at);
+            w.foe_mut(rat).unwrap().rooted = 9.;
+        }
+        let got = feats(&mut w, 2.);
+        let cut = w.falls.get(&Mode::Cut).copied().unwrap_or(0);
+        assert!(cut >= 3, "a serra pegou {cut}");
+        assert_eq!(got.contains(&Feat::Slice), driven);
+    }
+}
+
+/// No plano ninguém morre do tombo. Da altura da muralha, que tem três blocos, sim.
+#[test]
+fn so_de_uma_boa_altura_a_queda_derruba() {
+    for (kind, hp, gust) in [
+        (Kind::Rat, 16., Effect::Air),
+        (Kind::Automaton, 48., Effect::Blast),
+    ] {
+        let fall = |blocks: f32| {
+            let mut w = arena(60, 18);
+            let id = stand(&mut w, kind, Vec2::ZERO);
+            let f = w.foe_mut(id).unwrap();
+            (f.hp, f.y) = (hp, blocks * CELL);
+            w.touch_foe(id, gust, 1., Vec2::X);
+            assert!(!w.foe(id).unwrap().dead, "{kind:?} caiu antes do tombo");
+            feats(&mut w, 1.5).contains(&Feat::Fall)
+        };
+        assert!(fall(3.), "{kind:?} do alto da muralha");
+        assert!(!fall(0.), "{kind:?} no plano");
+    }
+}
+
+/// A máquina em pane: salva no martelo, ou gasta no meio de três.
+#[test]
+fn maquina_em_pane_vale_de_dois_jeitos() {
+    let broken = |foes: usize| {
+        let mut w = arena(24, 18);
+        let id = w.leave(&parts::cart(), Vec2::new(12., 8.), 0., 0);
+        let m = w.machine_mut(id).unwrap();
+        (m.phase, m.command) = (Phase::Live, Some(default()));
+        w.hurt_block(id, CORE, 1e6);
+        assert!(w.machine(id).unwrap().panic > 0.);
+        for k in 0..foes {
+            let side = Vec2::from_angle(k as f32 * 2.1) * 1.9;
+            stand(&mut w, Kind::Automaton, side);
+        }
+        w.cues.clear();
+        (w, id)
+    };
+    let (mut w, id) = broken(0);
+    w.mend(id);
+    assert_eq!(feats(&mut w, 0.1), [Feat::Rescue]);
+    for (n, want) in [(2, false), (3, true)] {
+        let (mut w, _) = broken(n);
+        let got = feats(&mut w, 3.);
+        assert_eq!(got.contains(&Feat::Blaze), want, "com {n}: {got:?}");
+    }
 }
 
 #[test]
@@ -617,6 +753,7 @@ fn carro_de_serra_limpa_a_leva_de_ratos() {
     w.summon(&parts::saw_cart(), at, 0., Some(0), 0.).unwrap();
     for k in 0..9 {
         w.arrivals.push(Arrival {
+            spread: 2.,
             t: 0.1 * k as f32,
             kind: Kind::Rat,
             at: Vec2::new(8., 3.),
@@ -625,7 +762,8 @@ fn carro_de_serra_limpa_a_leva_de_ratos() {
     w.immortal = true;
     let middle = Vec2::new(8.5, 8.);
     w.restore(middle);
-    run(&mut w, 25.);
+    let got = feats(&mut w, 25.);
+    assert!(got.is_empty(), "sozinho ele não ganha desafio: {got:?}");
     let left: Vec<_> = w.foes.iter().map(|f| (f.at, f.y, f.vel)).collect();
     let cars: Vec<_> = w
         .machines

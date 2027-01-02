@@ -234,7 +234,7 @@ Formas e Fornalhas à parte, tudo é contado. Por isso gatilhos e glifos vêm em
 
 | Veios | Missão | Prêmio |
 |---|---|---|
-| 0 | Tico, a Faísca | 2 Rodas e um desenho do Tobias, achado no porão |
+| 0 | Tico, a Faísca | 2 Rodas e um desenho do Tobias, o **Touro a jato**, achado no porão |
 | 0 | Varga, o casaco | Blindagem e **2 Espinhos** |
 | 0 | Odete, a sopa | 2 cristais do que a Mine tem menos (no empate, sorteio entre os empatados) e **2 Barris** |
 | 1 | Íris, a canção | **2 Guiar**, mais mana e uma receita |
@@ -273,7 +273,7 @@ Na Forja Velha não há nada para achar: a dupla só volta lá para a luta final
 | Estrada da Terra | **Quarta Fornalha** e mais um Relicário | |
 | Estrada do Ar | 2 Repetidoras | 2 Acelerar |
 
-**Desenhos e receitas.** São papéis que a dupla acha e que montam sozinhos uma máquina ou uma magia, se houver as peças. Os 15 desenhos são os [projetos prontos](../prototipos/arsenal/PROPOSTA.md) do protótipo: 3 na cidade, 4 nos abrigos das estradas e 8 nos setores. As receitas são 12: 4 na cidade e 8 nos setores.
+**Desenhos e receitas.** Os desenhos já estão no jogo, no fim da estante da Oficina; o primeiro é o Touro a jato. As receitas ainda não. São papéis que a dupla acha e que montam sozinhos uma máquina ou uma magia, se houver as peças. Os 15 desenhos são os [projetos prontos](../prototipos/arsenal/PROPOSTA.md) do protótipo: 3 na cidade, 4 nos abrigos das estradas e 8 nos setores. As receitas são 12: 4 na cidade e 8 nos setores.
 
 **A conta fecha.** Com tudo isso dá para montar qualquer um dos 15 desenhos, e quaisquer dois ao mesmo tempo, sem comprar nada.
 
@@ -287,6 +287,8 @@ Na Forja Velha não há nada para achar: a dupla só volta lá para a luta final
 | 8 | Uma arma repetida: 3 Punhos, 3 Serras, um Lança-chamas e uma Bobina |
 | 6 | Os outros níveis de Vida, Mana e Dano |
 | 3 | Mais Carga: 2 por carro e 4 no total |
+
+Quanto vale cada nível **[sugestão]**: Vida, 10% a mais para os dois; Mana, 15 a mais, e 1,5 a mais por segundo; Dano, 10% a mais em tudo.
 
 **De onde vem a Carga. [sugestão]** O prólogo tem limite de 16 por carro e 32 no total. Cada guardião solto soma 2 por carro e 4 no total, o que dá 24 e 48. Os três desafios completam **30 por carro e 60 no total**. Com os guardiões dá para montar 9 dos 15 desenhos. Os outros seis, mais pesados, pedem os desafios.
 
@@ -355,6 +357,45 @@ O jeito de cada um é **[sugestão]** *(desatualizado em relação a [HISTORIA.m
 - O pátio de treino vira a arena do protótipo: chamar inimigos e testar projetos.
 - As 17 Façanhas do [arsenal](../prototipos/arsenal/PROPOSTA.md) ficam num quadro, com o desenho do que fazer, e cada uma paga um prêmio, como está em [O que se ganha](#o-que-se-ganha-e-quando) **[decidido]**.
 
+#### O pátio de treino
+Está no jogo desde 02/01/2027. Tudo daqui até o fim da seção é **[sugestão]**.
+
+**O quadro.** O prêmio vem na hora, uma vez só, em qualquer lugar do jogo depois da conversa da taverna. Só conta o que a dupla faz, a pé, na magia ou dirigindo: um carro sem ninguém briga sozinho, mas não cumpre desafio.
+
+| Desafio | O que fazer | Prêmio | Já dá? |
+|---|---|---|---|
+| Buraco adentro | Jogar alguém no abismo | Serra | Sim |
+| Espetado | Jogar alguém nos espetos | Vida | Sim |
+| Boliche | Acertar um inimigo com outro | Serra | Sim |
+| De volta | Devolver com o escudo uma pedrada, e acertar alguém | Vida | Sim |
+| Reação em cadeia | Fazer um barril estourar outro | Dano | Sim |
+| Estilhaçou | Quebrar um inimigo congelado | Mana | Sim |
+| Labareda | Passar com o vento o fogo de um inimigo para outro | Mana | Sim |
+| Linha de corte | Dirigindo, derrubar três no corte em dois segundos | Serra | Sim |
+| Pouso ruim | Derrotar alguém só com a queda. No plano ninguém morre do tombo: é preciso a altura da muralha | Dano | Sim |
+| Por um triz | Salvar com o martelo uma máquina prestes a explodir | Carga | Sim |
+| Última viagem | Deixar uma máquina explodir no meio de três inimigos | Carga | Sim |
+| Repeteco | Vencer alguém com a magia que a máquina lança | Carga | Depois da biblioteca |
+| Bafo de dragão | Passar um Sopro da Mine por um Ventilador | Lança-chamas | Falta a regra do Ventilador |
+| Cerca elétrica | Erguer um Muro de Gelo perto de uma Bobina | Bobina | Falta a regra da Bobina e a do Muro |
+| Curto-circuito | Acertar três molhados com o mesmo raio | Punho | Falta a regra da Bobina |
+| Bigorna | Prensar alguém contra um Muro da Mine | Punho | Falta a regra do Muro |
+| Carona | Passar o carro por um Selo e bater em alguém | Punho | Falta a regra do Selo |
+
+Nenhum dos onze que já dão paga arma de setor. Os outros aparecem no quadro com cadeado e com o que falta.
+
+**Os treinos.** O sargento abre os alçapões, e a HUD mostra a leva e o tempo. O melhor tempo de cada treino fica no save. Quantos saem depende da dificuldade.
+
+| Treino | Levas, no Fácil |
+|---|---|
+| Aquecimento | 4 autômatos |
+| Enxame | 12 ratos; 14 ratos |
+| Pedrada | 3 lançadores e 2 autômatos; 4 lançadores |
+| Patrulha | 6 autômatos e 1 lançador; 6 autômatos e 2 lançadores |
+| Tudo de uma vez | 5 autômatos e 8 ratos; 3 lançadores e 5 autômatos; 12 ratos, 6 autômatos e 2 lançadores |
+
+Quem passa 2,5 s fora do pátio encerra o treino. A muralha em cima dele conta como dentro. Cair num treino não é derrota: a dupla levanta do lado de fora, sem contar como queda da história.
+
 ### O que ainda precisa ser criado
 
 | Peça do jogo | Para | Situação |
@@ -366,7 +407,7 @@ O jeito de cada um é **[sugestão]** *(desatualizado em relação a [HISTORIA.m
 | Pavio curto, Escudeiro, Golem e Vespa nas regras novas | Os quatro setores | Falta |
 | Golem que quebra parede | Terra | Falta |
 | Rajada que move máquina e derruba da beirada | Ar | Falta. A dos setores de hoje só empurra herói e inimigo |
-| Quadro de desafios | Vila | Falta. Fica no lugar da loja **[decidido]** |
+| Quadro de desafios | Vila | Feito, à espera do aval. Seis desafios esperam peça, forma ou a biblioteca |
 
 Ficam para depois de tudo: jogo a dois pela internet e trilha orquestral.
 

@@ -405,7 +405,13 @@ impl World {
 
     fn touch(&mut self, f: &Cast, who: Who, e: Effect, force: f32, dir: Vec2) {
         match who {
-            Who::Foe(id) => self.touch_foe(id, e, force, dir),
+            Who::Foe(id) => {
+                self.touch_foe(id, e, force, dir);
+                let fell = self.foe(id).is_some_and(|q| q.dead && q.limb.is_none());
+                if f.origin.from_machine && fell {
+                    self.feat(Feat::Relay);
+                }
+            }
             Who::Hero(i) => self.touch_hero(i, e, force, dir, f),
             Who::Machine(id) | Who::Piece(id, _) => self.bathe(id, e, f),
         }

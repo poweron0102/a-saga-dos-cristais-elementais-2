@@ -38,8 +38,8 @@ pub const MOSAIC: u32 = 16 << LAYER_SHIFT;
 pub const CLOTH: u32 = 17 << LAYER_SHIFT;
 
 /// Quantas unidades do mundo cada repetição da textura cobre.
-pub const SPAN: [f32; 19] = [
-    1., 3.2, 2.6, 2., 2.8, 4., 1.9, 3., 2.2, 5., 6., 3.4, 3., 2., 3.6, 4., 2.6, 1., 1.,
+pub const SPAN: [f32; 20] = [
+    1., 3.2, 2.6, 2., 2.8, 4., 1.9, 3., 2.2, 5., 6., 3.4, 3., 2., 3.6, 4., 2.6, 1., 1., 1.,
 ];
 
 pub fn noise(x: i32, y: i32) -> u32 {

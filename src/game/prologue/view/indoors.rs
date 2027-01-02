@@ -91,7 +91,7 @@ fn mug(p: &mut Painter, g: At, at: Vec3) {
         v(0.08, 0.16, 0.06),
     );
 }
-fn bowl(p: &mut Painter, g: At, at: Vec3, soup: bool) {
+pub fn bowl(p: &mut Painter, g: At, at: Vec3, soup: bool) {
     let side = [(0.1, 0.), (0.26, 0.16), (0.22, 0.16)];
     p.lathe(g, 0xa98a68, at, Quat::IDENTITY, 10, &side);
     let c = if soup { 0xc98a42 } else { 0x7a6048 };
@@ -271,7 +271,7 @@ pub fn inn(p: &mut Painter, g: At) {
     table(p, g, v(5., 0., 7.), (1.7, 5.8), true);
     table(p, g, v(15., 0., 8.5), (1.7, 4.8), true);
     table(p, g, v(10., 0., 7.), (1.7, 1.8), false);
-    for (x, z) in [(9.2, 8.5), (10.8, 8.5)] {
+    for (x, z) in [(9.3, 5.4), (10.7, 5.4)] {
         stool(p, g, v(x, 0., z));
     }
     for (i, (x, z)) in [

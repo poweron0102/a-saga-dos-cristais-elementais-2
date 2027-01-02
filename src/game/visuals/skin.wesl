@@ -74,6 +74,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
         shine += vec3<f32>(0.09, 0.011, 0.037) * red;
     }
 }
+@if(VERTEX_COLORS) {
+    // Os figurantes dividem um material: a cor de cada região vem do ponto, e no quarto
+    // número vão o metal, na parte inteira, e a aspereza, no resto.
+    if base.a < 0.0 {
+        albedo *= in.color.rgb;
+        surface.b = floor(in.color.a) / 100.0;
+        surface.g = fract(in.color.a) * 2.0;
+    }
+}
     let normal = normalize(select(-in.world_normal, in.world_normal, front));
     let turn = vec2<f32>(cos(mood.sun.a), sin(mood.sun.a));
     let to_sun = vec3<f32>(

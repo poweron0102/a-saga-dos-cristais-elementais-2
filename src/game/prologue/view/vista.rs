@@ -1,5 +1,6 @@
 //! O vale visto dos dois mirantes: o céu, as serras, a mata que vai do cinza ao verde, a
-//! cidade sem uma luz e o mar de nuvens que esconde o pé da montanha.
+//! cidade sem uma luz e o mar de nuvens que esconde o pé da montanha. A cidade é a própria
+//! em que se anda depois, em maquete.
 //!
 //! Fica longe demais para o terreno do jogo, então é um cenário à parte. O relevo e a cor
 //! de cada lugar vêm nas malhas, montadas fora do quadro, e `vista.wesl` pinta o detalhe
@@ -16,13 +17,16 @@ mod city;
 mod clay;
 mod valley;
 
-use super::{Stage, camera, ground};
+use super::{
+    Stage, camera,
+    ground::{self, Maquette},
+};
 use crate::game::{
     camera::MainCamera,
     prologue::{city as citadel, rooms::Map, sculpt::MARGIN},
     rules::land::SCALE,
     visuals::{
-        art::{Art, color, yaw},
+        art::{Art, Painter, color, yaw},
         scene::Title,
         surfaces::{Gloss, noise},
     },
@@ -73,7 +77,7 @@ struct Hour {
     /// Quanto o vale está abaixo do olho, até onde ele vai, quanto é maior que o do
     /// passo, e 1 se é noite.
     shape: Vec4,
-    /// Em `x`, qual [`Part`] é esta. Em `y`, 1 se a cidade está viva.
+    /// Em `x`, qual [`Part`] é esta.
     part: Vec4,
 }
 
@@ -153,11 +157,11 @@ const ASIDE: f32 = -0.06;
 /// Monta o vale do menu fora do quadro e o põe no lugar quando fica pronto. O véu escuro
 /// do menu cobre a espera.
 pub fn backdrop(
-    mut commands: Commands,
+    mut p: Painter,
     title: Option<Single<Entity, With<Title>>>,
     camera: Single<&Transform, With<MainCamera>>,
-    (mut meshes, mut paints): (ResMut<Assets<Mesh>>, ResMut<Assets<Air>>),
-    (art, glosses): (Res<Art>, Res<Assets<Gloss>>),
+    mut paints: ResMut<Assets<Air>>,
+    glosses: Res<Assets<Gloss>>,
     standing: Query<(), With<Backdrop>>,
     mut making: Local<Option<Task<Vec<(Part, Mesh)>>>>,
 ) {
@@ -167,10 +171,10 @@ pub fn backdrop(
     };
     let scene = Scene::title();
     let task = making.get_or_insert_with(|| {
-        let scene = scene.clone();
-        AsyncComputeTaskPool::get().spawn(async move { scene.sculpt() })
+        let (scene, city) = (scene.clone(), ground::maquette(&mut p, true));
+        AsyncComputeTaskPool::get().spawn(async move { scene.sculpt(Some(&city)) })
     });
-    let Some(sheet) = glosses.get(&art.opaque).map(|m| m.sheet.clone()) else {
+    let Some(sheet) = glosses.get(&p.art.opaque).map(|m| m.sheet.clone()) else {
         return;
     };
     let Some(parts) = check_ready(task) else {
@@ -178,12 +182,13 @@ pub fn backdrop(
     };
     *making = None;
     let place = Transform::from_translation(camera.translation).with_rotation(yaw(ASIDE));
-    let root = commands
+    let root = p
+        .commands
         .spawn((Backdrop, ChildOf(*title), place, Visibility::default()))
         .id();
     lay(
-        &mut commands,
-        &mut meshes,
+        &mut p.commands,
+        &mut p.meshes,
         &mut paints,
         root,
         &scene,
@@ -236,11 +241,10 @@ type Parts = Task<Vec<(Part, Mesh)>>;
 /// Monta o vale quando o roteiro marca um mirante, e o mostra com a câmera virada. O
 /// roteiro marca bem antes de a câmera virar, e as malhas ficam prontas nesse meio tempo.
 pub fn unroll(
-    mut commands: Commands,
+    mut p: Painter,
     stage: Res<Stage>,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut paints: ResMut<Assets<Air>>,
-    (art, glosses): (Res<Art>, Res<Assets<Gloss>>),
+    glosses: Res<Assets<Gloss>>,
     mut old: Query<(Entity, &Valley, &mut Visibility)>,
     mut making: Local<Making>,
 ) {
@@ -255,7 +259,7 @@ pub fn unroll(
     let mut standing = false;
     for (e, valley, mut seen) in &mut old {
         if now.is_none_or(|n| n.0 != valley.0) {
-            commands.entity(e).despawn();
+            p.commands.entity(e).despawn();
             continue;
         }
         standing = true;
@@ -274,11 +278,11 @@ pub fn unroll(
     let mist = mood.level - 6.8 - eye.translation.y;
     let scene = Scene::new(last, mood.abyss.truncate(), mist);
     if making.as_ref().is_none_or(|m| m.0 != last) {
-        let scene = scene.clone();
-        let task = AsyncComputeTaskPool::get().spawn(async move { scene.sculpt() });
+        let (scene, city) = (scene.clone(), ground::maquette(&mut p, false));
+        let task = AsyncComputeTaskPool::get().spawn(async move { scene.sculpt(Some(&city)) });
         *making = Some((last, task));
     }
-    let Some(sheet) = glosses.get(&art.opaque).map(|m| m.sheet.clone()) else {
+    let Some(sheet) = glosses.get(&p.art.opaque).map(|m| m.sheet.clone()) else {
         return;
     };
     let Some(parts) = making.as_mut().and_then(|m| check_ready(&mut m.1)) else {
@@ -287,12 +291,13 @@ pub fn unroll(
     *making = None;
     let turn = yaw(camera::turn(1.));
     let place = Transform::from_translation(eye.translation).with_rotation(turn);
-    let root = commands
+    let root = p
+        .commands
         .spawn((Valley(last), ChildOf(stage.root), place, Visibility::Hidden))
         .id();
     lay(
-        &mut commands,
-        &mut meshes,
+        &mut p.commands,
+        &mut p.meshes,
         &mut paints,
         root,
         &scene,
@@ -345,7 +350,7 @@ pub fn horizon(
     let scene = Scene::plaza(freed as f32 / 4.);
     if making.as_ref().is_none_or(|m| m.0 != freed) {
         let scene = scene.clone();
-        let task = AsyncComputeTaskPool::get().spawn(async move { scene.sculpt() });
+        let task = AsyncComputeTaskPool::get().spawn(async move { scene.sculpt(None) });
         *making = Some((freed, task));
     }
     let Some(sheet) = glosses.get(&art.opaque).map(|m| m.sheet.clone()) else {
@@ -441,7 +446,7 @@ impl Scene {
                 spring: 0.,
                 grain: 1.,
                 drop: 185.,
-                city: Vec2::new(98., 1090.),
+                city: Vec2::new(140., 1090.),
                 blight: 900.,
                 reach: (300., 2300.),
                 low: ink(0x9a6f98) * 0.9,
@@ -486,6 +491,8 @@ impl Scene {
         Self {
             night: true,
             alive: true,
+            // Mais longe que no passo, para os quatro cristais caberem entre os dois heróis.
+            city: Vec2::new(144., 1130.),
             low: ink(0xffa877) * 1.12,
             middle: ink(0xa864a4) * 0.9,
             high: ink(0x232a66) * 0.85,
@@ -493,9 +500,9 @@ impl Scene {
             sun: ink(0xffb98c) * 1.05,
             shade: ink(0x6f74c8) * 0.62,
             from: Vec3::new(0.72, 0.42, 0.42).normalize(),
-            // Tudo cinza até a cidade é coisa da catástrofe.
-            blight: 560.,
-            ..Self::new(false, ink(0x6d5a9c) * 0.75, -9.)
+            // O mato cinza em volta da cidade é coisa da catástrofe.
+            spring: 0.7,
+            ..Self::new(false, ink(0x6d5a9c) * 0.75, -13.)
         }
     }
 
@@ -551,11 +558,12 @@ impl Scene {
                 self.big(),
                 f32::from(u8::from(self.night)),
             ),
-            part: Vec4::new(part as u8 as f32, f32::from(u8::from(self.alive)), 0., 0.),
+            part: Vec4::new(part as u8 as f32, 0., 0., 0.),
         }
     }
 
-    fn sculpt(&self) -> Vec<(Part, Mesh)> {
+    /// As malhas do vale. A cidade só entra nas vistas de fora dela, e vem em maquete.
+    fn sculpt(&self, city: Option<&Maquette>) -> Vec<(Part, Mesh)> {
         let made = |part: Part, build: &dyn Fn(&mut Clay)| {
             let mut clay = Clay::default();
             build(&mut clay);
@@ -573,7 +581,9 @@ impl Scene {
             all.extend(slices.map(|c| (Part::Land, c.mesh())));
         } else {
             all.push(made(Part::Land, &|c| self.ground(std::slice::from_mut(c))));
-            all.push(made(Part::City, &|c| self.citadel(c)));
+        }
+        if let Some(city) = city {
+            all.push(made(Part::City, &|c| self.citadel(c, city)));
         }
         if self.alive {
             all.push(made(Part::Glow, &|c| self.shine(c)));

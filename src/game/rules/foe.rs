@@ -108,6 +108,8 @@ pub struct Foe {
     /// Ainda no ar por causa de um arremesso.
     thrown: f32,
     pub floored: f32,
+    /// O último tranco foi de uma máquina sem ninguém nela.
+    pub(super) alone: bool,
     pub swing: f32,
     /// Armando o golpe.
     pub windup: f32,
@@ -184,7 +186,7 @@ impl World {
         let id = self.id();
         let hp = match kind {
             Kind::Barrel | Kind::Part => s.hp,
-            _ => s.hp * self.rigor.hp,
+            _ => s.hp * self.toughness(),
         };
         let ground = self.ground(at, 0.).y;
         self.foes.push(Foe {
@@ -218,6 +220,7 @@ impl World {
             shake: 0.,
             thrown: 0.,
             floored: 0.,
+            alone: false,
             swing: 0.,
             windup: 0.,
             wait: 0.4 + self.rng.next(),
@@ -235,7 +238,7 @@ impl World {
 
     pub(super) fn arrive(&mut self, a: Arrival) {
         for _ in 0..12 {
-            let at = a.at + Vec2::new(self.rng.swing(), self.rng.swing()) * 2.;
+            let at = a.at + Vec2::new(self.rng.swing(), self.rng.swing()) * a.spread;
             let Some(i) = self.land.find(at) else {
                 continue;
             };
@@ -262,6 +265,9 @@ impl World {
         }
         if f.kind == Kind::Barrel {
             if hit.damage >= 5. || hit.mode == Mode::Fire {
+                if self.bursting && !self.unmanned {
+                    self.feat(Feat::Chain);
+                }
                 self.burst_barrel(id);
             }
             return 0.;
@@ -285,6 +291,7 @@ impl World {
         let top = at + Vec3::Y * f.tall;
         if shatter {
             self.cue(Cue::Shatter(at + Vec3::Y * 0.6));
+            self.feat(Feat::Shatter);
             for q in self.foes_near(at.xz(), 1.7, Some(id)) {
                 self.hurt(q, Hit::new(9., Mode::Magic));
             }
@@ -311,6 +318,7 @@ impl World {
         f.dead = true;
         let (kind, at) = (f.kind, f.pos());
         *self.falls.entry(mode).or_default() += 1;
+        self.judge(id, mode);
         self.cue(Cue::Died {
             foe: id,
             kind,
@@ -325,7 +333,13 @@ impl World {
         };
         f.dead = true;
         let at = f.pos() + Vec3::Y * 0.4;
-        self.explode(at, 2.7, 75., 10., true);
+        self.burst(at, 2.7, 75., 10.);
+    }
+    /// O estouro de um barril, solto ou preso numa máquina.
+    pub(super) fn burst(&mut self, at: Vec3, r: f32, damage: f32, push: f32) {
+        let before = std::mem::replace(&mut self.bursting, true);
+        self.explode(at, r, damage, push, true);
+        self.bursting = before;
     }
 
     pub(super) fn foes_near(&self, p: Vec2, r: f32, but: Option<u32>) -> Vec<u32> {
@@ -339,9 +353,11 @@ impl World {
     /// Joga o corpo. A massa segura, flutuar solta.
     pub(super) fn fling(&mut self, id: u32, dir: Vec2, push: f32, up: f32) {
         let side = if self.rng.next() < 0.5 { -1. } else { 1. };
+        let alone = self.unmanned;
         let Some(f) = self.foe_mut(id).filter(|f| !f.dead && f.limb.is_none()) else {
             return;
         };
+        f.alone = alone;
         let k = f.mass.powf(-0.75)
             * if f.afloat > 0. { 1.9 } else { 1. }
             * if f.rooted > 0. { 0.25 } else { 1. };
@@ -490,9 +506,11 @@ impl World {
         let from = self.foe(id).unwrap().chest();
         for q in self.foes_near(from.xz(), 1.9, Some(id)) {
             let f = self.foe(q).unwrap();
-            if f.burn > 0. || f.wet > 0. {
+            if f.burn > 0. || f.wet > 0. || f.kind == Kind::Barrel {
                 continue;
             }
+            self.feat(Feat::Flames);
+            let f = self.foe(q).unwrap();
             let to = f.chest();
             self.affect(q, Effect::Fire, Vec2::ZERO);
             self.cue(Cue::Flare(from, to));
@@ -931,9 +949,16 @@ impl World {
                 let (hit_mass, by_mass) = (self.foes[hit].mass, self.foes[by].mass);
                 let at = self.foes[hit].pos() + Vec3::Y * 0.5;
                 self.cue(Cue::Thump(at, v));
+                let alone = self.foes[by].alone;
+                if self.foes[by].fights() && self.foes[hit].fights() && !alone {
+                    self.feat(Feat::Bowl);
+                }
                 let k = (by_mass / hit_mass).min(1.6);
                 self.hurt(hit_id, Hit::new((v - 2.5) * 3. * k, Mode::Impact));
                 self.fling(hit_id, way, v * 0.8 * by_mass, 3.);
+                if let Some(f) = self.foe_mut(hit_id) {
+                    f.alone = alone;
+                }
                 if self.foes[by].kind == Kind::Barrel {
                     self.burst_barrel(by_id);
                 } else {
@@ -980,6 +1005,7 @@ impl World {
                         && (f.feet() - 0.3..f.feet() + f.tall + 0.3).contains(&s.y)
                 });
                 if let Some(id) = hit.map(|f| f.id) {
+                    self.feat(Feat::Return);
                     self.hurt(id, Hit::new(24., Mode::Shot).along(unit(s.vel)));
                     self.fling(id, s.vel, 6., 0.);
                     gone = true;

@@ -1,6 +1,6 @@
 //! As construções da cidade, peça a peça: casas, taverna, oficina, as duas guildas, a
-//! torre do relógio e os quatro cristais partidos. A silhueta é a que se vê do alto da
-//! montanha, em `vista/city.rs`.
+//! torre do relógio e os quatro cristais partidos. São as mesmas que se veem do alto da
+//! montanha: `vista/city.rs` faz a maquete com elas.
 //!
 //! A planta põe um bloco por dentro de cada casa, para as regras e a sombra. Daqui sai a
 //! casca: cada construção tem o zero no meio dela, no chão da rua, e a frente em `+z`.
@@ -56,6 +56,8 @@ pub struct Place {
     /// De qual Veio é o bairro, e se ele já está solto.
     pub vein: usize,
     pub lit: bool,
+    /// Antes da catástrofe: os cristais estão inteiros, e o relógio, aceso.
+    pub whole: bool,
     pub seed: u32,
 }
 
@@ -67,7 +69,8 @@ pub fn raise(p: &mut Painter, root: At, place: Place, build: Build) {
         Build::Workshop => workshop(p, g, place),
         Build::Order => order(p, g, place),
         Build::Conclave => conclave(p, g, place),
-        Build::Clock => clock(p, g),
+        Build::Clock => clock(p, g, place.whole),
+        Build::Shard if place.whole => crystal(p, g, place),
         Build::Shard => shard(p, g, place),
         Build::Lamp => lamp(p, g, place),
         Build::Turret(roof) => turret(p, g, roof),
@@ -86,6 +89,9 @@ pub fn raise(p: &mut Painter, root: At, place: Place, build: Build) {
         Build::Rack => rack(p, g),
         Build::Boat => boat(p, g),
         Build::Fence(long, turn) => fence(p, g, long, turn),
+        Build::Stockade(long, turn) => stockade(p, g, long, turn, place.seed),
+        Build::Notices => notices(p, g),
+        Build::Hatch => hatch(p, g),
         Build::Crops(wide) => crops(p, g, wide, place.lit),
         Build::Well => well(p, g),
         Build::Logs => logs(p, g, place.seed),
@@ -1162,9 +1168,10 @@ fn conclave(p: &mut Painter, g: At, place: Place) {
 
 // ---------- torre do relógio ----------
 /// A torre do relógio, parada desde a noite da catástrofe, com os canos e as engrenagens
-/// que a moviam.
-fn clock(p: &mut Painter, g: At) {
+/// que a moviam. `whole` é ela antes disso, acesa.
+fn clock(p: &mut Painter, g: At, whole: bool) {
     let up = Quat::IDENTITY;
+    let slit = if whole { CANDLE } else { 0x26262c };
     let (bronze, dark) = (0xa5724a | PLATE, 0x6b4a34 | PLATE);
     let base = [(6.62, -0.4), (6.62, 4.7), (7.1, 5.1), (7.1, 5.9), (5.5, 6.)];
     p.lathe(g, 0xa28468 | BRICK, Vec3::ZERO, up, 8, &base);
@@ -1208,7 +1215,7 @@ fn clock(p: &mut Painter, g: At) {
             (9.3, 4.96, v(1.3, 2.6, 0.2)),
         ] {
             p.piece(side, Box, dark, v(0., y, r), size + v(0.3, 0.3, 0.));
-            p.piece(side, Box, 0x26262c, v(0., y, r + 0.06), size);
+            p.piece(side, Box, slit, v(0., y, r + 0.06), size);
         }
     }
     // O pórtico.
@@ -1258,12 +1265,12 @@ fn clock(p: &mut Painter, g: At) {
         let hub = p.group(g, v(x, y, 5.1), yaw(turn));
         cog(p, hub, d, 1.3, (BRONZE, TARNISH));
     }
-    dial(p, g, 23.);
+    dial(p, g, 23., whole);
 }
 
 /// O alto da torre: o tambor com um mostrador para cada lado, o telhado e a ponta. Os
 /// ponteiros pararam na mesma hora nos quatro.
-fn dial(p: &mut Painter, g: At, y: f32) {
+fn dial(p: &mut Painter, g: At, y: f32, whole: bool) {
     let (bronze, dark) = (BRONZED | PLATE, 0x5a4030);
     let at = Vec3::Y * y;
     let quarter = Quat::IDENTITY;
@@ -1310,12 +1317,17 @@ fn dial(p: &mut Painter, g: At, y: f32) {
         p.part(
             g,
             Tube,
-            0xd8ccb2 | PLASTER,
+            if whole {
+                0xf2cf94 | GLOW
+            } else {
+                0xd8ccb2 | PLASTER
+            },
             out(0.12),
             v(6.5, 0.5, 6.5),
             lie,
         );
-        p.part(g, Tube, 0xc4b596, out(0.14), v(2.6, 0.5, 2.6), lie);
+        let hub = if whole { 0xe0b87a | GLOW } else { 0xc4b596 };
+        p.part(g, Tube, hub, out(0.14), v(2.6, 0.5, 2.6), lie);
         for hour in 0..12 {
             let spin = side * roll(hour as f32 / 12. * TAU);
             let spot = out(0.38) + spin * Vec3::Y * 2.75;
@@ -1329,7 +1341,8 @@ fn dial(p: &mut Painter, g: At, y: f32) {
         }
         p.part(g, Tube, GOLD, out(0.5), v(0.6, 0.5, 0.6), lie);
         // A racha da noite da catástrofe.
-        for (x, y, turn) in [(1.1, 1.3, -0.5), (1.7, 0.5, -0.9), (1.5, 2.1, 0.2)] {
+        let cracks = [(1.1, 1.3, -0.5), (1.7, 0.5, -0.9), (1.5, 2.1, 0.2)];
+        for (x, y, turn) in cracks.into_iter().filter(|_| !whole) {
             let spot = out(0.4) + side * v(x, y, 0.);
             p.part(g, Box, 0x4a4038, spot, v(0.07, 1., 0.08), side * roll(turn));
         }
@@ -1341,6 +1354,36 @@ fn dial(p: &mut Painter, g: At, y: f32) {
 }
 
 // ---------- cristais ----------
+/// Até onde ia um cristal inteiro.
+pub const CRYSTAL: f32 = 20.;
+
+/// O mesmo cristal antes da catástrofe: inteiro, em pé e aceso. Só se vê no menu.
+fn crystal(p: &mut Painter, g: At, place: Place) {
+    let hue = mixed(VEINS[place.vein], 0xffffff, 0.1) | GLOW | ICE;
+    let turn = yaw(place.vein as f32 * 0.7 + 0.3);
+    let tilt = roll([-0.06, 0.05, 0.07, -0.05][place.vein]) * turn;
+    for (k, part) in [
+        (0.82, [(1.7, -0.6), (2.6, 3.2)]),
+        (0.94, [(2.6, 3.2), (2.4, 14.4)]),
+        (1.08, [(2.4, 14.4), (0., CRYSTAL)]),
+    ] {
+        p.lathe(g, toned(hue, k), Vec3::ZERO, tilt, 6, &part);
+    }
+    for (n, (x, z, size, more)) in [
+        (2.4, 1.4, 0.8, -0.34),
+        (-2.3, 1.6, 0.66, 0.3),
+        (0.5, 2.5, 0.46, 0.1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let small = [(0.8, -0.5), (1.2, 1.4), (1., 5.4), (0., 7.6)];
+        let small = small.map(|(r, y)| (r * size, y * size));
+        let tilt = roll(more) * yaw(n as f32);
+        p.lathe(g, toned(hue, 0.85), v(x, 0., z), tilt, 6, &small);
+    }
+}
+
 /// Cristal de um Veio, mais alto que as casas. Preso o Veio, está rachado e sem luz, com a
 /// ponta caída do lado. Solto, acende.
 fn shard(p: &mut Painter, g: At, place: Place) {
@@ -1779,6 +1822,86 @@ fn fence(p: &mut Painter, g: At, long: f32, turn: bool) {
             v(long + 0.2, 0.13, 0.09),
             roll(lean),
         );
+    }
+}
+
+/// Paliçada: toras em pé, lado a lado, com a ponta aparada. Não fere ninguém, e é mais alta
+/// do que a cerca para a luta não sair dali.
+fn stockade(p: &mut Painter, g: At, long: f32, turn: bool, seed: u32) {
+    let g = p.group(g, Vec3::ZERO, yaw(if turn { FRAC_PI_2 } else { 0. }));
+    let n = (long / 0.42).round() as i32;
+    for i in 0..n {
+        let x = -long / 2. + long * (i as f32 + 0.5) / n as f32;
+        let k = luck(seed, i);
+        let tall = 1.28 + 0.22 * k;
+        let bark = toned(0x86664a, 0.84 + 0.24 * luck(seed, i + 40)) | PLANK;
+        p.piece(g, Tube, bark, v(x, tall / 2., 0.), v(0.4, tall, 0.4));
+        p.piece(
+            g,
+            Tube,
+            0xc9a77c,
+            v(x, tall + 0.01, 0.),
+            v(0.33, 0.03, 0.33),
+        );
+    }
+    for y in [0.42, 1.02] {
+        p.piece(g, Box, 0x5f4634 | PLANK, v(0., y, 0.2), v(long, 0.13, 0.1));
+    }
+    // Um mourão mais grosso fecha cada ponta.
+    for s in [-1., 1.] {
+        let at = v(s * (long / 2. + 0.06), 0.86, 0.);
+        p.piece(g, Box, 0x6a4e3a | PLANK, at, v(0.44, 1.72, 0.48));
+        p.piece(g, Box, IRON, at + Vec3::Y * 0.7, v(0.5, 0.12, 0.54));
+    }
+}
+
+/// O quadro de desafios: a face é uma textura só, costurada por `tools/quadro.py`.
+fn notices(p: &mut Painter, g: At) {
+    let wood = 0x6a4c38 | PLANK;
+    for s in [-1., 1.] {
+        p.piece(g, Box, wood, v(s * 1.95, 1.3, 0.), v(0.24, 2.6, 0.24));
+        p.piece(
+            g,
+            Box,
+            SLATE | 0x8d8680,
+            v(s * 1.95, 0.1, 0.),
+            v(0.5, 0.2, 0.5),
+        );
+    }
+    p.piece(
+        g,
+        Box,
+        0x4e3829 | PLANK,
+        v(0., 1.55, 0.),
+        v(3.9, 1.96, 0.14),
+    );
+    p.sheet(g, 19, v(0., 1.55, 0.085), Vec2::new(3.7, 1.8));
+    // O telhadinho, que também faz a sombra no alto dos papéis.
+    for s in [-1., 1.] {
+        let c = if s > 0. { 0x8a4a3c } else { 0x74402f };
+        let at = v(0., 2.86, s * 0.27);
+        p.part(g, Box, c | ROOF, at, v(4.7, 0.12, 0.72), pitch(s * 0.6));
+    }
+    p.piece(
+        g,
+        Box,
+        0x5f4634 | PLANK,
+        v(0., 3.04, 0.),
+        v(4.8, 0.14, 0.16),
+    );
+}
+
+/// A moldura do alçapão e o poço escuro. As folhas ficam por cima.
+fn hatch(p: &mut Painter, g: At) {
+    const R: f32 = 0.95;
+    p.piece(g, Box, 0x0d0b0c, v(0., 0.015, 0.), v(R * 2., 0.03, R * 2.));
+    for s in [-1., 1.] {
+        let wood = 0x5f4634 | PLANK;
+        p.piece(g, Box, wood, v(s * R, 0.04, 0.), v(0.2, 0.1, R * 2. + 0.2));
+        p.piece(g, Box, wood, v(0., 0.04, s * R), v(R * 2. + 0.2, 0.1, 0.2));
+        for t in [-1., 1.] {
+            p.piece(g, Box, IRON, v(s * R, 0.06, t * R), v(0.3, 0.12, 0.3));
+        }
     }
 }
 

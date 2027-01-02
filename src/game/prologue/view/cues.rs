@@ -211,6 +211,11 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
         Cue::Back(p) => {
             s.ripple(p * SCALE + up, 1.3, 0.4, 0.4, Ink::lit(0xffffff, 1.), 0.5);
         }
+        // Na cidade os autômatos saem do chão, e não de anéis.
+        Cue::Portal(p) if g.map() == rooms::Map::City => {
+            s.dust(p * SCALE + up, 5., 0.9, 0xb9a48a);
+            sound.play("impacto", 0.16);
+        }
         Cue::Portal(p) => {
             let p = p * SCALE;
             for k in 0..3 {
@@ -651,6 +656,8 @@ fn one(g: &Game, s: &mut Swarm, air: &mut Air, sound: &mut Speaker, cue: Cue) {
             });
             sound.play(if hot { "foco" } else { "rugido" }, 0.3);
         }
+        // Quem conta é o quadro.
+        Cue::Feat(_) => {}
     }
 }
 

@@ -114,6 +114,24 @@ impl From<&Skin> for SkinKey {
     }
 }
 
+impl Skin {
+    /// O material dos figurantes: a cor, o metal e a aspereza vêm de cada ponto da malha.
+    pub fn woven(paint: Handle<Image>, mood: Mood, shadows: bool) -> Self {
+        Self {
+            mood,
+            paint,
+            finish: None,
+            glow: Handle::default(),
+            lit: Vec4::new(0., 0., 0., 0.08),
+            cheeks: Vec4::ZERO,
+            base: Vec4::new(1., 1., 1., -1.),
+            ember: Vec4::new(0., 0., 0., 1.),
+            shadows,
+            double: true,
+        }
+    }
+}
+
 impl Material for Skin {
     fn fragment_shader() -> ShaderRef {
         "embedded://a_saga_dos_cristais_elementais_2/game/visuals/skin.wesl".into()

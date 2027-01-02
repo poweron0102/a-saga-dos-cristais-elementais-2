@@ -11,7 +11,7 @@ Marcas: **[decidido]** você confirmou. **[sugestão]** é minha e pode mudar.
 | Etapa | Situação |
 |---|---|
 | 0 a 5, até o fim do prólogo | No jogo. Regras em `src/game/rules/`, mapa e roteiro em `src/game/prologue/`, tela em `src/game/prologue/view/`. O robô joga o mapa inteiro nas três dificuldades |
-| 6 | Começou em 01/01/2027: a cidade nova está no jogo, com a arte dela e ainda sem moradores |
+| 6 | Começou em 01/01/2027: a cidade nova está no jogo, com os moradores, a chegada, as três missões de antes do 1º Veio, o pátio de treino e o quadro de desafios. Falta o seu aval |
 | 7 a 9 | Não começaram. Os setores ainda usam as regras, a HUD e os modelos antigos |
 
 **Diferente do que o plano previa:**
@@ -344,20 +344,22 @@ Cada etapa termina com algo que dá para jogar ou ver, e com os testes passando.
 
 1. **Em blocos simples, para andar e vetar.** Feito e aprovado em 01/01/2027: a cidade inteira por fora, a taverna, a oficina fechada e o porão dela. **[decidido]**
 2. **Visual.** Feito em 01/01/2027, à espera do aval: casas, guildas, torre, cristais partidos, interiores e o céu com as serras atrás da praça. A cidade está apagada, e cada bairro acende com o Veio dele: Fogo a noroeste, Água a sudoeste, Terra a sudeste e Ar a nordeste. Só a taverna tem luz desde o começo.
-3. **Moradores e chegada:** do portão até a separação. A Íris animada e os figurantes modulares foram aprovados em 01/01/2027 **[decidido]** e ainda não estão no jogo. O contrato dos figurantes, com o giro do braço de quem é largo, está na [ficha deles](../prototipos/blender/figurantes/ficha.md).
-4. **As três missões de antes do 1º Veio,** com os prêmios.
+3. **Moradores e chegada.** Feito em 01/01/2027, à espera do aval: do portão até a separação. Os oito moradores têm modelo próprio. Os figurantes são montados na hora, com as peças de [figurantes.ron](../assets/data/figurantes.ron), que sai da [ficha deles](../prototipos/blender/figurantes/ficha.md) por `tools/figurantes.py`.
+4. **As três missões de antes do 1º Veio,** com os prêmios. Feito em 01/01/2027, à espera do aval. Com as três prontas vem a tela de "continua". As falas curtas e as de passagem são **[sugestão]** e estão na [história](HISTORIA.md#falas-curtas-da-cidade-sugestão).
+5. **Pátio de treino e quadro de desafios.** Feito em 02/01/2027, à espera do aval. O pátio fica entre a muralha do sul e a rua, a oeste do portão. Tem um abismo no meio, estacas de dois lados, seis barris e quatro alçapões, de onde saem os autômatos que os guardas trouxeram da montanha. A escada da muralha sobe de dentro dele, e lá de cima se joga alguém para a queda derrubar. O sargento solta cinco treinos, e o quadro ao lado mostra os 17 desafios. Os prêmios e os treinos estão nas [regras](REGRAS.md#o-pátio-de-treino).
 
+- **Sem vozes ainda.** As falas da cidade saem só no texto até serem aprovadas e gravadas.
+- **A sopa esfria em 58 s** no Normal, 93 s no Fácil e 46 s no Difícil. Se esfriar, a Odete esquenta de novo, e nada se perde. **[sugestão]**
+- **A oficina fechada só abre com a missão do Tico.** As patas da Faísca brilham no chão até a porta. **[sugestão]**
 - **Seis interiores. [decidido]** Taverna, oficina e porão agora; biblioteca e depósito depois do 1º Veio; torre depois do 2º. Ao porão só se desce por dentro da oficina, nunca direto da rua. A tela escurece na porta, sem carregar nada.
 - **Ninguém cai para fora do mapa.** A estrada por onde a dupla chega continua até sumir de vista, e uma parede que não se vê segura quem tenta voltar. **[decidido]**
 - **Povoado de fora do muro. [decidido]** O morro da cidade desce do portão para o sul em patamares, com colinas dos dois lados, casinhas de aldeões e uma horta. Ali só há moradores com conversa de passagem, nada para fazer.
-- **Torre e guildas altas, na proporção da vista da montanha. [decidido]** Na praça a câmera vira para a torre e mostra ela inteira, entre as duas guildas. O Conclave é largo e é um prédio só: corpo comprido, pórtico de colunas no meio e a cúpula em cima dele. **[decidido]** Depois a vista do prólogo é que se adapta à cidade de verdade.
+- **Torre e guildas altas, na proporção da vista da montanha. [decidido]** Na praça a câmera vira para a torre e mostra ela inteira, entre as duas guildas. O Conclave é largo e é um prédio só: corpo comprido, pórtico de colunas no meio e a cúpula em cima dele. **[decidido]** Depois a vista do prólogo é que se adapta à cidade de verdade: feito em 01/01/2027, nos dois mirantes e no menu.
 - **Toda saída leva a algum lugar que se vê.** A do Fogo entra num túnel na encosta, a da Água acompanha o rio para o sul, e as da Terra e do Ar seguem pelas colinas. **[sugestão]**
 - **As quatro saídas ficam fechadas** e a história para num "continua" até o primeiro setor novo existir. **[decidido]** A vila e os setores antigos saíram do caminho de quem joga, mas ficam no código até lá.
 - **Encolher os modelos para a web** fica para a etapa de otimização. **[decidido]**
 
 O que ainda entra aqui:
-- Quadro de desafios com prêmios, no lugar da loja e dos Fragmentos **[decidido]**.
-- Pátio de treino com hordas para testar projetos.
 - As falas da vila são reescritas: as de hoje contam a história antiga e citam prisma, runa e sucata.
 
 **Pronto quando:** dá para sair do prólogo, fazer as três missões e testar um projeto no pátio.

@@ -5,7 +5,8 @@ use super::{
     city,
     companion::Mind,
     cutscene::{Grasp, Lens, Motion, Piece},
-    kit::{Good, Kit},
+    folk::{Person, Soul},
+    kit::{Good, Kit, Step},
     rooms::{self, Map, Prop},
     sculpt::{Marks, Room, Scape},
 };
@@ -68,6 +69,10 @@ pub struct Orders {
 pub enum Voice {
     Rudeus,
     Mine,
+    /// Alguém da cidade.
+    Folk(Soul),
+    /// Na tabela, quem passa na rua: é a pessoa com quem se está falando.
+    Passer,
 }
 
 #[derive(Clone, Debug)]
@@ -100,7 +105,7 @@ impl Line {
 }
 
 /// Lê uma fala da tabela, `R alegre: texto` ou `M ironica/apontar: texto`: quem diz, o
-/// rosto, o gesto e o texto.
+/// rosto, o gesto e o texto. `P` é quem passa na rua.
 pub fn cue(line: &str) -> (Voice, &str, &str, &str) {
     let (head, text) = line.split_once(": ").expect("fala com dois pontos");
     let (who, tone) = head.split_once(' ').expect("fala com rosto");
@@ -108,6 +113,14 @@ pub fn cue(line: &str) -> (Voice, &str, &str, &str) {
     let who = match who {
         "R" => Voice::Rudeus,
         "M" => Voice::Mine,
+        "P" => Voice::Passer,
+        "V" => Voice::Folk(Soul::Varga),
+        "O" => Voice::Folk(Soul::Odete),
+        "B" => Voice::Folk(Soul::Brasa),
+        "S" => Voice::Folk(Soul::Selenio),
+        "T" => Voice::Folk(Soul::Tico),
+        "N" => Voice::Folk(Soul::Nilo),
+        "I" => Voice::Folk(Soul::Iris),
         _ => panic!("ninguém se chama {who}: {line}"),
     };
     (who, mood, act, text)
@@ -191,6 +204,8 @@ pub enum Turn {
     /// Vai para uma área de outro mapa, que é refeito.
     Travel(usize),
     End,
+    /// As missões acabaram: a tela de "continua".
+    Chapter,
 }
 
 /// Cortina preta que esconde a troca.
@@ -210,6 +225,27 @@ impl Curtain {
             (self.t / self.secs).min(1.)
         }
     }
+    /// A troca já foi feita, e ela está abrindo.
+    pub fn opening(&self) -> bool {
+        self.done
+    }
+}
+
+/// Um lugar que a tela aponta: onde é, e o rosto de quem está lá.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Goal {
+    /// Em passos, com a altura do chão.
+    pub at: Vec3,
+    pub soul: Soul,
+    /// É a própria pessoa, e não a porta que leva até ela.
+    pub here: bool,
+}
+
+/// O que o Rudeus leva nas mãos.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cargo {
+    pub coat: bool,
+    pub pots: u32,
 }
 
 /// Inimigos de guarda, que voltam se a dupla cair.
@@ -227,6 +263,17 @@ pub struct Fight {
     pub at: usize,
     /// Há quantos segundos alguém da onda está sem caminho até a dupla.
     astray: f32,
+}
+
+impl Fight {
+    pub fn new(waves: Vec<Vec<(Kind, usize)>>, posts: Vec<Vec2>) -> Self {
+        Self {
+            waves,
+            posts,
+            at: 0,
+            astray: 0.,
+        }
+    }
 }
 
 /// Um mirante: a dupla vai até a beirada, e a câmera dá a volta, ergue o olhar e mostra
@@ -336,6 +383,24 @@ pub struct Game {
     /// O gesto pedido pela cena a cada um.
     pub motions: [Motion; 2],
     pub grasp: Grasp,
+    /// A dupla está sentada, e quanto o banco a ergue, em blocos.
+    pub sat: Option<f32>,
+    /// Quem mora na cidade.
+    pub folk: Vec<Person>,
+    /// Com quem se está falando, e quem acabou de ser chamado para uma conversa.
+    pub chatting: Option<usize>,
+    pub asked: Option<usize>,
+    /// Quanto a sopa ainda está quente, de 0 a 1.
+    pub heat: f32,
+    /// Ele já está com a carga nas mãos.
+    loaded: bool,
+    /// O pátio de treino: o que se pediu, o treino de agora e os desafios cumpridos.
+    pub yard: city::yard::Yard,
+    /// As patas da Faísca no chão: o lugar, e para onde iam.
+    pub trail: Vec<(Vec3, Vec2)>,
+    trod: (usize, Step),
+    /// Há quantos segundos os dois estão longe demais um do outro.
+    parted: f32,
     /// Uma magia da Mine já escorreu de uma máquina.
     pub slipped: bool,
     /// A linha de cima, o título, os dois na tabela de textos, e se é má notícia.
@@ -368,6 +433,8 @@ pub struct Game {
     pub fresh_part: bool,
     pub fresh_rune: bool,
     pub ended: bool,
+    /// A tela de "continua" pode abrir.
+    pub chapter: bool,
     pub rewind: bool,
     /// O que aconteceu desde o último quadro, para tela e som.
     pub cues: Vec<Cue>,
@@ -421,6 +488,16 @@ impl Game {
             pieces: vec![],
             motions: default(),
             grasp: default(),
+            sat: None,
+            folk: vec![],
+            chatting: None,
+            asked: None,
+            heat: 1.,
+            loaded: false,
+            yard: default(),
+            trail: vec![],
+            trod: (0, Step::New),
+            parted: 0.,
             slipped: false,
             title: None,
             titles: 0,
@@ -445,6 +522,7 @@ impl Game {
             fresh_part: false,
             fresh_rune: false,
             ended: false,
+            chapter: false,
             rewind: false,
             cues: vec![],
             shake: 0.,
@@ -486,6 +564,7 @@ impl Game {
         self.vista = None;
         self.haul = None;
         self.stand = None;
+        self.sat = None;
         self.clear_hints();
         self.last_wave = false;
         self.back = None;
@@ -496,12 +575,8 @@ impl Game {
 
     /// Refaz o mapa e põe a dupla no começo da área em que ela estava.
     pub(super) fn rebuild(&mut self) {
-        let hp = [0, 1].map(|i| self.world.heroes[i].max);
         let (world, room) = found(&self.kit);
         self.world = world;
-        for (h, hp) in self.world.heroes.iter_mut().zip(hp) {
-            (h.max, h.hp) = (hp, hp);
-        }
         self.settle();
         self.behind = false;
         self.fresh.clear();
@@ -510,6 +585,12 @@ impl Game {
         self.loot.clear();
         self.found.clear();
         self.line = None;
+        self.folk.clear();
+        (self.chatting, self.asked) = (None, None);
+        (self.heat, self.loaded) = (1., false);
+        self.yard = default();
+        self.trail.clear();
+        self.trod = (0, Step::New);
         self.fight = None;
         self.ghost = None;
         self.waits = [0.; 4];
@@ -565,13 +646,19 @@ impl Game {
                 let back = city::way_in(self.room).filter(|_| here('S'))?;
                 Some(('S', back.from))
             });
+        // Os quatro portões dos Veios, a pé ou de carro: ainda não abrem.
+        let gates = self.spots(self.room, 'q').iter();
+        let gate = gates
+            .zip('W'..)
+            .find(|(p, _)| self.world.heroes[lead].at.distance(**p) < 1.7);
+        let found = found.or(gate.map(|(_, c)| (c, usize::MAX)));
         let now = found.map(|d| d.0);
         if self.sill == now {
             return;
         }
         self.sill = now;
         match found {
-            Some((_, to)) if city::built(to) => self.draw(Turn::Door(to), 0.28),
+            Some((_, to)) if city::open(&self.kit, to) => self.draw(Turn::Door(to), 0.28),
             Some(_) => self.tell(Notice::Says("aviso.trancada")),
             None => {}
         }
@@ -709,11 +796,18 @@ impl Game {
     // ---------- conversa ----------
     /// Cada conversa tem um nome, que é o dela na tabela de textos, e só acontece uma vez.
     pub fn say(&mut self, id: &str) {
-        if !self.kit.said.insert(id.into()) {
-            return;
+        if self.kit.said.insert(id.into()) {
+            self.queue(id);
         }
+    }
+    /// Conversa que se pode ter de novo: o papo de quem mora na cidade.
+    pub fn queue(&mut self, id: &str) {
+        let passer = self.chatting.map(|k| self.folk[k].soul);
         for (at, l) in lang::talk(id).iter().enumerate() {
-            let (who, mood, act, text) = cue(l);
+            let (mut who, mood, act, text) = cue(l);
+            if let (Voice::Passer, Some(soul)) = (who, passer) {
+                who = Voice::Folk(soul);
+            }
             self.serials += 1;
             self.lines.push_back(Line {
                 who,
@@ -898,15 +992,11 @@ impl Game {
         // Segredo de uma área já vencida não se perde ao recomeçar a de agora.
         let kept = loot.area != self.room;
         for (g, n) in loot.goods {
-            self.kit.gain(g, n);
+            self.gain(g, n);
             if kept {
                 self.entry.gain(g, n);
             }
             self.found.push((g, n, 3.6));
-            match g {
-                Good::Part(_) => self.fresh_part = true,
-                Good::Rune(_) => self.fresh_rune = true,
-            }
         }
         self.sound("fragmento", 0.5);
         self.sound("confirmar", 0.4);
@@ -920,20 +1010,39 @@ impl Game {
         }
     }
 
+    /// A coisa vai para a mochila, e já vale.
+    pub fn gain(&mut self, good: Good, n: u32) {
+        self.kit.gain(good, n);
+        match good {
+            Good::Part(_) | Good::Sketch(_) => self.fresh_part = true,
+            Good::Rune(_) => self.fresh_rune = true,
+            Good::Perk(_) => self.world.empower(self.kit.boons()),
+        }
+    }
+
     // ---------- luta ----------
+    /// Quantos vêm nesta dificuldade, de um grupo de `n`.
+    pub fn headcount(&self, n: usize) -> usize {
+        (n as f32 * self.world.rigor.crowd).round() as usize
+    }
     pub fn call(&mut self, wave: &[(Kind, usize)], posts: &[Vec2]) {
         let mut n = 0;
+        let spread = self.spread();
         for (kind, q) in wave {
-            let q = (*q as f32 * self.world.rigor.crowd).round() as usize;
-            for _ in 0..q {
+            for _ in 0..self.headcount(*q) {
                 self.world.arrivals.push(Arrival {
                     t: n as f32 * 0.06,
                     kind: *kind,
                     at: posts[n % posts.len()],
+                    spread,
                 });
                 n += 1;
             }
         }
+    }
+    /// Na cidade eles saem de alçapões, e não de anéis abertos em qualquer lugar.
+    fn spread(&self) -> f32 {
+        if self.map() == Map::City { 0.7 } else { 2. }
     }
     /// Quem já está na sala, dormindo.
     pub fn post(&mut self, g: &Guard, asleep: bool) {
@@ -981,7 +1090,9 @@ impl Game {
         if self.curtain.is_some() {
             return;
         }
-        self.kit.falls += 1;
+        if !self.yield_bout() {
+            self.kit.falls += 1;
+        }
         if self.world.fleeing {
             self.draw(Turn::Rewind, 0.25);
         } else {
@@ -1009,6 +1120,17 @@ impl Game {
     pub fn descend(&mut self) {
         self.ended = false;
         self.draw(Turn::Travel(city::TOWN), 0.5);
+    }
+
+    /// Fecha a tela de "continua": a dupla fica na cidade.
+    pub fn linger(&mut self) {
+        self.chapter = false;
+        self.curtain = Some(Curtain {
+            turn: Turn::Chapter,
+            secs: 0.6,
+            t: 0.,
+            done: true,
+        });
     }
 
     fn respawn(&mut self) {
@@ -1105,6 +1227,7 @@ impl Game {
                 t: n as f32 * 0.06,
                 kind,
                 at: doors[n % doors.len()],
+                spread: self.spread(),
             });
         }
     }
@@ -1182,6 +1305,15 @@ impl Game {
             if both {
                 self.world.dismount(1 - i);
             }
+            return;
+        }
+        if let Some(k) = self.listener(i) {
+            self.asked = Some(k);
+            return;
+        }
+        // O carro segue a dupla e quase sempre está ao alcance: na frente do quadro se lê.
+        if self.reads(i) {
+            self.yard.open = Some(city::yard::Leaf::Feats);
             return;
         }
         match self.car_beside(i) {
@@ -1375,14 +1507,17 @@ impl Game {
             }
         }
         if held(RUDEUS) {
+            // De mãos cheias ele não bate nem se cobre.
+            let free = !self.loaded;
             let h = &mut self.world.heroes[RUDEUS];
             h.guard = o.guard
+                && free
                 && self.ghost.is_none()
                 && h.dash <= 0.
                 && h.parry <= 0.
                 && h.able()
                 && h.ride.is_none();
-            if o.hammer && !o.guard && self.ghost.is_none() {
+            if o.hammer && free && !o.guard && self.ghost.is_none() {
                 self.world.hammer(RUDEUS);
             }
         }
@@ -1550,9 +1685,11 @@ impl Game {
         for kind in [RUDEUS, MINE] {
             self.choose(kind, 0);
         }
+        self.gossip();
         self.act(dt);
         self.think(dt);
         self.world.step(dt);
+        self.dwell(dt);
         self.talk(dt);
         self.listen();
         self.watch(dt);
@@ -1574,6 +1711,7 @@ impl Game {
             f.2 -= dt;
         }
         self.found.retain(|f| f.2 > 0.);
+        self.yard.fade(dt);
         let quiet = self.quiet();
         for hint in &mut self.hints {
             if let Some(h) = hint {
@@ -1616,8 +1754,140 @@ impl Game {
             Turn::Door(to) => self.pass(to),
             Turn::Travel(to) => self.travel(to),
             Turn::End => self.ended = true,
+            Turn::Chapter => self.chapter = true,
         }
         true
+    }
+
+    // ---------- as missões na tela ----------
+    /// O que o Rudeus leva agora.
+    pub fn cargo(&self) -> Cargo {
+        let e = &self.kit.errands;
+        let left = e.served.iter().filter(|s| !**s).count() as u32;
+        Cargo {
+            coat: e.coat == Step::Going,
+            pots: if e.soup == Step::Going { left } else { 0 },
+        }
+    }
+    /// Para onde as missões apontam, da sala em que a dupla está.
+    pub fn goals(&self) -> Vec<Goal> {
+        let e = &self.kit.errands;
+        if self.map() != Map::City || !e.settled {
+            return vec![];
+        }
+        let find = |soul: Soul| self.folk.iter().find(|p| p.soul == soul);
+        let mut who: Vec<&Person> = vec![];
+        who.extend(match e.spark {
+            Step::New => find(Soul::Tico),
+            Step::Going => find(Soul::Faisca),
+            _ => None,
+        });
+        match e.coat {
+            Step::New | Step::Back => who.extend(find(Soul::Varga)),
+            Step::Going => {
+                let post = rooms::spot(city::TOWN, 26., 83.);
+                who.extend(self.folk.get(self.keeper("guarda_da_muralha", post)));
+            }
+            Step::Done => {}
+        }
+        match e.soup {
+            Step::New | Step::Back => who.extend(find(Soul::Odete)),
+            // Fria, ela volta para o fogão.
+            Step::Going if self.heat <= 0. => who.extend(find(Soul::Odete)),
+            Step::Going => {
+                for (k, (name, at, _)) in super::folk::SOUP.into_iter().enumerate() {
+                    if !e.served[k] {
+                        let post = rooms::spot(city::TOWN, at.0, at.1);
+                        who.extend(self.folk.get(self.keeper(name, post)));
+                    }
+                }
+            }
+            Step::Done => {}
+        }
+        let goal = |p: &&Person| {
+            let here = p.room == self.room;
+            let at = if here {
+                p.pos()
+            } else {
+                let c = city::toward(self.room, p.room)?;
+                let at = *self.spots(self.room, c).first()?;
+                Vec3::new(at.x, self.world.land.floor(at, 99.), at.y)
+            };
+            Some(Goal {
+                at,
+                soul: p.soul,
+                here,
+            })
+        };
+        who.iter().filter_map(goal).collect()
+    }
+    /// As mãos do Rudeus seguem a carga, e as patas da Faísca, a missão do Tico.
+    fn bear(&mut self) {
+        let load = self.cargo();
+        let loaded = load != Cargo::default();
+        if loaded && !self.scene {
+            // Com muita panela ele segura mais baixo, para enxergar por cima.
+            let low = load.pots.saturating_sub(1) as f32 * 0.09;
+            self.grasp = Grasp {
+                at: Some(Vec3::new(0., 0.8 - low, 0.46)),
+                half: 0.25,
+                knee: false,
+                slung: true,
+            };
+        } else if self.loaded {
+            self.grasp = default();
+        }
+        self.loaded = loaded && !self.scene;
+        let now = (self.room, self.kit.errands.spark);
+        if self.trod == now {
+            return;
+        }
+        self.trod = now;
+        self.trail.clear();
+        if now.1 != Step::Going {
+            return;
+        }
+        let ends = match now.0 {
+            city::TOWN => [rooms::spot(now.0, 58.6, 66.4), self.spot('2')],
+            city::WORKSHOP => [self.spot('S'), self.spot('P')],
+            _ => return,
+        };
+        let land = &self.world.land;
+        let path = super::folk::route(land, ends[0], ends[1]);
+        let mut last = ends[0];
+        for (k, at) in path.into_iter().enumerate() {
+            if at.distance(last) < 0.62 {
+                continue;
+            }
+            let way = (at - last).normalize();
+            let side = way.perp() * if k % 2 == 0 { 0.16 } else { -0.16 };
+            last = at;
+            let p = at + side;
+            self.trail
+                .push((Vec3::new(p.x, land.floor(p, 99.), p.y), way));
+        }
+    }
+    /// A dois, na cidade, a tela só cabe os dois até certo ponto. Quem ficou para trás
+    /// aparece perto do outro, como o parceiro do computador faz.
+    fn gather(&mut self, dt: f32) {
+        const FAR: f32 = 17.;
+        let [a, b] = &self.world.heroes;
+        let free = self.coop && !self.scene && a.able() && b.able();
+        let far = free && a.at.distance(b.at) > FAR;
+        self.parted = if far { self.parted + dt } else { 0. };
+        if self.parted < 1.2 {
+            return;
+        }
+        self.parted = 0.;
+        // Fica quem está andando. Com os dois parados, ou os dois andando, é o Rudeus.
+        let walks = |i: usize| self.orders.walk[i] != Vec2::ZERO;
+        let stay = if walks(MINE) && !walks(RUDEUS) {
+            MINE
+        } else {
+            RUDEUS
+        };
+        self.world.dismount(1 - stay);
+        self.beside_of(1 - stay, stay);
     }
 
     /// Lê o que aconteceu no mundo e que muda o jogo, não só a tela.
@@ -1648,6 +1918,7 @@ impl Game {
                 }
                 Cue::Shatter(_) => self.freeze = self.freeze.max(0.03),
                 Cue::Slipped(..) => self.slipped = true,
+                Cue::Feat(f) => self.boast(*f),
                 _ => {}
             }
             self.cues.push(cue);
@@ -1677,12 +1948,18 @@ impl Game {
         if next < rooms::CHASE && us.y < rooms::doorstep(next) {
             self.arrive(next);
         }
-        if self.map() == Map::City && !self.scene {
-            self.knock();
+        if self.map() == Map::City {
+            if !self.scene {
+                self.knock();
+            }
+            self.bear();
+            self.gather(dt);
         }
         if self.world.boiler.is_none() && !self.world.fleeing && !self.scene {
             self.music = Some(if self.world.fighting() {
                 "combate"
+            } else if self.map() == Map::City {
+                "vila"
             } else {
                 "aventura"
             });
@@ -1731,7 +2008,9 @@ fn found(kit: &Kit) -> (World, Room) {
         let barrels = room.marks[n..].iter().filter_map(|m| m.get(&'E'));
         land.marks.insert('E', barrels.flatten().copied().collect());
     }
-    (World::new(land, kit.level.rigor()), room)
+    let mut world = World::new(land, kit.level.rigor());
+    world.empower(kit.boons());
+    (world, room)
 }
 
 /// Uma partida com o roteiro rodando junto.
@@ -1876,12 +2155,7 @@ impl Cx {
             let waves: Vec<Vec<_>> = waves.iter().map(|w| w.to_vec()).collect();
             g.last_wave = waves.len() == 1;
             g.call(&waves[0].clone(), &posts);
-            g.fight = Some(Fight {
-                waves,
-                posts,
-                at: 0,
-                astray: 0.,
-            });
+            g.fight = Some(Fight::new(waves, posts));
         });
         self.until(|g| g.fought()).await;
     }

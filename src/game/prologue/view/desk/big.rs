@@ -315,6 +315,17 @@ pub fn card(
             }
             text(ui, all, part.about(), 19., 0xb9c7da);
         }
+        Some(Good::Sketch(s)) => {
+            title(ui, s.name());
+            let side = Node {
+                width: px(150),
+                height: px(150),
+                ..default()
+            };
+            studio.pic(ui, all, side, pics::good(Good::Sketch(s)));
+            text(ui, all, &super::lacks(g, s, sign.slot).1, 19., 0xb9c7da);
+        }
+        Some(Good::Perk(_)) => {}
         Some(Good::Rune(r)) => {
             title(ui, r.name());
             let mana = t!("grimorio.mana", n = r.mana());

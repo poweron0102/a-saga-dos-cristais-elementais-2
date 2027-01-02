@@ -183,6 +183,9 @@ impl Take {
 }
 
 impl Reel {
+    pub fn new(nodes: Vec<AnimationNodeIndex>) -> Self {
+        Self { nodes, ..default() }
+    }
     pub fn run(&mut self, player: &mut AnimationPlayer, take: Take, dt: f32) {
         let first = self.now.is_none();
         if self.now != Some(take.clip) || take.from.is_some() {
@@ -696,6 +699,8 @@ pub fn heroes(
         } else {
             moved
         };
+        // No banco da taverna a pose é a mesma do carro, com o corpo erguido pelo assento.
+        at.y += g.sat.unwrap_or(0.);
         lead.last = at;
         let blend = 1. - (-18. * dt).exp();
         lead.pace = lead.pace.lerp(moved, blend);
@@ -728,7 +733,7 @@ pub fn heroes(
             "abatida_fica"
         } else if h.sinking > 0. || lead.fall > 0.06 {
             "cair"
-        } else if riding.is_some() {
+        } else if riding.is_some() || g.sat.is_some() {
             "carona"
         } else if h.afloat > 0. {
             "flutuar"
@@ -837,8 +842,9 @@ pub fn heroes(
             blush = face.blush();
         }
         let flash = (h.pain / 0.45).powi(2) * 0.55;
+        let near = super::folk::dim(&g);
         let next = Look {
-            lit: p.lamps.sample(at + Vec3::Y * 0.9),
+            lit: p.lamps.sample(at + Vec3::Y * 0.9) * near,
             flash: if p.settings.flashes { flash } else { 0. },
             blush,
             ..default()
@@ -951,6 +957,7 @@ pub fn foes(
     mut players: Query<&mut AnimationPlayer>,
 ) {
     let g = stage.game();
+    let city = g.map() == crate::game::prologue::rooms::Map::City;
     let dt = time.delta_secs();
     let now = time.elapsed_secs();
     if troupe.room != g.serial {
@@ -1049,6 +1056,11 @@ pub fn foes(
         place.translation = at;
         place.rotation = yaw(angle);
         place.scale = Vec3::splat(grow.max(0.01));
+        // Na cidade ninguém aparece do nada: sobe pelo alçapão.
+        if city && f.born > 0. && f.kind != Kind::Barrel {
+            place.scale = Vec3::ONE;
+            place.translation.y -= (1. - grow) * (f.tall * SCALE + 0.4);
+        }
         if f.tumble != 0. {
             // Cambalhota em volta do meio do corpo.
             let middle = Vec3::Y * f.tall * SCALE * 0.45;
@@ -1617,7 +1629,8 @@ pub fn things(
                     p.halo(root, 0xffd36a, Vec3::ZERO, 1.7);
                 }
                 Some((Good::Rune(r), _)) => rune(&mut p, root, *r),
-                None => {}
+                // Desenho e melhoria não ficam soltos no chão: quem os dá é a cena ou o quadro.
+                Some((Good::Sketch(_) | Good::Perk(_), _)) | None => {}
             }
             p.commands.entity(root.entity).insert(Bob(at.y + 0.75));
             root

@@ -1,0 +1,49 @@
+{
+ "nome": "Figurantes",
+ "juntas": {
+  "quadril": [0, -0.012, 0.345], "coluna": [0, -0.014, 0.405], "peito": [0, -0.014, 0.475], "pescoco": [0, -0.008, 0.595], "cabeca": [0, -0.002, 0.635], "topo": [0, 0, 0.970],
+  "ombro": [0.030, 0.002, 0.560], "braco": [0.092, 0.006, 0.548], "cotovelo": [0.157, 0.012, 0.470], "pulso": [0.2255, 0.006, 0.3805],
+  "dedos": [0.2615, 0.0045, 0.3355], "dedos2": [0.2800, 0.0038, 0.3120], "ponta": [0.3000, 0.003, 0.2870], "polegar": [0.2235, -0.0230, 0.3520], "polegar_ponta": [0.2345, -0.0560, 0.3090],
+  "coxa": [0.062, -0.010, 0.330], "joelho": [0.066, -0.016, 0.200], "tornozelo": [0.067, -0.004, 0.072], "pe_ponta": [0.070, -0.090, 0.015]
+ },
+ "palma": [-0.78, 0.0, -0.62],
+ "movimentos": [],
+ "encaixes": {
+  "pega_D": ["mao_D", [-0.2490, -0.004, 0.3270], [-0.2490, -0.084, 0.3270]],
+  "pega_E": ["mao_E", [0.2490, -0.004, 0.3270], [0.2490, -0.084, 0.3270]],
+  "cinto": ["quadril", [0.115, -0.02, 0.370], [0.115, -0.02, 0.430]]
+ },
+ "polegar_fecha": 38,
+ "pecas": {
+  "cabeca": {"regra": "rigida", "osso": "cabeca"}, "olho": {"regra": "rigida", "osso": "cabeca"}, "iris": {"regra": "rigida", "osso": "cabeca"}, "cilio": {"regra": "rigida", "osso": "cabeca"}, "sobrancelha": {"regra": "rigida", "osso": "cabeca"},
+  "orelha": {"regra": "rigida", "osso": "cabeca"}, "boca": {"regra": "rigida", "osso": "cabeca"}, "pescoco": {"regra": "tronco"},
+  "calota": {"regra": "rigida", "osso": "cabeca"}, "mecha0": {"regra": "rigida", "osso": "cabeca"}, "mecha1": {"regra": "rigida", "osso": "cabeca"}, "mecha2": {"regra": "rigida", "osso": "cabeca"}, "mecha3": {"regra": "rigida", "osso": "cabeca"}, "mecha4": {"regra": "rigida", "osso": "cabeca"}, "mecha5": {"regra": "rigida", "osso": "cabeca"},
+  "coque": {"regra": "rigida", "osso": "cabeca"}, "cortina": {"regra": "rigida", "osso": "cabeca"}, "tufo": {"regra": "rigida", "osso": "cabeca"}, "cachos": {"regra": "rigida", "osso": "cabeca"}, "laco": {"regra": "rigida", "osso": "cabeca"},
+  "rabo": {"regra": "fixa_e_solta", "base": "cabeca", "correntes": ["rabo"]},
+  "barba": {"regra": "rigida", "osso": "cabeca"}, "bigode": {"regra": "rigida", "osso": "cabeca"},
+  "gorro": {"regra": "rigida", "osso": "cabeca"}, "barra_gorro": {"regra": "rigida", "osso": "cabeca"}, "pompom": {"regra": "rigida", "osso": "cabeca"}, "boina": {"regra": "rigida", "osso": "cabeca"}, "cabo": {"regra": "rigida", "osso": "cabeca"},
+  "lenco": {"regra": "rigida", "osso": "cabeca"}, "no": {"regra": "rigida", "osso": "cabeca"}, "ponta": {"regra": "rigida", "osso": "cabeca"}, "capuz": {"regra": "rigida", "osso": "cabeca"}, "beira": {"regra": "rigida", "osso": "cabeca"}, "capuz_gola": {"regra": "tronco"},
+  "elmo": {"regra": "rigida", "osso": "cabeca"}, "faixa_elmo": {"regra": "rigida", "osso": "cabeca"}, "crista": {"regra": "rigida", "osso": "cabeca"}, "nasal": {"regra": "rigida", "osso": "cabeca"},
+  "tira_oculos": {"regra": "rigida", "osso": "cabeca"}, "copo": {"regra": "rigida", "osso": "cabeca"}, "lente": {"regra": "rigida", "osso": "cabeca"}, "ponte": {"regra": "rigida", "osso": "cabeca"},
+  "corpo": {"regra": "pano", "pano": "saia"}, "colete": {"regra": "pano", "pano": "saia"}, "corpo_alto": {"regra": "tronco"}, "cordao": {"regra": "tronco"}, "gola": {"regra": "tronco"}, "botao": {"regra": "pano", "pano": "saia"}, "cinto": {"regra": "tronco"},
+  "barra_casaco": {"regra": "pano", "pano": "saia"}, "tira_tunica": {"regra": "pano", "pano": "saia"}, "faixa_tunica": {"regra": "tronco"}, "avental": {"regra": "pano", "pano": "saia"}, "alca": {"regra": "tronco"},
+  "peitoral": {"regra": "tronco"}, "fivela": {"regra": "tronco"}, "ombreira": {"regra": "braco", "ossos": ["ombro", "braco"]},
+  "manga": {"regra": "braco", "ossos": ["ombro", "braco", "antebraco"]}, "punho": {"regra": "rigida", "osso": "antebraco_{s}"}, "punho_avental": {"regra": "braco", "ossos": ["ombro", "braco", "antebraco"]}, "punho_tunica": {"regra": "braco", "ossos": ["ombro", "braco", "antebraco"]},
+  "mao": {"regra": "braco", "ossos": ["braco", "antebraco", "mao", "dedos", "dedos2"], "polegar": true}, "luva": {"regra": "braco", "ossos": ["braco", "antebraco", "mao", "dedos", "dedos2"], "polegar": true}, "luva_punho": {"regra": "rigida", "osso": "antebraco_{s}"},
+  "calca": {"regra": "perna", "fundo": 0.284, "topo": 0.352}, "bota": {"regra": "perna", "fundo": 0.284}, "sapato": {"regra": "perna", "fundo": 0.284}, "perna": {"regra": "perna", "fundo": 0.284},
+  "saia": {"regra": "pano", "pano": "saia"}, "molde": {"regra": "pano", "pano": "saia"},
+  "cachecol": {"regra": "tronco"}, "xale": {"regra": "tronco"}, "capa": {"regra": "tronco"}, "bolsa": {"regra": "rigida", "osso": "quadril"}, "bolsa_alca": {"regra": "tronco"},
+  "tigela": {"regra": "rigida", "osso": "mao_E"}, "caldo": {"regra": "rigida", "osso": "mao_E"}, "colher": {"regra": "rigida", "osso": "mao_D"}
+ },
+ "panos": [
+  {"nome": "saia", "medir": ["molde_molde"], "topo": 0.384, "eixo": [0, -0.010], "pernas": ["calca_calca", "bota_calca"], "pes": ["bota_calca"], "tronco": [], "folga": 0.010, "folga_pe": 0.014, "linhas": 7, "colunas": 24, "pula": 2, "nos": [2, 4, 6]}
+ ],
+ "soltas": [
+  {"nome": "rabo", "pai": "cabeca", "pontos": [[0, 0.185, 0.838], [0, 0.213, 0.740], [0, 0.192, 0.585]], "raio": 0.110, "mola": [170, 14], "vento": 0.5, "limite": 32, "pende": 0.35, "solta_em": 0.4}
+ ],
+ "bate_em": [["quadril", [0, -0.010, 0.38], "peito", [0, -0.006, 0.55], 0.110]],
+ "alisar_mais": [[[0.095, 0.006, 0.535], 0.06, 8], [[0.045, 0.0, 0.300], 0.075, 10]],
+ "tronco": [["quadril", [0, -0.020, 0.37], "peito", [0, -0.024, 0.49], 0.149], ["quadril", [0, -0.014, 0.33], "quadril", [0, -0.014, 0.28], 0.168]],
+ "sola": [[0.070, -0.101, 0.0], [0.070, 0.047, 0.0]],
+ "mao_no_chao": 0.0
+}

@@ -412,10 +412,10 @@ A última repete de propósito a piada do cristal de terra.
 - **Rosto corado e virar o rosto**, para a Mine: `corada`, `emburrada` e `terna`. Nenhuma das 18 expressões que ela já tinha era de vergonha. **[decidido]**
 - **A cidade vista de longe. [decidido]** A câmera vira para o sul, como na fuga, e:
   - levanta o olhar até aparecer o horizonte;
-  - mostra a cidade escura ao longe, com a torre do relógio, os quatro cristais partidos e o aqueduto, e o vale com a cor mudando do cinza ao verde. O vale é feito dos mesmos blocos, texturas e árvores do jogo;
+  - mostra a cidade escura ao longe, com a torre do relógio, os quatro cristais partidos e as duas pontes do rio, e o vale com a cor mudando do cinza ao verde. O vale é feito dos mesmos blocos, texturas e árvores do jogo;
   - fica no alto: o pico do passo e o mirante do fim passam por cima do resto do mapa, que some enquanto a câmera está virada;
   - vê o lado norte dos blocos do passo, que antes só existia na área da fuga, porque em outro lugar ninguém o via.
-  - A mesma cidade serve aos dois mirantes.
+  - A mesma cidade serve aos dois mirantes e ao menu. Desde 01/01/2027 ela é a cidade em que se anda, em tamanho reduzido: mudou a cidade, mudou a vista. No menu os cristais estão inteiros e as janelas acesas, porque é antes da catástrofe.
 - **Três imagens novas** da abertura.
 - **As mudanças de mapa** da seção 4, das mais importantes para as menores: mirante do passo, moldes e lava no coração, mirante do fim, marca nos mosaicos, sulcos de roda, canos, blocos cortados e marco do portão.
 
@@ -431,7 +431,7 @@ Decidido em 31/12/2026, e já no jogo. As falas novas ainda não têm gravação
 
 ## 8. De volta à cidade
 
-A primeira cena depois do prólogo. Os passos e as falas desta seção foram aprovados em 01/01/2027 **[decidido]**, e ainda não estão no jogo. O que continua em aberto traz a marca **[sugestão]**.
+A primeira cena depois do prólogo. Os passos e as falas desta seção foram aprovados em 01/01/2027 **[decidido]**. A chegada e as três missões de antes do 1º Veio já estão no jogo; o resto, ainda não. O que continua em aberto traz a marca **[sugestão]**.
 
 - **O segredo.** A dupla não conta do Relicário a ninguém no começo. **[decidido]** Contam que os Veios estão presos, porque disso a cidade precisa. O segredo acaba no relógio da torre. **[decidido]**
 - **O portão.** A capitã Varga recebe os dois com uma tocha. Ninguém esperava que voltassem. **[decidido]**
@@ -536,6 +536,72 @@ Entre um Veio e outro, a dupla ajuda os moradores em missões pequenas, e é por
 - Odete: Entregue e quente! Levem esses cristais que um freguês deixou no balcão. E uns barris vazios.
 - R: Barril nunca é vazio por muito tempo comigo.
 - M: É disso que eu tenho medo.
+
+#### Falas curtas da cidade **[sugestão]**
+
+Escritas em 01/01/2027 junto com as missões e já no jogo, à espera do seu aval. Ficam no fim de `falas`, em [pt.ron](../assets/idiomas/pt.ron).
+
+**Durante as missões**
+
+**casaco_entregue**
+- Guarda da muralha: É pra mim? Quente! Agora eu aguento até de manhã.
+
+**sopa_entregue-0**
+- Dona do lenço: Chegou fumegando! Entra, minha filha, esquenta a mão.
+
+**sopa_entregue-1**
+- Viúva: Faz três dias que eu não sinto cheiro de comida. Obrigada.
+
+**sopa_entregue-2**
+- Seu do gorro: Sopa da Odete! Então a cidade ainda não acabou.
+
+**sopa_fria**
+- R: Esfriou!
+- M: Volta pro fogão. A Odete esquenta de novo.
+
+**sopa_quente**
+- Odete: Cinco minutos no fogo e está nova. Corram dessa vez!
+
+**patio** (a primeira vez que a dupla passa pelo sargento, ao lado do pátio de treino)
+- Sargento: Vocês dois! Meus guardas buscaram os autômatos que vocês largaram na montanha.
+- R: Pra jogar fora?
+- Sargento: Pra dar corda. Estão todos debaixo dos alçapões.
+- M: Vocês guardam aquilo debaixo do chão em que treinam.
+- Sargento: Poupa a caminhada.
+- Sargento: E naquele quadro está tudo o que os meus recrutas juram que não dá pra fazer.
+- R: Alguém tem uma pena pra eu ir riscando?
+
+**treino_fim** (o primeiro treino vencido)
+- Sargento: De pé, e com o pátio limpo. Anotem, recrutas!
+
+**treino_queda** (a primeira queda num treino)
+- Sargento: Acontece. Com os meus acontece antes de o alçapão abrir.
+
+**De passagem.** Cada morador diz a mesma coisa quantas vezes se puxar conversa com ele.
+
+- Varga: O portão fica aberto enquanto tiver alguém lá fora.
+- Varga (depois do casaco): Meus guardas pararam de tremer. Agora reclamam do barulho de vocês.
+- Odete: Lenha acaba. Enquanto não acaba, tem sopa.
+- Odete (depois da sopa): Três panelas lavadas. Foi a melhor entrega desde que tudo apagou.
+- Brasa: Um Veio, Rudeus. Depois a gente conversa sobre a praça.
+- Selênio: Leia antes de tocar, Mine. E depois de tocar também.
+- Íris: Tem uma canção que eu sei pela metade. A outra metade é de quando eu era criança.
+- Nilo: O rio baixou, e o barco ficou preso nas pedras. Eu fiquei junto.
+- Tico: Ela não gosta do escuro. Nem de ficar sozinha.
+- Tico (depois da Faísca): Ela dormiu dentro do meu gorro!
+- Guarda do portão: Aposta feita na guarda: ninguém voltava. Perdi duas moedas, e de bom gosto.
+- Guarda da muralha: Daqui de cima dá pra ver as quatro estradas. Não vem ninguém por nenhuma.
+- Nas três casas, antes da sopa: A lareira apagou anteontem. A lenha molhou toda.
+- Nas três casas, depois da sopa: Ainda estou quente por dentro.
+- Padeira: Sem forno não tem pão. Tem farinha, se quiserem imaginar o resto.
+- Feirante: Vendo gelo. É o que mais tem.
+- Lavadeira: O balde bate no fundo e volta seco. Nunca vi esse poço assim.
+- Lenhador: Desde que o Veio da Terra apagou, não nasce nem broto.
+- Relojoeiro: O relógio parou na hora em que os cristais racharam. Não deixo ninguém acertar.
+- Copista: Copio à noite, enquanto a vela dura. Hoje ela durou meia página.
+- Caldeireira, na taverna: Aquele lado da sala conta as colheradas da gente. Eu vi.
+- Runista, na taverna: Eles falam alto para a gente ouvir que não se importam.
+- Lavadeira do povoado: Foram vocês que subiram a montanha? Ela até parece menor agora.
 
 #### Missões de 1 Veio
 

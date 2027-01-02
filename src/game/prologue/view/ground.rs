@@ -8,8 +8,8 @@ use crate::game::{
     prologue::{
         city,
         game::Game,
-        rooms::{Map, Prop, Theme},
-        sculpt::{Ground, LAVA, MARGIN, POOL, Scape, VALLEY, drift},
+        rooms::{Build, Map, Prop, Theme},
+        sculpt::{Ground, LAVA, MARGIN, POOL, Room, Scape, VALLEY, drift},
     },
     rules::land::{CELL, Crossing, Land, Lean, SCALE, TALL, Tile},
     visuals::{
@@ -231,6 +231,17 @@ fn faces(theme: Theme, kind: Ground) -> (u32, u32, f32) {
     }
 }
 
+/// O mesmo que [`faces`]. Com o Veio do bairro solto, a cor volta ao chão dele.
+pub fn dress(theme: Theme, kind: Ground, awake: bool) -> (u32, u32, f32) {
+    let (face, wall, lip) = faces(theme, kind);
+    if !awake {
+        return (face, wall, lip);
+    }
+    let fresh = faces(Theme::Canal, kind);
+    let face = town::mixed(face, fresh.0, 0.6);
+    (face, town::mixed(wall, fresh.1, 0.35), lip)
+}
+
 /// Casa do terreno na conta da tela: um bloco é uma unidade.
 fn spot(land: &Land, i: usize) -> Vec2 {
     let (a, b) = land.column(i);
@@ -245,6 +256,8 @@ struct Relief {
     map: Map,
     /// Os Veios que já foram soltos.
     freed: [bool; 4],
+    /// A cidade de antes da catástrofe, com tudo inteiro.
+    whole: bool,
     w: i32,
     h: i32,
     scape: Vec<Scape>,
@@ -339,6 +352,7 @@ impl Terra {
         let relief = Relief {
             map,
             freed: g.kit.freed,
+            whole: false,
             w: land.w,
             h: land.h,
             scape,
@@ -615,6 +629,62 @@ fn shade(map: Map, w: i32, h: i32, scape: &[Scape], land: &Land) -> Shade {
     })
 }
 
+/// A luz assada da cidade, para a maquete dela ter os mesmos cantos escuros.
+pub fn city_shade(room: &Room) -> Shade {
+    let land = &room.land;
+    shade(Map::City, land.w, land.h, &room.scape, land)
+}
+
+/// A cidade vista do alto da montanha: a própria, em maquete.
+pub struct Maquette {
+    /// As construções e as pontes, na conta da tela. O chão quem faz é `vista/city.rs`.
+    pub town: Model,
+    /// Casinhas como as do povoado, cada uma no seu zero, para espalhar pelo vale.
+    pub huts: Vec<Model>,
+}
+
+/// Pinta a maquete. `before` é a cidade de antes da catástrofe, acesa e inteira.
+pub fn maquette(p: &mut Painter, before: bool) -> Maquette {
+    /// Mais fino que isto, do mirante não se vê.
+    const LEAST: f32 = 0.115;
+    let room = city::room();
+    let land = &room.land;
+    let relief = Relief {
+        map: Map::City,
+        freed: [before; 4],
+        whole: before,
+        w: land.w,
+        h: land.h,
+        scape: room.scape.clone(),
+    };
+    let town = p.model(LEAST, |p, root| {
+        for (k, prop) in room.props.iter().enumerate() {
+            let mut prop = *prop;
+            if city::theme(*prop.place().1) == Theme::Ash {
+                furnish(p, root, &relief, prop, k);
+            }
+        }
+        for (i, c) in land.cells.iter().enumerate() {
+            if let Some(d) = c.deck {
+                deck(p, root, land, i, d * SCALE);
+            }
+        }
+    });
+    let huts = (0..4).map(|k| {
+        let place = town::Place {
+            at: Vec3::ZERO,
+            vein: 0,
+            lit: before,
+            whole: before,
+            seed: 91 + k * 37,
+        };
+        let hut = Build::Home((6., 5., 2.5), k % 2 == 1);
+        p.model(LEAST, |p, root| town::raise(p, root, place, hut))
+    });
+    let huts = huts.collect();
+    Maquette { town, huts }
+}
+
 fn terrain(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
     for (x, z, i) in relief.cells(plot) {
         let cell = &relief.scape[i];
@@ -640,13 +710,7 @@ fn terrain(p: &mut Painter, root: At, relief: &Relief, plot: IVec2) {
             side += 1;
             d
         });
-        let (mut face, mut wall, lip) = faces(theme, cell.kind);
-        if relief.awake(x, z) {
-            // Com o Veio do bairro solto, a cor volta ao chão dele.
-            let fresh = faces(Theme::Canal, cell.kind);
-            face = town::mixed(face, fresh.0, 0.6);
-            wall = town::mixed(wall, fresh.1, 0.35);
-        }
+        let (face, wall, lip) = dress(theme, cell.kind, relief.awake(x, z));
         // Cada bloco tem um tom, e a grade aparece sem precisar de linha.
         let k = 0.93 + (noise(x * 7, z * 13) % 16) as f32 * 0.009;
         let (cx, cz) = (x as f32 + 0.5, z as f32 + 0.5);
@@ -1116,6 +1180,7 @@ fn furnish(p: &mut Painter, root: At, relief: &Relief, prop: Prop, k: usize) {
                 at: v(q.x, y, q.y),
                 vein,
                 lit: relief.freed[vein],
+                whole: relief.whole,
                 seed: noise(x as i32, z as i32) % 4096,
             };
             town::raise(p, root, place, build);

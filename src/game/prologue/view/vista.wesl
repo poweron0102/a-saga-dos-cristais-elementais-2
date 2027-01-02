@@ -160,12 +160,17 @@ fn light(c: vec3<f32>, n: vec3<f32>, clear: f32) -> vec3<f32> {
 }
 
 // ---------- blocos ----------
+// A água do vale e a da maquete são o mesmo rio.
+fn wet(layer: f32) -> bool {
+    return layer > 9.5 && layer < 10.5;
+}
+
 // A pintura do jogo por cima da cor do bloco. A água anda e reflete o céu.
 fn blocks(texel: vec3<f32>, in: Varying) -> vec3<f32> {
     // A pintura das folhas é a mais escura da tira.
     let leaf = in.color.a > 5.5 && in.color.a < 6.5;
     let c = in.color.rgb * texel * in.lit * select(1.4, 1.75, leaf);
-    if in.color.a < 9.5 || in.color.a > 10.5 {
+    if !wet(in.color.a) {
         return c;
     }
     let side = aim(normalize(in.world - hour.eye.xyz)).x;
@@ -174,62 +179,23 @@ fn blocks(texel: vec3<f32>, in: Varying) -> vec3<f32> {
 }
 
 // ---------- cidade ----------
-// Com a cidade viva, parte das janelas acende e os cristais têm luz própria.
-fn city(p: vec3<f32>, n: vec3<f32>, tint: vec4<f32>, uv: vec2<f32>, blur: f32, clear: f32) -> vec3<f32> {
-    let q = vec2<f32>(dot(p, hour.right.xyz), dot(p, hour.ahead.xyz));
-    let stuff = u32(round(tint.a * 4.0));
-    let sharp = 1.0 - smoothstep(0.5, 1.5, blur);
-    let grime = puffs(vec2<f32>(q.x * 0.21 + q.y * 0.13, p.y * 0.16));
-    var c = tint.rgb * (0.72 + 0.56 * grime);
-    var shine = 0.0;
-    var ember = vec3<f32>(0.0);
-    if stuff <= 1u {
-        // Fiadas de pedra, com as juntas desencontradas.
-        let row = floor(uv.y / 1.5);
-        let brick = vec2<f32>(uv.x / 2.6 + 0.5 * fract(row * 0.5) * 2.0, uv.y / 1.5);
-        let f = fract(brick);
-        let joint = max(step(f.y, 0.14), step(f.x, 0.08));
-        c *= 1.0 + sharp * (0.24 * (hash(floor(brick) + 9.0) - 0.5) - 0.2 * joint);
-    }
-    if stuff == 0u {
-        // Janelas apagadas, com a verga clara por cima.
-        let grid = vec2<f32>(uv.x / 2.9 + 0.5, (uv.y - 3.4) / 4.4);
-        let cell = floor(grid);
-        let f = fract(grid) - vec2<f32>(0.5, 0.42);
-        let soft = clamp(blur * 0.22, 0.03, 0.4);
-        let hole = (1.0 - smoothstep(0.2 - soft, 0.2 + soft, abs(f.x)))
-            * (1.0 - smoothstep(0.27 - soft, 0.27 + soft, abs(f.y)));
-        let there = step(0.0, cell.y) * step(0.14, hash(cell + floor(tint.r * 900.0)));
-        let sill = (1.0 - smoothstep(0.26, 0.3, abs(f.x))) * (1.0 - smoothstep(0.03, 0.06, abs(f.y - 0.33)));
-        c = mix(c, c * 1.35, sill * there * sharp);
-        c = mix(c, vec3<f32>(0.035, 0.04, 0.06), hole * there * 0.88);
-        let awake = step(0.36, hash(cell * 1.7 + floor(tint.g * 700.0)));
-        ember = vec3<f32>(1.5, 0.82, 0.3) * hole * there * awake * hour.part.y
-            * (0.75 + 0.5 * hash(cell + 3.0));
-    } else if stuff == 2u {
-        // Telhas em fiadas, com uma ou outra faltando.
-        let row = uv.y / 0.95;
-        let tile = vec2<f32>(uv.x / 1.1 + 0.5 * floor(row), row);
-        c *= 1.0 + sharp * (0.34 * (hash(floor(tile)) - 0.5) - 0.24 * step(fract(row), 0.24));
-        c = mix(c, c * 0.45, step(0.97, hash(floor(tile * 0.4) + 5.0)) * sharp);
-    } else if stuff == 3u {
-        // Cristal sem brilho: veios claros, rachas escuras e a face que pega o céu.
-        let cut = puffs(vec2<f32>(q.x * 0.16 + p.y * 0.07, p.y * 0.1 - q.x * 0.05));
-        c = mix(c * 0.5, c * 1.35, smoothstep(0.3, 0.7, cut));
-        c = mix(c, vec3<f32>(0.03, 0.03, 0.05), (1.0 - smoothstep(0.0, 0.022, abs(cut - 0.5))) * 0.75);
-        shine = 0.34;
-        let beat = 0.86 + 0.14 * sin(view_bindings::globals.time * 0.9 + tint.r * 31.0 + tint.b * 17.0);
-        ember = tint.rgb * (0.55 + 0.75 * smoothstep(0.32, 0.68, cut)) * beat * 1.25 * hour.part.y;
-    } else if stuff == 4u {
-        shine = 0.16;
-    }
-    // O pé de tudo é mais escuro: ali a luz mal chega.
-    c *= mix(0.5, 1.0, smoothstep(0.0, 9.0, uv.y + select(0.0, 9.0, stuff >= 2u)));
+// As construções do jogo, com a mesma pintura. Com a cidade viva, o que tem luz própria
+// vem com 32 a mais na camada.
+fn city(p: vec3<f32>, n: vec3<f32>, texel: vec3<f32>, tint: vec4<f32>, clear: f32) -> vec3<f32> {
+    let code = u32(tint.a + 0.5);
+    let layer = code & 31u;
+    let c = tint.rgb * texel * 1.4;
     var out = light(c, n, mix(1.0, clear, 0.5));
+    // Cristal e metal pegam o céu.
+    let shine = select(0.0, 0.34, layer == 11u) + select(0.0, 0.14, layer == 13u);
     let back = reflect(normalize(p), n);
     let rim = pow(clamp(dot(back, hour.source.xyz), 0.0, 1.0), 10.0);
     out += (heaven(vec2<f32>(0.3, 0.3)) * 0.22 + hour.sun.rgb * rim) * shine;
-    return out + ember;
+    if code < 32u {
+        return out;
+    }
+    let beat = 0.9 + 0.1 * sin(view_bindings::globals.time * 0.9 + tint.r * 31.0 + tint.b * 17.0);
+    return out * 0.4 + tint.rgb * texel * select(1.25, 2.3 * beat, layer == 11u);
 }
 
 struct Varying {
@@ -263,7 +229,7 @@ fn vertex(raw: Vertex) -> Varying {
         out.clear = overcast(q);
         out.lit = light(vec3<f32>(1.0), out.normal, out.clear);
         out.haze = haze(p);
-        if part == 0u && v.color.a > 9.5 && v.color.a < 10.5 {
+        if wet(v.color.a) {
             out.uv += vec2<f32>(0.01, 0.05) * view_bindings::globals.time;
         }
     }
@@ -274,14 +240,12 @@ fn vertex(raw: Vertex) -> Varying {
 fn fragment(in: Varying) -> @location(0) vec4<f32> {
     let p = in.world - hour.eye.xyz;
     let part = u32(hour.part.x);
-    // Quanto do vale cabe num ponto da tela, para o detalhe sumir antes de cintilar.
-    let blur = max(length(dpdx(p)), length(dpdy(p)));
-    let texel = textureSample(sheet, sheet_sampler, in.uv, i32(in.color.a + 0.5)).rgb;
+    let texel = textureSample(sheet, sheet_sampler, in.uv, i32(in.color.a + 0.5) & 31).rgb;
     var color = vec4<f32>(1.0);
-    if part == 0u {
+    if part == 0u || (part == 1u && wet(in.color.a)) {
         color = vec4<f32>(mix(blocks(texel, in), in.haze.rgb, in.haze.a), 1.0);
     } else if part == 1u {
-        let c = city(p, normalize(in.normal), in.color, in.uv, blur, in.clear);
+        let c = city(p, normalize(in.normal), texel, in.color, in.clear);
         color = vec4<f32>(mix(c, in.haze.rgb, in.haze.a), 1.0);
     } else if part == 2u {
         color = vec4<f32>(sky(normalize(p)), 1.0);

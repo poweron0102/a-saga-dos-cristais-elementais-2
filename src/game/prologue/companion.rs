@@ -211,6 +211,15 @@ impl Game {
             return;
         }
         self.mind.apart = 0.;
+        self.appear(i, lead, y);
+    }
+
+    /// Este aparece ao lado do outro.
+    pub(super) fn beside_of(&mut self, i: usize, other: usize) {
+        let h = &self.world.heroes[other];
+        self.appear(i, h.at, h.ground);
+    }
+    fn appear(&mut self, i: usize, lead: Vec2, y: f32) {
         let land = &self.world.land;
         let spot = land.nearest(lead, |k, d| {
             let level = (land.cells[k].top - y).abs() < STEP;

@@ -38,7 +38,7 @@ pub struct Lens {
 }
 
 impl Lens {
-    fn on(on: Anchor, eye: Vec3, at: Vec3, fov: f32) -> Self {
+    pub fn on(on: Anchor, eye: Vec3, at: Vec3, fov: f32) -> Self {
         Self {
             on,
             eye,
@@ -48,7 +48,7 @@ impl Lens {
             push: 0.,
         }
     }
-    fn pushed(self, push: f32) -> Self {
+    pub fn pushed(self, push: f32) -> Self {
         Self { push, ..self }
     }
 }
@@ -58,6 +58,8 @@ pub enum Thing {
     /// O baú, e quanto a tampa já abriu, de 0 a 1.
     Chest(f32),
     Relic,
+    /// As duas tigelas da Odete, na mesa do meio.
+    Meal,
 }
 
 /// Uma coisa que só existe na cena.
@@ -119,6 +121,24 @@ fn on(floor: f32, x: f32, h: f32, z: f32) -> Vec3 {
     Vec3::new(p.x, floor + h * CELL, p.y)
 }
 
+/// Diz a conversa. Cada fala tem a tomada dela, ou continua na de antes, e `cut` é o que
+/// fazer no corte de cada uma.
+pub async fn talk_over(cx: &Cx, id: &str, shots: &[Option<Lens>], cut: impl Fn(usize)) {
+    cx.say(id);
+    for (n, shot) in shots.iter().enumerate() {
+        cx.until(|g| {
+            let on = |l: &super::game::Line| l.talk == id && l.at >= n;
+            g.line.as_ref().is_some_and(on) || g.quiet()
+        })
+        .await;
+        cut(n);
+        if let Some(l) = shot {
+            cx.with(|g| g.film(*l));
+        }
+    }
+    cx.until(|g| g.quiet()).await;
+}
+
 /// Quem filma.
 struct Film<'a> {
     cx: &'a Cx,
@@ -143,20 +163,7 @@ impl Film<'_> {
     }
     /// A mesma coisa, com o que fazer no corte de cada fala.
     async fn say_with(&self, id: &str, shots: &[Option<Lens>], cut: impl Fn(usize)) {
-        self.cx.say(id);
-        for (n, shot) in shots.iter().enumerate() {
-            self.cx
-                .until(|g| {
-                    let on = |l: &super::game::Line| l.talk == id && l.at >= n;
-                    g.line.as_ref().is_some_and(on) || g.quiet()
-                })
-                .await;
-            cut(n);
-            if let Some(l) = shot {
-                self.shoot(*l);
-            }
-        }
-        self.cx.until(|g| g.quiet()).await;
+        talk_over(self.cx, id, shots, cut).await;
     }
     /// Corta para os dois já nestes lugares, virados para `look`.
     fn place(&self, posts: [(f32, f32); 2], look: (f32, f32)) {

@@ -127,6 +127,12 @@ pub enum Build {
     Boat,
     /// Cerca: comprimento, e se corre de norte a sul.
     Fence(f32, bool),
+    /// Paliçada do pátio: o mesmo.
+    Stockade(f32, bool),
+    /// O quadro de desafios.
+    Notices,
+    /// Alçapão no chão. As folhas dele quem abre é `view/yard.rs`.
+    Hatch,
     /// Leira da horta, com esta largura.
     Crops(f32),
     Well,
@@ -162,8 +168,13 @@ impl Build {
             Self::Logs => Vec2::new(1., 0.8),
             Self::Bench => Vec2::new(1.3, 0.5),
             Self::Boat => Vec2::new(1.6, 2.6),
-            Self::Fence(long, false) => Vec2::new(long / 2. + 0.2, 0.55),
-            Self::Fence(long, true) => Vec2::new(0.55, long / 2. + 0.2),
+            Self::Notices => Vec2::new(2.1, 0.55),
+            Self::Fence(long, false) | Self::Stockade(long, false) => {
+                Vec2::new(long / 2. + 0.2, 0.55)
+            }
+            Self::Fence(long, true) | Self::Stockade(long, true) => {
+                Vec2::new(0.55, long / 2. + 0.2)
+            }
             _ => Vec2::ZERO,
         }
     }

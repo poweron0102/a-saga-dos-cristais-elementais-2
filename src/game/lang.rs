@@ -206,8 +206,13 @@ fn entitle(mut windows: Query<&mut Window, With<PrimaryWindow>>) {
 mod tests {
     use super::*;
     use crate::game::{
-        prologue::{game::cue, kit},
+        prologue::{
+            city::yard::DRILLS,
+            game::{Voice, cue},
+            kit,
+        },
         rules::{
+            Feat,
             parts::{Family, Part},
             spell::{Effect, Form, Glyph, Rune, Trigger, glyph_on, when},
         },
@@ -323,6 +328,13 @@ mod tests {
         for f in Family::SHOWN {
             f.name();
         }
+        for f in Feat::ALL {
+            f.name();
+            f.about();
+        }
+        for d in &DRILLS {
+            d.name();
+        }
         for r in Rune::ALL {
             r.name();
             r.about();
@@ -384,7 +396,9 @@ mod tests {
     fn o_roteiro_e_a_tabela_combinam() {
         let script = concat!(
             include_str!("prologue/script.rs"),
-            include_str!("prologue/cutscene.rs")
+            include_str!("prologue/cutscene.rs"),
+            include_str!("prologue/city/story.rs"),
+            include_str!("prologue/city/yard.rs")
         );
         let mut asked: HashSet<String> = HashSet::new();
         let id = |call: &str| call.split('"').nth(1).unwrap().to_owned();
@@ -408,6 +422,38 @@ mod tests {
                 asked.insert(call.split('"').rev().nth(1).unwrap().to_owned());
             }
         }
+        // Na cidade, uma missão se pede numa cena, e o papo de cada morador fica na ficha dele.
+        let city = script
+            .split(" meet(&cx, ")
+            .chain(script.split(" meet(cx, "));
+        for rest in city.skip(1).filter(|r| r.starts_with('"')) {
+            asked.insert(id(rest));
+        }
+        for rest in script.split("talk_over(").skip(1) {
+            let args = rest.trim_start().trim_start_matches("cx,").trim_start();
+            if args.starts_with('"') {
+                asked.insert(id(args));
+            }
+        }
+        for rest in script
+            .split("queue(")
+            .skip(1)
+            .filter(|r| r.starts_with('"'))
+        {
+            asked.insert(id(rest));
+        }
+        for rest in script.split("bark(\"").skip(1) {
+            asked.insert(id(&format!("\"{rest}")));
+        }
+        asked.extend((0..3).map(|k| format!("sopa_entregue-{k}")));
+        for text in include_str!("prologue/folk.rs")
+            .split('"')
+            .chain(script.split('"'))
+        {
+            if text.starts_with("papo-") {
+                asked.insert(text.to_owned());
+            }
+        }
         let told: HashSet<String> = tables()[0].talks.keys().cloned().collect();
         let missing: Vec<_> = asked.difference(&told).collect();
         let idle: Vec<_> = told.difference(&asked).collect();
@@ -420,9 +466,16 @@ mod tests {
     #[test]
     fn as_falas_usam_rostos_e_gestos_que_existem() {
         for line in tables()[0].talks.values().flatten() {
-            let (_, mood, act, text) = cue(line);
+            let (who, mood, act, text) = cue(line);
             mine::face::mood(mood);
-            mine::clip(act);
+            // Um morador também tem os gestos que são só dele.
+            let own = match who {
+                Voice::Folk(soul) => soul.own(act).is_some(),
+                _ => false,
+            };
+            if !own {
+                mine::clip(act);
+            }
             assert!(!text.is_empty(), "{line}");
         }
     }

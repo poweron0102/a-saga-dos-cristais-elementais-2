@@ -73,16 +73,31 @@ fn crests(mut p: Vec2, salt: i32, count: i32) -> f32 {
 impl Scene {
     // ---------- relevo ----------
     /// A estrada que os dois subiram: sai da cidade e some embaixo do mirante.
-    fn road(&self, z: f32) -> f32 {
+    pub fn road(&self, z: f32) -> f32 {
         let k = (z / self.city.y).clamp(0., 1.);
-        self.city.x * k + (z * 0.013 / self.big().sqrt()).sin() * 60. * (1. - k).sqrt() * k
+        let free =
+            self.city.x * k + (z * 0.013 / self.big().sqrt()).sin() * 60. * (1. - k).sqrt() * k;
+        if self.inside {
+            return free;
+        }
+        // Perto da cidade ela é a que sai do portão, e só depois toma o rumo da montanha.
+        let out = (self.city.y - z) / city::GRAIN;
+        let gate = self.city.x - 5. * city::GRAIN * smooth((out - 52.) / 24.);
+        gate + (free - gate) * smooth((out - 64.) / 70.)
     }
     fn river(&self, z: f32) -> f32 {
-        let far = (z - self.city.y) / self.big().sqrt();
-        self.city.x - city::RIVER + ((far * 0.0125).sin() * 62. + far * 0.1) * self.big().sqrt()
+        let big = self.big().sqrt();
+        let far = (z - self.city.y) / big;
+        if self.inside {
+            return self.city.x - city::MOAT + ((far * 0.0125).sin() * 62. + far * 0.1) * big;
+        }
+        // Ao lado da cidade ele corre reto, como na planta. As curvas começam depois, devagar.
+        let off = (far - far.clamp(-165. / big, 105. / big)).abs();
+        let bend = ((far * 0.0125).sin() * 62. + far * 0.1) * big;
+        self.city.x - 50. * city::GRAIN + bend * smooth(off * big / 170.)
     }
     /// O quanto se anda de lado até o rio, já descontada a curva dele.
-    fn bank(&self, p: Vec2) -> f32 {
+    pub fn bank(&self, p: Vec2) -> f32 {
         let bend = (self.river(p.y + 2.) - self.river(p.y - 2.)) / 4.;
         (p.x - self.river(p.y)) / (1. + bend * bend).sqrt()
     }
@@ -97,6 +112,12 @@ impl Scene {
         let plain = smooth((far - 0.16) / 0.6) * smooth((bank - RIVER - 6.) / (80. * k));
         // Lavoura pede chão quase liso.
         let calm = plain * (0.3 + 0.7 * smooth((far - 0.4) / 0.3));
+        // Em volta da maquete ele é liso, para nada subir na frente dela.
+        let calm = if self.inside {
+            calm
+        } else {
+            calm * smooth((self.outside(p) - 10.) / 60.)
+        };
         let roll = (waves(p / (170. * k), 11, 4) * 0.5 + 0.5) * 46. * calm;
         // As encostas fecham o vale dos lados. Perto do olho elas nascem embaixo da névoa,
         // e a beirada do chão não aparece.
@@ -113,7 +134,11 @@ impl Scene {
         let tall = (self.drop + end * 0.062) * (0.55 + 0.45 * smooth(gap / 0.3));
         let range = back * tall * (0.12 + 1.05 * crests(p / (560. * k), 23, 6));
         let bed = -5. * (1. - smooth((bank - RIVER + 2.) / 5.));
-        (roll + wall) * k + range + bed + city::mound(town)
+        let h = (roll + wall) * k + range + bed;
+        if self.inside {
+            return h + city::mound(town);
+        }
+        self.slope(p).map_or(h, |(near, k)| h + (near - h) * k)
     }
 
     /// Cinza perto da cidade, verde perto da montanha, sem lugar nenhum em que mude.
@@ -133,7 +158,7 @@ impl Scene {
         flat * edge * smooth((self.bank(p).abs() - RIVER - 5.) / 8.)
     }
     /// Quanta mata há ali, de 0 a 1.
-    fn wooded(&self, p: Vec2) -> f32 {
+    pub fn wooded(&self, p: Vec2) -> f32 {
         let k = self.big().sqrt();
         let aside = p.x.abs() / p.y.max(1.);
         let thick = waves(p / (95. * k), 31, 3) + smooth((aside - 0.18) / 0.25) * 0.55
@@ -142,7 +167,21 @@ impl Scene {
         smooth((thick + 0.12) / 0.3)
             * smooth((self.bank(p).abs() - RIVER - 3.) / 10.)
             * smooth(((p.x - self.road(p.y)).abs() - 5.) / 6.)
-            * smooth((p.distance(self.city) - city::WALL - 14.) / 30.)
+            * if self.inside {
+                smooth((p.distance(self.city) - city::ROUND - 14.) / 30.)
+            } else {
+                // Nem onde taparia o portão e o povoado.
+                smooth((self.outside(p) - 4.) / 14.) * smooth((self.sight(p) - 20.) / 8.)
+            }
+    }
+    /// O mato daqui, sem a mata.
+    pub fn turf(&self, p: Vec2) -> Vec3 {
+        let patch = waves(p / 60., 51, 2) * 0.5 + 0.5;
+        let green = ink(MOSS).lerp(ink(0xa6cc62), patch);
+        ink(0xb3aa9c).lerp(green, self.growth(p))
+    }
+    pub fn water(&self, p: Vec2) -> Vec3 {
+        ink(0x9fb0bc).lerp(ink(0x8fc4dc), self.growth(p))
     }
 
     /// Lugar para uma casa: fora do rio e da estrada.
@@ -217,7 +256,14 @@ impl Scene {
         {
             // Árvore maior e mais longe uma da outra, mas menos que os blocos.
             let grow = self.grain.powf(0.6);
-            let (gap, k) = (gap * k * grow, k * grow);
+            // Perto da cidade elas não passam das casas.
+            let home = !self.inside && (from..to).contains(&self.city.y);
+            let fit = if home {
+                (city::GRAIN * 1.1 / (size * k)).clamp(0.75, 1.)
+            } else {
+                1.
+            };
+            let (gap, k) = (gap * k * grow * fit, k * grow * fit);
             let layers = if self.inside {
                 layers.min(5) - 1
             } else {
@@ -417,15 +463,28 @@ impl Zone<'_> {
     fn middle(&self, i: i32, j: i32) -> Vec2 {
         (IVec2::new(i, j).as_vec2() + Vec2::new(0., 0.5)) * self.side
     }
+    /// Quanto este bloco já é da maquete da cidade: nada, um pedaço ou tudo.
+    fn taken(&self, i: i32, j: i32) -> Option<bool> {
+        if self.scene.inside {
+            return None;
+        }
+        self.scene.taken(self.middle(i, j), self.side / 2.)
+    }
+    /// O alto do bloco. O que entra um pedaço por baixo da maquete desce, para não furá-la.
+    fn top(&self, i: i32, j: i32) -> f32 {
+        let h = snap(self.scene.hill(self.middle(i, j)), self.side * 0.5);
+        h - if self.taken(i, j).is_some() {
+            self.side
+        } else {
+            0.
+        }
+    }
 
     fn lay(&self, slices: &mut [Clay]) {
-        let step = self.side * 0.5;
         let row = |j: i32| -> Vec<f32> {
             // Uma casa a mais de cada lado, para a de fora ter vizinha.
             let wide = self.wide(j) + 1;
-            (-wide..=wide)
-                .map(|i| snap(self.scene.hill(self.middle(i, j)), step))
-                .collect()
+            (-wide..=wide).map(|i| self.top(i, j)).collect()
         };
         let mut front: Option<Vec<f32>> = None;
         for j in self.first..self.last {
@@ -436,6 +495,9 @@ impl Zone<'_> {
                 let Some(clay) = self.scene.slice(slices, self.middle(i, j)) else {
                     continue;
                 };
+                if self.taken(i, j) == Some(true) {
+                    continue;
+                }
                 let h = here[(i + wide + 1) as usize];
                 let inner = -i.signum();
                 let beside = here[(i + inner + wide + 1) as usize];
@@ -492,7 +554,7 @@ impl Zone<'_> {
         let bank = scene.bank(p).abs();
         if bank < RIVER {
             return Kind {
-                top: (of(0x9fb0bc, 0x8fc4dc), WATER),
+                top: (scene.water(p), WATER),
                 side: stone,
                 lip: 0.,
             };
@@ -504,8 +566,7 @@ impl Zone<'_> {
                 lip: 0.,
             };
         }
-        let town = p.distance(scene.city);
-        if town < city::WALL + 8. {
+        if scene.inside && p.distance(scene.city) < city::ROUND + 8. {
             return Kind {
                 top: (ink(0x9c958f), COBBLE),
                 side: stone,
@@ -573,11 +634,8 @@ impl Zone<'_> {
                 lip: 0.,
             };
         }
-        let patch = waves(p / 60., 51, 2) * 0.5 + 0.5;
-        let green = ink(MOSS).lerp(ink(0xa6cc62), patch);
-        let grass = ink(0xb3aa9c).lerp(green, life);
         Kind {
-            top: (grass * (1. - 0.25 * wood), GRASS),
+            top: (scene.turf(p) * (1. - 0.25 * wood), GRASS),
             side: earth,
             lip: 0.17,
         }
@@ -588,7 +646,8 @@ impl Zone<'_> {
 mod tests {
     use super::*;
 
-    /// O vale não tem degrau nem buraco, e a cidade fica em chão firme nos dois mirantes.
+    /// O vale não tem degrau nem buraco, e a cidade fica em chão firme nos dois mirantes. Os
+    /// degraus da própria cidade são os da planta.
     #[test]
     fn vale_continuo() {
         let all = [
@@ -601,10 +660,14 @@ mod tests {
             let mut p = Vec2::new(0., s.reach.0);
             while p.y < s.reach.1 * 2.5 {
                 let (a, b) = (s.hill(p), s.hill(p + Vec2::Y));
-                assert!(a.is_finite() && (a - b).abs() < 6., "{n} {p}: {a} {b}");
+                let town = !s.inside && s.outside(p) < 18.;
+                assert!(
+                    a.is_finite() && (town || (a - b).abs() < 6.),
+                    "{n} {p}: {a} {b}"
+                );
                 p.y += 1.;
             }
-            let wall = s.city - Vec2::X * city::WALL;
+            let wall = s.city - Vec2::X * city::ROUND;
             assert!(s.bank(wall).abs() > RIVER, "o rio passa por dentro do muro");
         }
     }

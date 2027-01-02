@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Costura os estandartes da cidade e os põe no fim da tira `superficies.png`.
+"""Costura os estandartes da cidade e os põe na tira `superficies.png`, depois das pintadas.
 
 Cada brasão de `prototipos/estandartes/` vira um pano com barra dourada e ponta em V. Cabem
 dois por camada de 256 × 256, lado a lado. A ponta tem de ser a mesma de `Painter::cloth`.
@@ -65,12 +65,16 @@ def pano(nome: str, corte: tuple[float, float, float, float]) -> Image.Image:
 def main() -> None:
     tira = Image.open(TIRA).convert("RGB")
     camadas = (len(PANOS) + 1) // 2
-    nova = Image.new("RGB", (LADO, LADO * (ANTES + camadas)))
+    # Depois dos panos vem o quadro do pátio, de `tools/quadro.py`.
+    resto = tira.crop((0, LADO * (ANTES + camadas), LADO, max(tira.height, LADO * (ANTES + camadas))))
+    nova = Image.new("RGB", (LADO, LADO * (ANTES + camadas) + resto.height))
     nova.paste(tira.crop((0, 0, LADO, LADO * ANTES)))
+    if resto.height:
+        nova.paste(resto, (0, LADO * (ANTES + camadas)))
     for n, (nome, corte) in enumerate(PANOS):
         nova.paste(pano(nome, corte), (n % 2 * LADO // 2, LADO * (ANTES + n // 2)))
     nova.save(TIRA, optimize=True)
-    print(f"{TIRA.name}: {ANTES + camadas} camadas")
+    print(f"{TIRA.name}: {nova.height // LADO} camadas")
 
 
 if __name__ == "__main__":

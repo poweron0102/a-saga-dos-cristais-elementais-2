@@ -1,0 +1,1083 @@
+{
+ "leia": "Cores em sRGB: o jogo multiplica a cor do material (base_color) pela cor da região. `por_peca` troca a cor de uma região só naquela peça; sem ele, a pessoa ainda fica certa com `cores`. `altura` e `cabeca` são a escala do boneco e do osso cabeca. `fixo` nunca muda.",
+ "regioes": [
+  "pele",
+  "cabelo",
+  "pano1",
+  "pano2",
+  "couro",
+  "metal",
+  "fixo"
+ ],
+ "cores": {
+  "pele": {
+   "clara": "#F2C7A6",
+   "rosada": "#EBB596",
+   "media": "#D39C74",
+   "morena": "#B5784F",
+   "escura": "#8A5638",
+   "retinta": "#643C29"
+  },
+  "cabelo": {
+   "preto": "#2B2429",
+   "castanho_escuro": "#4A2F22",
+   "castanho": "#74492E",
+   "ruivo": "#8E4420",
+   "palha": "#C29656",
+   "grisalho": "#8D868A",
+   "branco": "#D3CDCB"
+  },
+  "pano": {
+   "morador": {
+    "pano1": [
+     "#7B8450",
+     "#96693F",
+     "#6E5140",
+     "#A68B5B",
+     "#8C4F3A",
+     "#5F6B4E",
+     "#B08A4A",
+     "#69605A"
+    ],
+    "pano2": [
+     "#E3D3B0",
+     "#C9B68E",
+     "#A9A276",
+     "#B97F4E",
+     "#D8C6A8",
+     "#8E7355"
+    ],
+    "couro": [
+     "#503728",
+     "#66452D",
+     "#3A2B24"
+    ],
+    "metal": [
+     "#B08D4A",
+     "#9A9AA0"
+    ],
+    "calca": [
+     "#5B4A3C",
+     "#6B6350",
+     "#4F5245",
+     "#7A5F45"
+    ]
+   },
+   "ordem": {
+    "pano1": [
+     "#9C4A2C",
+     "#1F4B55",
+     "#B35E33",
+     "#2C5A60",
+     "#7D3B2A"
+    ],
+    "pano2": [
+     "#D9C29A",
+     "#245059",
+     "#A9542F"
+    ],
+    "couro": [
+     "#613D27",
+     "#4C3122",
+     "#3E2D28"
+    ],
+    "metal": [
+     "#C0924A",
+     "#A9793F"
+    ],
+    "calca": [
+     "#23464F",
+     "#3C3A3A",
+     "#4E4038"
+    ]
+   },
+   "conclave": {
+    "pano1": [
+     "#6A4A94",
+     "#9C7CC0",
+     "#57407F",
+     "#B49AD0",
+     "#7E5CA6"
+    ],
+    "pano2": [
+     "#D6A640",
+     "#C9973A"
+    ],
+    "couro": [
+     "#3F314C",
+     "#4C382F"
+    ],
+    "metal": [
+     "#D6A640"
+    ],
+    "calca": [
+     "#57407F"
+    ]
+   },
+   "guarda": {
+    "pano1": [
+     "#3E5C86",
+     "#34507A",
+     "#4A6A94"
+    ],
+    "pano2": [
+     "#2B456C",
+     "#34507A"
+    ],
+    "couro": [
+     "#4F3526",
+     "#322C2C"
+    ],
+    "metal": [
+     "#AEB6C2",
+     "#9BA4B2"
+    ],
+    "calca": [
+     "#5C616C",
+     "#4A4E5A"
+    ]
+   }
+  }
+ },
+ "combina": {
+  "cabelo_por_chapeu": {
+   "nenhum": [
+    "raspado",
+    "curto",
+    "coque",
+    "chanel",
+    "rabo",
+    "calvo",
+    "cacheado",
+    "ondulado",
+    "repartido"
+   ],
+   "gorro": [
+    "raspado",
+    "repartido",
+    "coque",
+    "chanel",
+    "calvo",
+    "ondulado"
+   ],
+   "boina": [
+    "raspado",
+    "repartido",
+    "coque",
+    "chanel",
+    "calvo",
+    "rabo",
+    "ondulado"
+   ],
+   "lenco": [
+    "repartido",
+    "raspado"
+   ],
+   "capuz": [
+    "repartido",
+    "raspado"
+   ],
+   "elmo": [
+    "raspado",
+    "repartido"
+   ],
+   "oculos": [
+    "raspado",
+    "repartido",
+    "coque",
+    "chanel",
+    "curto",
+    "rabo",
+    "ondulado"
+   ]
+  },
+  "pernas_por_tronco": {
+   "camisa": [
+    "calca",
+    "calca_bota_alta",
+    "saia"
+   ],
+   "casaco": [
+    "calca",
+    "calca_bota_alta",
+    "saia"
+   ],
+   "avental": [
+    "calca",
+    "calca_bota_alta"
+   ],
+   "sueter": [
+    "calca",
+    "calca_bota_alta",
+    "saia"
+   ],
+   "tunica": [
+    "tunica"
+   ],
+   "couraca": [
+    "calca",
+    "calca_bota_alta"
+   ]
+  },
+  "tronco_por_extra": {
+   "cachecol": [
+    "camisa",
+    "casaco",
+    "sueter",
+    "avental",
+    "couraca"
+   ],
+   "xale": [
+    "camisa",
+    "sueter"
+   ],
+   "capa": [
+    "couraca"
+   ],
+   "luvas": [
+    "camisa",
+    "avental",
+    "sueter"
+   ],
+   "bolsa": [
+    "camisa",
+    "avental",
+    "sueter"
+   ],
+   "avental_pano": [
+    "camisa",
+    "sueter"
+   ]
+  },
+  "pernas_por_extra": {
+   "avental_pano": [
+    "saia"
+   ]
+  },
+  "barba_por_rosto": {
+   "moco": [
+    "cheia",
+    "bigode",
+    "cavanhaque"
+   ],
+   "velho": [
+    "cheia",
+    "bigode",
+    "cavanhaque"
+   ],
+   "moca": [],
+   "velha": []
+  },
+  "chapeu_por_tronco": {
+   "capuz": [
+    "tunica"
+   ]
+  },
+  "extra_com_chapeu_capuz": [],
+  "extras_que_nao_vao_juntos": [
+   [
+    "cachecol",
+    "xale"
+   ],
+   [
+    "cachecol",
+    "capa"
+   ],
+   [
+    "xale",
+    "bolsa"
+   ],
+   [
+    "cachecol",
+    "bolsa"
+   ]
+  ],
+  "barba_cheia_com_cachecol": true,
+  "tronco_por_grupo": {
+   "morador": [
+    "camisa",
+    "casaco",
+    "sueter"
+   ],
+   "ordem": [
+    "avental",
+    "camisa",
+    "sueter"
+   ],
+   "conclave": [
+    "tunica"
+   ],
+   "guarda": [
+    "couraca"
+   ]
+  },
+  "chapeu_por_grupo": {
+   "morador": [
+    "nenhum",
+    "gorro",
+    "lenco",
+    "boina"
+   ],
+   "ordem": [
+    "nenhum",
+    "oculos",
+    "boina"
+   ],
+   "conclave": [
+    "nenhum",
+    "capuz"
+   ],
+   "guarda": [
+    "elmo",
+    "nenhum"
+   ]
+  },
+  "braco_abre_por_extra": {
+   "extra__bolsa": [
+    1.5,
+    0.0
+   ]
+  },
+  "so_no_movimento": {
+   "extra__sopa": [
+    "sentada_comer"
+   ]
+  }
+ },
+ "pessoas": [
+  {
+   "nome": "lavadeira",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__coque",
+    "tronco__camisa",
+    "pernas__saia",
+    "extra__xale"
+   ],
+   "cores": {
+    "pele": "#F2C7A6",
+    "cabelo": "#74492E",
+    "pano1": "#7B8450",
+    "pano2": "#E3D3B0",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__saia": {
+     "pano1": "#6E5140",
+     "pano2": "#8E7355"
+    },
+    "extra__xale": {
+     "pano2": "#8E7F4C"
+    }
+   },
+   "largo": 0.15,
+   "altura": 0.96,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "lenhador",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__curto",
+    "tronco__casaco",
+    "pernas__calca",
+    "extra__cachecol"
+   ],
+   "cores": {
+    "pele": "#EBB596",
+    "cabelo": "#4A2F22",
+    "pano1": "#A8743A",
+    "pano2": "#E3D3B0",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#5B4A3C"
+    },
+    "extra__cachecol": {
+     "pano2": "#8C4F3A"
+    }
+   },
+   "largo": 0.45,
+   "altura": 1.04,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "avo_do_gorro",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__velho",
+    "cabelo__calvo",
+    "barba__bigode",
+    "chapeu__gorro",
+    "tronco__sueter",
+    "pernas__calca"
+   ],
+   "cores": {
+    "pele": "#F2C7A6",
+    "cabelo": "#8D868A",
+    "pano1": "#5F6B4E",
+    "pano2": "#C9B68E",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#5B4A3C"
+    },
+    "chapeu__gorro": {
+     "pano1": "#96693F",
+     "pano2": "#B08A4A"
+    }
+   },
+   "largo": 0.7,
+   "altura": 0.97,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "avo_do_lenco",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__velha",
+    "cabelo__repartido",
+    "chapeu__lenco",
+    "tronco__sueter",
+    "pernas__saia",
+    "extra__avental_pano"
+   ],
+   "cores": {
+    "pele": "#EBB596",
+    "cabelo": "#8D868A",
+    "pano1": "#8C4F3A",
+    "pano2": "#D8C6A8",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__saia": {
+     "pano1": "#5F6B4E",
+     "pano2": "#A9A276"
+    },
+    "chapeu__lenco": {
+     "pano2": "#A9A276"
+    }
+   },
+   "largo": 0.55,
+   "altura": 0.91,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "padeira",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__cacheado",
+    "tronco__camisa",
+    "pernas__saia",
+    "extra__avental_pano"
+   ],
+   "cores": {
+    "pele": "#8A5638",
+    "cabelo": "#2B2429",
+    "pano1": "#B97F4E",
+    "pano2": "#E3D3B0",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__saia": {
+     "pano1": "#8C4F3A",
+     "pano2": "#B97F4E"
+    },
+    "extra__avental_pano": {
+     "pano2": "#E3D3B0"
+    }
+   },
+   "largo": 0.8,
+   "altura": 0.97,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "carregador",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__raspado",
+    "barba__cheia",
+    "tronco__sueter",
+    "pernas__calca_bota_alta",
+    "extra__cachecol"
+   ],
+   "cores": {
+    "pele": "#643C29",
+    "cabelo": "#2B2429",
+    "pano1": "#B08A4A",
+    "pano2": "#6E5140",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__calca_bota_alta": {
+     "pano1": "#4F5245"
+    },
+    "extra__cachecol": {
+     "pano2": "#5F6B4E"
+    }
+   },
+   "largo": 0.65,
+   "altura": 1.05,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "viajante",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__rabo",
+    "tronco__camisa",
+    "pernas__calca_bota_alta",
+    "extra__bolsa"
+   ],
+   "cores": {
+    "pele": "#D39C74",
+    "cabelo": "#8E4420",
+    "pano1": "#69605A",
+    "pano2": "#D8C6A8",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__calca_bota_alta": {
+     "pano1": "#7A5F45"
+    }
+   },
+   "largo": 0.0,
+   "altura": 1.0,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "feirante",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__ondulado",
+    "barba__cavanhaque",
+    "tronco__camisa",
+    "pernas__calca"
+   ],
+   "cores": {
+    "pele": "#B5784F",
+    "cabelo": "#4A2F22",
+    "pano1": "#8C4F3A",
+    "pano2": "#C9B68E",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#6B6350"
+    }
+   },
+   "largo": 0.35,
+   "altura": 1.01,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "viuva",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__velha",
+    "cabelo__coque",
+    "tronco__casaco",
+    "pernas__saia"
+   ],
+   "cores": {
+    "pele": "#B5784F",
+    "cabelo": "#D3CDCB",
+    "pano1": "#69605A",
+    "pano2": "#D8C6A8",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__saia": {
+     "pano1": "#4F4440",
+     "pano2": "#69605A"
+    }
+   },
+   "largo": 0.3,
+   "altura": 0.93,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "menino",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__curto",
+    "tronco__sueter",
+    "pernas__calca",
+    "extra__cachecol"
+   ],
+   "cores": {
+    "pele": "#EBB596",
+    "cabelo": "#C29656",
+    "pano1": "#96693F",
+    "pano2": "#E3D3B0",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#5F6B4E"
+    },
+    "extra__cachecol": {
+     "pano2": "#B97F4E"
+    }
+   },
+   "largo": 0.1,
+   "altura": 0.7,
+   "cabeca": 1.16
+  },
+  {
+   "nome": "menina",
+   "grupo": "morador",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__chanel",
+    "chapeu__gorro",
+    "tronco__casaco",
+    "pernas__saia"
+   ],
+   "cores": {
+    "pele": "#F2C7A6",
+    "cabelo": "#74492E",
+    "pano1": "#A4553C",
+    "pano2": "#E3D3B0",
+    "couro": "#503728",
+    "metal": "#B08D4A"
+   },
+   "por_peca": {
+    "pernas__saia": {
+     "pano1": "#6E5140",
+     "pano2": "#8E7355"
+    },
+    "chapeu__gorro": {
+     "pano1": "#E3D3B0",
+     "pano2": "#7B8450"
+    }
+   },
+   "largo": 0.05,
+   "altura": 0.68,
+   "cabeca": 1.18
+  },
+  {
+   "nome": "ferreiro",
+   "grupo": "ordem",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__curto",
+    "barba__cheia",
+    "chapeu__oculos",
+    "tronco__avental",
+    "pernas__calca",
+    "extra__luvas"
+   ],
+   "cores": {
+    "pele": "#EBB596",
+    "cabelo": "#8E4420",
+    "pano1": "#9C4A2C",
+    "pano2": "#D9C29A",
+    "couro": "#613D27",
+    "metal": "#C0924A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#23464F"
+    }
+   },
+   "largo": 0.9,
+   "altura": 1.04,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "montadora",
+   "grupo": "ordem",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__chanel",
+    "chapeu__boina",
+    "tronco__avental",
+    "pernas__calca_bota_alta",
+    "extra__bolsa"
+   ],
+   "cores": {
+    "pele": "#F2C7A6",
+    "cabelo": "#2B2429",
+    "pano1": "#2C5A60",
+    "pano2": "#D9C29A",
+    "couro": "#613D27",
+    "metal": "#C0924A"
+   },
+   "por_peca": {
+    "pernas__calca_bota_alta": {
+     "pano1": "#3C3A3A"
+    },
+    "chapeu__boina": {
+     "pano2": "#1F4B55"
+    }
+   },
+   "largo": 0.05,
+   "altura": 0.98,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "mestre_de_obra",
+   "grupo": "ordem",
+   "pecas": [
+    "rosto__velho",
+    "cabelo__calvo",
+    "barba__bigode",
+    "tronco__avental",
+    "pernas__calca"
+   ],
+   "cores": {
+    "pele": "#B5784F",
+    "cabelo": "#D3CDCB",
+    "pano1": "#B35E33",
+    "pano2": "#D9C29A",
+    "couro": "#4C3122",
+    "metal": "#C0924A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#3C3A3A"
+    }
+   },
+   "largo": 0.75,
+   "altura": 0.99,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "aprendiz",
+   "grupo": "ordem",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__cacheado",
+    "tronco__camisa",
+    "pernas__calca",
+    "extra__luvas"
+   ],
+   "cores": {
+    "pele": "#8A5638",
+    "cabelo": "#2B2429",
+    "pano1": "#1F4B55",
+    "pano2": "#D9C29A",
+    "couro": "#613D27",
+    "metal": "#C0924A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#4E4038"
+    }
+   },
+   "largo": 0.0,
+   "altura": 0.92,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "caldeireira",
+   "grupo": "ordem",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__rabo",
+    "chapeu__oculos",
+    "tronco__sueter",
+    "pernas__calca_bota_alta"
+   ],
+   "cores": {
+    "pele": "#D39C74",
+    "cabelo": "#4A2F22",
+    "pano1": "#9C4A2C",
+    "pano2": "#245059",
+    "couro": "#613D27",
+    "metal": "#C0924A"
+   },
+   "por_peca": {
+    "pernas__calca_bota_alta": {
+     "pano1": "#23464F"
+    }
+   },
+   "largo": 0.4,
+   "altura": 1.0,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "relojoeiro",
+   "grupo": "ordem",
+   "pecas": [
+    "rosto__velho",
+    "cabelo__ondulado",
+    "barba__cavanhaque",
+    "chapeu__boina",
+    "tronco__camisa",
+    "pernas__calca"
+   ],
+   "cores": {
+    "pele": "#F2C7A6",
+    "cabelo": "#8D868A",
+    "pano1": "#245059",
+    "pano2": "#D9C29A",
+    "couro": "#613D27",
+    "metal": "#C0924A"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#4E4038"
+    },
+    "chapeu__boina": {
+     "pano2": "#9C4A2C"
+    }
+   },
+   "largo": 0.2,
+   "altura": 0.96,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "novico",
+   "grupo": "conclave",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__raspado",
+    "chapeu__capuz",
+    "tronco__tunica",
+    "pernas__tunica"
+   ],
+   "cores": {
+    "pele": "#F2C7A6",
+    "cabelo": "#C29656",
+    "pano1": "#9C7CC0",
+    "pano2": "#D6A640",
+    "couro": "#3F314C",
+    "metal": "#D6A640"
+   },
+   "por_peca": {
+    "chapeu__capuz": {
+     "pano1": "#6A4A94"
+    }
+   },
+   "largo": 0.05,
+   "altura": 0.95,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "copista",
+   "grupo": "conclave",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__repartido",
+    "chapeu__capuz",
+    "tronco__tunica",
+    "pernas__tunica"
+   ],
+   "cores": {
+    "pele": "#B5784F",
+    "cabelo": "#2B2429",
+    "pano1": "#6A4A94",
+    "pano2": "#D6A640",
+    "couro": "#3F314C",
+    "metal": "#D6A640"
+   },
+   "por_peca": {
+    "chapeu__capuz": {
+     "pano1": "#9C7CC0"
+    }
+   },
+   "largo": 0.25,
+   "altura": 0.97,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "leitora",
+   "grupo": "conclave",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__chanel",
+    "tronco__tunica",
+    "pernas__tunica"
+   ],
+   "cores": {
+    "pele": "#F2C7A6",
+    "cabelo": "#8E4420",
+    "pano1": "#B49AD0",
+    "pano2": "#C9973A",
+    "couro": "#3F314C",
+    "metal": "#D6A640"
+   },
+   "por_peca": {},
+   "largo": 0.0,
+   "altura": 1.0,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "arquivista",
+   "grupo": "conclave",
+   "pecas": [
+    "rosto__velho",
+    "cabelo__calvo",
+    "tronco__tunica",
+    "pernas__tunica"
+   ],
+   "cores": {
+    "pele": "#EBB596",
+    "cabelo": "#8D868A",
+    "pano1": "#57407F",
+    "pano2": "#D6A640",
+    "couro": "#3F314C",
+    "metal": "#D6A640"
+   },
+   "por_peca": {},
+   "largo": 0.95,
+   "altura": 0.97,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "runista",
+   "grupo": "conclave",
+   "pecas": [
+    "rosto__velha",
+    "cabelo__coque",
+    "tronco__tunica",
+    "pernas__tunica"
+   ],
+   "cores": {
+    "pele": "#8A5638",
+    "cabelo": "#D3CDCB",
+    "pano1": "#7E5CA6",
+    "pano2": "#C9973A",
+    "couro": "#3F314C",
+    "metal": "#D6A640"
+   },
+   "por_peca": {},
+   "largo": 0.5,
+   "altura": 0.93,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "escriba",
+   "grupo": "conclave",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__ondulado",
+    "barba__cavanhaque",
+    "tronco__tunica",
+    "pernas__tunica"
+   ],
+   "cores": {
+    "pele": "#D39C74",
+    "cabelo": "#4A2F22",
+    "pano1": "#7E5CA6",
+    "pano2": "#D6A640",
+    "couro": "#3F314C",
+    "metal": "#D6A640"
+   },
+   "por_peca": {},
+   "largo": 0.3,
+   "altura": 1.02,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "guarda_da_muralha",
+   "grupo": "guarda",
+   "pecas": [
+    "rosto__moco",
+    "cabelo__raspado",
+    "chapeu__elmo",
+    "tronco__couraca",
+    "pernas__calca_bota_alta",
+    "extra__capa"
+   ],
+   "cores": {
+    "pele": "#EBB596",
+    "cabelo": "#4A2F22",
+    "pano1": "#3E5C86",
+    "pano2": "#2B456C",
+    "couro": "#4F3526",
+    "metal": "#AEB6C2"
+   },
+   "por_peca": {
+    "pernas__calca_bota_alta": {
+     "pano1": "#5C616C",
+     "couro": "#322C2C"
+    }
+   },
+   "largo": 0.15,
+   "altura": 1.03,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "guarda_do_portao",
+   "grupo": "guarda",
+   "pecas": [
+    "rosto__moca",
+    "cabelo__repartido",
+    "chapeu__elmo",
+    "tronco__couraca",
+    "pernas__calca_bota_alta"
+   ],
+   "cores": {
+    "pele": "#8A5638",
+    "cabelo": "#2B2429",
+    "pano1": "#34507A",
+    "pano2": "#34507A",
+    "couro": "#4F3526",
+    "metal": "#AEB6C2"
+   },
+   "por_peca": {
+    "pernas__calca_bota_alta": {
+     "pano1": "#4A4E5A",
+     "couro": "#322C2C"
+    }
+   },
+   "largo": 0.0,
+   "altura": 1.0,
+   "cabeca": 1.0
+  },
+  {
+   "nome": "sargento",
+   "grupo": "guarda",
+   "pecas": [
+    "rosto__velho",
+    "cabelo__raspado",
+    "barba__bigode",
+    "tronco__couraca",
+    "pernas__calca",
+    "extra__cachecol"
+   ],
+   "cores": {
+    "pele": "#D39C74",
+    "cabelo": "#8D868A",
+    "pano1": "#3E5C86",
+    "pano2": "#2B456C",
+    "couro": "#4F3526",
+    "metal": "#AEB6C2"
+   },
+   "por_peca": {
+    "pernas__calca": {
+     "pano1": "#5C616C",
+     "couro": "#322C2C"
+    },
+    "extra__cachecol": {
+     "pano2": "#8FA3BD"
+    }
+   },
+   "largo": 0.8,
+   "altura": 1.01,
+   "cabeca": 1.0
+  }
+ ]
+}

@@ -359,6 +359,19 @@ struct Batch {
     shade: Option<Shade>,
 }
 
+/// Uma maquete: o que se pintou com [`Painter::model`], em triângulos soltos.
+#[derive(Default)]
+pub struct Model {
+    pub pos: Vec<Vec3>,
+    pub normal: Vec<Vec3>,
+    pub uv: Vec<Vec2>,
+    /// A camada da tira pintada de cada ponto.
+    pub layer: Vec<f32>,
+    /// A cor, e em `w` a luz própria.
+    pub tint: Vec<Vec4>,
+    pub idx: Vec<u32>,
+}
+
 /// Lâmpadas assadas da sala. Personagens consultam para receber a mesma luz. Cada
 /// pedaço do mapa guarda as que chegam nele, e o tamanho da sala não pesa na conta.
 #[derive(Resource, Default)]
@@ -516,6 +529,9 @@ pub struct Painter<'w, 's> {
     pub preview: Local<'s, bool>,
     /// Só anota as lâmpadas, sem pintar nem criar nada.
     scouting: Local<'s, bool>,
+    /// A menor grossura que ainda se vê na maquete que se pinta agora. Zero é o mundo de
+    /// verdade.
+    least: Local<'s, f32>,
     /// Quanto cada ponto cede ao vento: gradiente em xyz e valor na origem em w,
     /// no espaço da entidade. Zero deixa a peça rígida. O segundo valor marca
     /// pano, que ondula em vez de vergar.
@@ -523,7 +539,7 @@ pub struct Painter<'w, 's> {
     batch: Local<'s, Batch>,
     pub art: ResMut<'w, Art>,
     pub lamps: ResMut<'w, Lamps>,
-    meshes: ResMut<'w, Assets<Mesh>>,
+    pub meshes: ResMut<'w, Assets<Mesh>>,
     pub settings: Res<'w, Settings>,
 }
 
@@ -645,6 +661,30 @@ impl Painter<'_, '_> {
         self.commands.entity(stub).despawn();
     }
 
+    /// Pinta uma maquete, para ser vista de muito longe, e devolve a massa dela sem criar nada
+    /// no mundo. As peças de [`Self::part`] com menos de `least` de grossura não se veriam, e
+    /// ficam de fora, como o vidro, os brilhos e as peças de [`Self::solo`].
+    pub fn model(&mut self, least: f32, paint: impl FnOnce(&mut Self, At)) -> Model {
+        // Há quem ponha alguma coisa na própria entidade em que pinta.
+        let stub = self.commands.spawn_empty().id();
+        let waiting = std::mem::take(&mut *self.batch);
+        *self.least = least;
+        paint(self, At::from(stub));
+        *self.least = 0.;
+        self.commands.entity(stub).despawn();
+        let mut made = std::mem::replace(&mut *self.batch, waiting);
+        let whole = (stub, Coat::Solid, IVec2::ZERO);
+        let b = made.parts.remove(&whole).unwrap_or_default();
+        Model {
+            pos: b.pos.into_iter().map(Vec3::from).collect(),
+            normal: b.nor.into_iter().map(Vec3::from).collect(),
+            uv: b.uv.into_iter().map(Vec2::from).collect(),
+            layer: b.kind.into_iter().map(|k| k[0]).collect(),
+            tint: b.tint.into_iter().map(Vec4::from).collect(),
+            idx: b.idx,
+        }
+    }
+
     pub fn group(&mut self, parent: impl Into<At>, p: Vec3, rot: Quat) -> At {
         self.nest(parent, p, rot, Vec3::ONE)
     }
@@ -662,7 +702,7 @@ impl Painter<'_, '_> {
     /// Cria uma entidade própria, para algo que se move, some ou é destruído.
     pub fn node(&mut self, parent: impl Into<At>, p: Vec3, rot: Quat) -> At {
         let at = parent.into();
-        if *self.scouting {
+        if *self.scouting || *self.least > 0. {
             return self.nest(at, p, rot, Vec3::ONE);
         }
         let step = Affine3A::from_rotation_translation(rot, p);
@@ -741,6 +781,14 @@ impl Painter<'_, '_> {
         if *self.scouting {
             return;
         }
+        let model = *self.least > 0.;
+        if model {
+            let s = s.abs();
+            let thick = s.element_sum() - s.min_element() - s.max_element();
+            if c & GLASS != 0 || thick < *self.least {
+                return;
+            }
+        }
         let at: At = parent.into();
         let boxy = shape == Box;
         let step =
@@ -752,7 +800,7 @@ impl Painter<'_, '_> {
         let made;
         let g = if boxy {
             let small = s.abs().min_element();
-            let bevel = if glass || c & GLOW != 0 || small < 0.09 {
+            let bevel = if model || glass || c & GLOW != 0 || small < 0.09 {
                 0.
             } else if at.fixed {
                 if small > 0.18 { 0.035 } else { 0. }
@@ -816,7 +864,8 @@ impl Painter<'_, '_> {
             let ((r0, y0), (r1, y1)) = (part[0], part[1]);
             let slope = Vec2::new(y1 - y0, r0 - r1).normalize_or(Vec2::X);
             // Pedaço alto se divide, para a luz assada variar de baixo para cima.
-            let cuts = ((y1 - y0).abs() / 2.4).ceil().clamp(1., 6.) as i32;
+            let most = if *self.least > 0. { 1. } else { 6. };
+            let cuts = ((y1 - y0).abs() / 2.4).ceil().clamp(1., most) as i32;
             for k in 0..sides {
                 let turn = |k: f32| k / sides as f32 * TAU;
                 let (a, b) = (turn(k as f32 - 0.5), turn(k as f32 + 0.5));
@@ -908,6 +957,40 @@ impl Painter<'_, '_> {
                 builder.kind[i][1] = -give.clamp(0., 1.5) - cloth;
             }
         }
+    }
+
+    /// Uma camada inteira da tira de superfícies numa chapa virada para `+z`, com o meio em
+    /// `p`. Serve para o que é pintado, como o quadro de desafios.
+    pub fn sheet(&mut self, parent: impl Into<At>, layer: u32, p: Vec3, size: Vec2) {
+        const INSET: f32 = 0.004;
+        if *self.scouting {
+            return;
+        }
+        let at: At = parent.into();
+        let cell = at.cell(at.world.transform_point3(p));
+        let builder = self
+            .batch
+            .parts
+            .entry((at.entity, Coat::Solid, cell))
+            .or_default();
+        builder.rig = Some(at.rig);
+        builder.fixed = at.fixed;
+        builder.preview = *self.preview;
+        let first = builder.pos.len();
+        let corners = [(0., 0.), (1., 0.), (0., 1.), (1., 1.)];
+        let g = Geometry {
+            pos: corners
+                .map(|(x, y)| p + v((x - 0.5) * size.x, (0.5 - y) * size.y, 0.))
+                .to_vec(),
+            nor: vec![Vec3::Z; 4],
+            fade: vec![1.; 4],
+            idx: vec![2, 3, 1, 2, 1, 0],
+        };
+        let c = 0xffffff | (layer << surfaces::LAYER_SHIFT);
+        builder.append(&g, at.local, at.world, c, at.fixed, self.art.pixel);
+        builder.uv.truncate(first);
+        let keep = |k: f32| k.clamp(INSET, 1. - INSET);
+        builder.uv.extend(corners.map(|(x, y)| [keep(x), keep(y)]));
     }
 
     /// Coluna de terreno de 2 × 2 com topo em `top`. Só desenha as laterais
@@ -1159,7 +1242,7 @@ impl Painter<'_, '_> {
         rot: Quat,
     ) -> Entity {
         let at: At = parent.into();
-        if *self.scouting {
+        if *self.scouting || *self.least > 0. {
             return at.entity;
         }
         let mesh = match self.art.solos.get(&(shape, c)) {
@@ -1202,8 +1285,8 @@ impl Painter<'_, '_> {
     /// Luz de cenário. Vai para os vértices, não para a GPU.
     pub fn lamp(&mut self, parent: impl Into<At>, at: Vec3, c: u32, lumens: f32, flicker: f32) {
         let parent = parent.into();
-        if parent.plot.is_some() {
-            // O pedaço já sabe as lâmpadas que tem.
+        if parent.plot.is_some() || *self.least > 0. {
+            // O pedaço já sabe as lâmpadas que tem, e maquete não ilumina o mundo.
             return;
         }
         let lamp = Lamp {

@@ -185,7 +185,7 @@ fn stock(g: &Game, who: usize) -> f32 {
     let part = if who == RUDEUS {
         charge(g) as f32 / g.world.limits.field.max(1) as f32
     } else {
-        g.world.mana / 100.
+        g.world.mana / g.world.mana_max()
     };
     part.clamp(0., 1.)
 }

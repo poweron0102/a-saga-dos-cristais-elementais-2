@@ -17,6 +17,7 @@ use bevy::prelude::*;
 pub struct Set {
     chest: Option<(Entity, Entity)>,
     relic: Option<Entity>,
+    meal: Option<Entity>,
 }
 
 /// Até onde a tampa abre.
@@ -30,7 +31,7 @@ pub fn dress(
     mut places: Query<(&mut Transform, Option<&mut Look>)>,
 ) {
     let g = stage.game();
-    let mut seen = [false; 2];
+    let mut seen = [false; 3];
     for piece in &g.pieces {
         // Na mão, acompanha o boneco, que anda entre um passo e outro das regras.
         let hero = g.grasp.at.filter(|_| piece.held).zip(troupe.hero(RUDEUS));
@@ -40,6 +41,16 @@ pub fn dress(
             None => (piece.at * SCALE, Quat::IDENTITY),
         };
         let root = match piece.thing {
+            Thing::Meal => {
+                seen[2] = true;
+                *set.meal.get_or_insert_with(|| {
+                    let root = p.actor(stage.root, at, Quat::IDENTITY);
+                    for x in [-0.55, 0.55] {
+                        super::indoors::bowl(&mut p, root, Vec3::X * x, true);
+                    }
+                    root.entity
+                })
+            }
             Thing::Chest(open) => {
                 seen[0] = true;
                 let (root, lid) = *set.chest.get_or_insert_with(|| {
@@ -80,6 +91,11 @@ pub fn dress(
     }
     if !seen[1]
         && let Some(e) = set.relic.take()
+    {
+        p.commands.entity(e).despawn();
+    }
+    if !seen[2]
+        && let Some(e) = set.meal.take()
     {
         p.commands.entity(e).despawn();
     }
